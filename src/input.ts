@@ -1,0 +1,125 @@
+import { Vector3 } from 'three';
+import { solveSpeed, type Launch } from './physics/simulation';
+
+/** Bod, ve kterém míč opouští ruku střelce. */
+export const RELEASE = new Vector3(0, 2.12, 4.1);
+export const ELEVATION = (52 * Math.PI) / 180;
+export const BACKSPIN = 3 * 2 * Math.PI;
+/** Jmenovitý hod míří 1 cm za střed obruče, doprostřed rozsahu čistých košů. */
+export const NOMINAL_SPEED = solveSpeed(RELEASE, ELEVATION, BACKSPIN, -0.01);
+
+// --- Citlivost ovládání: jediné místo, kde se ladí obtížnost ---
+/** Délka tahu pro jmenovitý hod, podíl výšky displeje. */
+const IDEAL_LENGTH = 0.34;
+export type Level = 'easy' | 'medium' | 'hard';
+export interface Difficulty {
+  label: string;
+  /** Relativní změna rychlosti míče na jednotku ln(délka / ideální délka); vyšší zužuje zelený pás. */
+  powerGain: number;
+  /** Podíl odchylky směru tahu, který se přenese do směru hodu; vyšší zužuje dráhu. */
+  aimGain: number;
+  /** Hod je jeden rychlý pohyb: po této době od začátku tahu míč odletí sám [ms]. */
+  limit: number;
+}
+export const DIFFICULTIES: Record<Level, Difficulty> = {
+  easy: { label: 'Lehká', powerGain: 0.12, aimGain: 0.22, limit: 400 },
+  medium: { label: 'Střední', powerGain: 0.16, aimGain: 0.42, limit: 260 },
+  hard: { label: 'Těžká', powerGain: 0.22, aimGain: 0.65, limit: 180 },
+};
+// Zóny ukazatele (odchylka od jmenovité rychlosti a směru); shodu se simulací hlídá test.
+/** Přímý koš; čistý je kolem nuly. */
+export const POWER_ZONE = [-0.004, 0.012] as const;
+/** Koš odrazem od desky. */
+export const BANK_ZONE = [0.055, 0.08] as const;
+/** Stranová odchylka hodu [rad]. */
+export const AIM_ZONE = Math.PI / 180;
+const POWER_LIMIT = 0.2;
+const AIM_LIMIT = 0.8;
+
+/** Kratší pohyb není hod. */
+const MIN_SWIPE_PX = 25;
+
+export interface Sample {
+  x: number;
+  y: number;
+}
+
+export function idealLength(screenHeight: number): number {
+  return screenHeight * IDEAL_LENGTH;
+}
+
+/** Délka tahu, která dá hod s odchylkou rychlosti `power`. */
+export function lengthFor(power: number, screenHeight: number, d: Difficulty): number {
+  return idealLength(screenHeight) * Math.exp(power / d.powerGain);
+}
+
+/** Převede tah na hod: délka je síla, směr je směr. Null, když nejde o tah nahoru. */
+export function swipeToLaunch(start: Sample, end: Sample, screenHeight: number, d: Difficulty): Launch | null {
+  const dx = end.x - start.x;
+  const dy = start.y - end.y;
+  const length = Math.hypot(dx, dy);
+  if (dy <= 0 || length < MIN_SWIPE_PX) return null;
+  return {
+    speed: NOMINAL_SPEED * (1 + clamp(d.powerGain * Math.log(length / idealLength(screenHeight)), POWER_LIMIT)),
+    elevation: ELEVATION,
+    azimuth: clamp(Math.atan2(dx, dy), AIM_LIMIT) * d.aimGain,
+    backspin: BACKSPIN,
+  };
+}
+
+function clamp(value: number, limit: number): number {
+  return Math.max(-limit, Math.min(limit, value));
+}
+
+export interface SwipeHandlers {
+  onPress(samples: Sample[]): void;
+  /** Hod, který by vznikl, kdyby hráč pustil právě teď. */
+  onMove(samples: Sample[], launch: Launch | null): void;
+  /** `timedOut`: tah nestihl časový limit. */
+  onShoot(launch: Launch, timedOut: boolean): void;
+  onCancel(): void;
+}
+
+export function listenForSwipes(element: HTMLElement, difficulty: () => Difficulty, handlers: SwipeHandlers): void {
+  let pointer: number | null = null;
+  let samples: Sample[] = [];
+  let limit = 0;
+  const add = (e: PointerEvent) => samples.push({ x: e.clientX, y: e.clientY });
+  const preview = () => swipeToLaunch(samples[0], samples[samples.length - 1], element.clientHeight, difficulty());
+  const finish = (timedOut: boolean) => {
+    pointer = null;
+    clearTimeout(limit);
+    limit = 0;
+    const launch = preview();
+    if (launch) handlers.onShoot(launch, timedOut);
+    else handlers.onCancel();
+  };
+
+  element.addEventListener('pointerdown', (e) => {
+    if (pointer !== null || e.button !== 0) return;
+    pointer = e.pointerId;
+    element.setPointerCapture(pointer);
+    samples = [];
+    add(e);
+    handlers.onPress(samples);
+  });
+  element.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pointer) return;
+    add(e);
+    const launch = preview();
+    if (launch && !limit) limit = window.setTimeout(finish, difficulty().limit, true);
+    handlers.onMove(samples, launch);
+  });
+  element.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== pointer) return;
+    add(e);
+    finish(false);
+  });
+  element.addEventListener('pointercancel', (e) => {
+    if (e.pointerId !== pointer) return;
+    pointer = null;
+    clearTimeout(limit);
+    limit = 0;
+    handlers.onCancel();
+  });
+}

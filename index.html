@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b1d20" />
+    <link rel="icon" href="data:," />
+    <title>Trestné hody</title>
+    <meta name="claude:search" content="Basketbalová 3D hra na střelbu trestných hodů. Hráč švihem prstu nebo myši hodí deset míčů na koš v tělocvičně, let, odrazy a síťku počítá fyzikální simulace. Basketball free throw game." />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <canvas id="guide"></canvas>
+    <div id="hud" hidden>
+      <div class="row"><span id="score">0</span><div id="progress"><div id="dots"></div><span id="shot"></span></div><button id="menu">Menu</button></div>
+      <div id="message" role="status"><span id="verdict"></span><small id="advice"></small></div>
+      <div id="hint">Rychlým tahem dojeď k zelené značce.</div>
+    </div>
+    <div id="fade"></div>
+    <div id="panel">
+      <div>
+        <h1 id="title">Trestné hody</h1>
+        <p id="text">Rychle táhni prstem nebo myší nahoru k zelené značce. Délka tahu je síla, směr tahu je směr hodu.</p>
+        <fieldset id="levels"><legend>Obtížnost</legend></fieldset>
+        <fieldset id="rounds"><legend>Počet hodů</legend></fieldset>
+        <div id="loading">Načítám…</div>
+        <button id="start" hidden>Začít</button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
