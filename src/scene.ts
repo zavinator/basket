@@ -1,5 +1,5 @@
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
+  Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry,
   PMREMGenerator, Quaternion, RepeatWrapping, Scene, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget, type BufferAttribute, type Material, type MeshStandardMaterialParameters, type Texture,
@@ -10,11 +10,12 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Floor } from './floor';
-import { applyLight, buildHall, LAMPS, PANEL, SCOREBOARDS, SIGNS, WINDOW, type HallMaterial } from './hall';
-import { BALL, BOARD_Z, BOXES, HALL, MIDDLE, NET, RIM, SCOREBOARD, SIDE_BOARD } from './physics/constants';
+import { applyLight, buildHall, LAMPS, PANEL, SCOREBOARDS, SIGNS, WINDOW, WIRES, type HallMaterial } from './hall';
+import { BALL, BOARD_Z, BOXES, HALL, MIDDLE, NET, RIM, SCOREBOARD, SHELVES, SIDE_BOARD } from './physics/constants';
 import { Net } from './physics/net';
+import { SILHOUETTES } from './silhouettes';
 import {
-  ballTextures, blinds, boardMarkings, ceilingBoards, courtPaint, louverGrid, Scoreboard, seatLaminate, sign, speckle, wireGrid,
+  ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, sign, speckle, wireCell,
 } from './textures';
 
 export const ASSETS = `${import.meta.env.BASE_URL}assets/`;
@@ -61,7 +62,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   let floor!: Floor;
   for (const [name, geometry] of hall.parts) {
     if (name === 'floor') {
-      floor = new Floor(geometry, courtPaint(isPhone ? 2048 : 4096), planks, BAKED, isPhone ? 2 : 3);
+      floor = new Floor(geometry, courtPaint(isPhone ? 2048 : 4096), centreEmblem(), planks, BAKED, isPhone ? 2 : 3);
       scene.add(floor.mesh);
     } else {
       for (const half of halves(geometry)) {
@@ -80,6 +81,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   scene.add(tubes);
   addLights(scene);
   addSigns(scene);
+  addWires(scene);
   const scoreboard = addScoreboards(scene);
 
   // okolí pro odlesky a rozptýlené světlo na hráči, míči a koši je hala sama
@@ -98,6 +100,15 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   );
   ball.castShadow = true;
   scene.add(ball);
+  // odložené míče u lavic
+  const [near, far] = SHELVES;
+  const spare = [[0.2, near.height, near.z0 + 0.4], [0.3, 0, near.z1 - 0.5], [0.24, far.height, far.z1 - 1.8], [0.32, 0, far.z0 + 1.7]];
+  const spares = new InstancedMesh(new SphereGeometry(BALL.radius, 24, 16), ball.material, spare.length);
+  spare.forEach(([x, y, z], i) => {
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(0.5, 0.7, 0.5).normalize(), 1 + i * 1.9);
+    spares.setMatrixAt(i, m.compose(new Vector3(HALL.left + x, y + BALL.radius, z), turn, new Vector3(1, 1, 1)));
+  });
+  scene.add(spares);
 
   const net = new NetView();
   scene.add(net.mesh);
@@ -178,6 +189,7 @@ function hallMaterials(plywood: Texture, plaster: Texture): Record<HallMaterial,
     blue: baked({ color: '#1d4596', roughness: 0.32, bumpMap: grain, bumpScale: 0.15 }),
     curtain: baked({ color: '#4a5650', roughness: 0.95, bumpMap: grain, bumpScale: 0.8, side: DoubleSide }),
     door: baked({ map: plywood, color: '#d39a62', roughness: 0.5, bumpMap: plywood, bumpScale: 0.6 }),
+    sliding: baked({ color: '#9aa8b2', roughness: 0.45, bumpMap: grain, bumpScale: 0.2 }),
     deck: baked({ color: '#b24a1f', roughness: 0.4, bumpMap: grain, bumpScale: 0.4 }),
     seat: baked({ map: laminate, bumpMap: laminate, bumpScale: 1, roughness: 0.55 }),
     board: baked({ color: '#e4e4e0', roughness: 0.4 }),
@@ -208,31 +220,37 @@ function addLights(scene: Scene): void {
 const TURN = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
 
 function addSigns(scene: Scene): void {
-  const material = (kind: 'exit' | 'notice') => new MeshStandardMaterial({ map: sign(kind), roughness: 0.35 });
-  const materials = { exit: material('exit'), notice: material('notice') };
-  for (const s of SIGNS) {
-    const mesh = new Mesh(new PlaneGeometry(s.width, s.height), materials[s.kind]);
-    mesh.position.set(s.x, s.y, s.z);
-    mesh.rotation.y = TURN[s.facing];
-    scene.add(mesh);
+  for (const kind of new Set(SIGNS.map((s) => s.kind))) {
+    const planes = SIGNS.filter((s) => s.kind === kind).map((s) => new PlaneGeometry(s.width, s.height).rotateY(TURN[s.facing]).translate(s.x, s.y, s.z));
+    // siluety na překližce a rostliny mají průhledné okolí, ostatní obrázky jsou neprůhledné
+    const cut = kind in SILHOUETTES || kind === 'plant' || kind === 'waste';
+    scene.add(new Mesh(mergeGeometries(planes), new MeshStandardMaterial({ map: sign(kind), roughness: cut ? 0.6 : 0.35, transparent: cut, depthWrite: !cut, side: cut ? DoubleSide : FrontSide })));
   }
 }
 
-/** Displeje tabulí a drátěná síť před nimi. */
+/** Drátěné sítě s oky po 6 cm; v dálce splynou v jemný závoj. */
+function addWires(scene: Scene): void {
+  const alphaMap = wireCell();
+  for (const dark of [false, true]) {
+    const planes = WIRES.filter((w) => !!w.dark === dark).map((w) => {
+      const g = new PlaneGeometry(w.width, w.height);
+      const uv = g.getAttribute('uv');
+      const [nu, nv] = [w.width, w.height].map((size) => Math.max(1, Math.round(size / 0.06)));
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * nu, uv.getY(i) * nv);
+      return g.rotateY(TURN[w.facing]).translate(w.x, w.y, w.z);
+    });
+    const material = new MeshStandardMaterial({ color: dark ? '#1b1c1e' : '#c3c8ca', alphaMap, transparent: true, roughness: 0.5, side: DoubleSide, depthWrite: false });
+    scene.add(new Mesh(mergeGeometries(planes), material));
+  }
+}
+
+/** Displeje tabulí. */
 function addScoreboards(scene: Scene): Scoreboard {
   const board = new Scoreboard();
-  const { width, height, depth } = SCOREBOARD;
-  const wire = new MeshStandardMaterial({ color: '#1b1c1e', alphaMap: wireGrid(18, 12), transparent: true, opacity: 0.55, roughness: 0.5, depthWrite: false });
+  const { width, height } = SCOREBOARD;
   const display = new MeshBasicMaterial({ map: board.texture, color: new Color(1.5, 1.5, 1.5) });
-  for (const [material, w, h, out] of [[display, width - 0.04, height - 0.04, 0.102], [wire, width + 0.14, height + 0.14, depth - 0.01]] as const) {
-    const planes = new InstancedMesh(new PlaneGeometry(w, h), material, SCOREBOARDS.length);
-    SCOREBOARDS.forEach((s, i) => {
-      const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), TURN[s.facing]);
-      const at = new Vector3(0, 0, out).applyQuaternion(q).add(new Vector3(s.x, s.y, s.z));
-      planes.setMatrixAt(i, new Matrix4().compose(at, q, new Vector3(1, 1, 1)));
-    });
-    scene.add(planes);
-  }
+  const planes = SCOREBOARDS.map((s) => new PlaneGeometry(width - 0.04, height - 0.04).translate(0, 0, 0.102).rotateY(TURN[s.facing]).translate(s.x, s.y, s.z));
+  scene.add(new Mesh(mergeGeometries(planes), display));
   return board;
 }
 
@@ -490,6 +508,12 @@ export const CAMERA_VIEWS = {
     label: 'Z tribuny',
     landscape: [{ at: [8.9, 3.3, 4.6], look: [0, 2.1, 2.1], fov: 40 }, { at: [8.6, 3.3, 3.6], look: [0, 2.4, 1.7], fov: 36 }],
     portrait: [{ at: [10.6, 4, 2.5], look: [0, 2, 1.3], fov: 71 }, { at: [10.4, 4, 2.3], look: [0, 2.3, 1.4], fov: 66 }],
+    track: 0.15,
+  },
+  bench: {
+    label: 'Od lavice',
+    landscape: [{ at: [-7.3, 2.1, 6.6], look: [1.2, 2.1, 2.2], fov: 50 }, { at: [-7, 2.2, 5.8], look: [0.6, 2.3, 1.5], fov: 44 }],
+    portrait: [{ at: [-6.9, 2.4, 8.5], look: [-0.23, 2.1, 4.08], fov: 72 }, { at: [-6.8, 2.4, 8.3], look: [-0.5, 2.4, 3.7], fov: 70 }],
     track: 0.15,
   },
   hoop: {

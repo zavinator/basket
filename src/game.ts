@@ -1,9 +1,13 @@
 import { DIFFICULTIES, type Difficulty, type Level } from './input';
+import { RELEASES } from './changelog';
 import { Medals, MEDALS, type Medal, type ShotResult } from './medals';
 import { RIM } from './physics/constants';
 import type { Simulation } from './physics/simulation';
 import { load, save } from './storage';
 import type { BoardState } from './textures';
+
+/** Sestaveno na GitHubu k vydání (viz vite.config.ts). */
+declare const __RELEASED__: boolean;
 
 interface Mode {
   label: string;
@@ -95,12 +99,14 @@ export class Game {
       if (this.modeName === 'unlimited' && this.results.length > 0) this.finish();
       else this.showPanel('Trestné hody', 'Kolo přerušeno, výsledek se nezapočítal.', 'Začít');
     });
-    for (const id of ['medals-open', 'medals-close']) {
-      byId(id).addEventListener('click', () => {
-        const open = id === 'medals-open';
-        byId('medals').hidden = !open;
-        byId('setup').hidden = open;
-      });
+    renderNews();
+    for (const id of ['medals', 'news']) {
+      for (const open of [true, false]) {
+        byId(`${id}-${open ? 'open' : 'close'}`).addEventListener('click', () => {
+          byId(id).hidden = !open;
+          byId('setup').hidden = open;
+        });
+      }
     }
   }
 
@@ -152,9 +158,8 @@ export class Game {
     this.results.push(shot.ok);
     this.render();
     const message = byId('message');
-    let [verdict, advice] = describe(sim, tooSlow);
-    if (sim.scored && spin) verdict = 'Koš s falší!';
-    if (sim.scored && !shot.ok) advice = `Zadání bylo: ${CALLS[this.call]}`;
+    const [verdict, tip] = describe(sim, tooSlow);
+    const advice = sim.scored && !shot.ok ? `Zadání bylo: ${CALLS[this.call]}` : tip;
     byId('verdict').textContent = verdict;
     byId('advice').textContent = advice;
     message.className = shot.ok ? 'show made' : 'show';
@@ -238,16 +243,14 @@ export class Game {
 
   private updateBoard(): void {
     const { made, clock } = this;
-    const { shots, seconds } = this.mode;
+    const { seconds } = this.mode;
     const now = new Date();
     const left = Math.ceil((seconds ?? 0) - clock);
     const [big, small] = seconds ? [Math.floor(left / 60), left % 60] : [now.getHours(), now.getMinutes()];
-    const done = seconds ? clock / seconds : shots ? this.results.length / shots : 0;
     const state: BoardState = {
       made,
       missed: this.results.length - made,
       time: `${big}:${String(small).padStart(2, '0')}`,
-      period: Math.min(4, 1 + Math.floor(done * 4)),
     };
     // tabule se překresluje jen při změně, na telefonu stojí výkon
     const key = JSON.stringify(state);
@@ -291,6 +294,16 @@ export class Game {
       return item;
     }));
   }
+}
+
+/** Označení verze v menu a seznam změn po vydáních. */
+function renderNews(): void {
+  byId('news-open').textContent = `${__RELEASED__ ? 'Verze' : 'Náhled po verzi'} ${RELEASES[0].date} · Co je nového`;
+  byId('news-list').replaceChildren(...RELEASES.flatMap(({ date, changes }) => {
+    const list = document.createElement('ul');
+    list.append(...changes.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+    return [Object.assign(document.createElement('h2'), { textContent: date }), list];
+  }));
 }
 
 function medalIcon(medal: Medal, earned: boolean): HTMLElement {

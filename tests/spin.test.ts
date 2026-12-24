@@ -16,7 +16,7 @@ it('rovný tah rotaci nedá, oblouk ano a na správnou stranu', () => {
   }
 });
 
-it('hod s falší letí obloukem na stranu tahu a padne do koše', () => {
+it('hod s boční rotací letí obloukem na stranu tahu a padne do koše', () => {
   for (const sidespin of [-37, -15, 15, 37]) {
     const sim = new Simulation();
     sim.launch(RELEASE, bend(RELEASE, { ...nominal, sidespin }));

@@ -118,6 +118,7 @@ async function start(): Promise<void> {
   resize();
 
   const update = (dt: number) => {
+    shooter.watched = flying ? sim.ball.pos : null;
     const sinceRelease = shooter.update(dt);
     if (sinceRelease !== null && launch) {
       sim.launch(RELEASE, launch);

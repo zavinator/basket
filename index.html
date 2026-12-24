@@ -32,19 +32,25 @@
     <div id="panel">
       <div id="setup">
         <h1 id="title">Trestné hody</h1>
-        <p id="text">Rychle táhni prstem nebo myší nahoru k zelené značce. Délka tahu je síla, směr tahu je směr hodu. Tah obloukem dá míči falš.</p>
+        <p id="text">Rychle táhni prstem nebo myší nahoru k zelené značce. Délka tahu je síla, směr tahu je směr hodu. Tah obloukem přidá míči boční rotaci.</p>
         <fieldset id="levels"><legend>Obtížnost</legend></fieldset>
         <fieldset id="rounds"><legend>Hra</legend></fieldset>
         <p id="mode-text"></p>
         <div id="loading">Načítám…</div>
         <button id="start" hidden>Začít</button>
         <button id="medals-open" class="quiet"></button>
+        <button id="news-open" class="link"></button>
       </div>
       <div id="medals" hidden>
         <h1>Medaile</h1>
         <p id="medals-total"></p>
         <ul id="medal-list"></ul>
         <button id="medals-close">Zpět</button>
+      </div>
+      <div id="news" hidden>
+        <h1>Co je nového</h1>
+        <div id="news-list"></div>
+        <button id="news-close">Zpět</button>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

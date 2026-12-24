@@ -22,13 +22,15 @@ export class Floor {
     reflection: { value: null as Texture | null },
     reflectionMatrix: { value: new Matrix4() },
     planks: { value: null as Texture | null },
+    emblem: { value: null as Texture | null },
     blockers: { value: this.blockers },
   };
 
-  constructor(geometry: BufferGeometry, paint: Texture, planks: Texture, bakedScale: number, blurSteps: number) {
+  constructor(geometry: BufferGeometry, paint: Texture, emblem: Texture, planks: Texture, bakedScale: number, blurSteps: number) {
     planks.wrapS = planks.wrapT = RepeatWrapping;
     planks.anisotropy = 8;
     this.uniforms.planks.value = planks;
+    this.uniforms.emblem.value = emblem;
 
     this.mirror.rotation.x = -Math.PI / 2;
     this.mirror.updateMatrixWorld();
@@ -60,6 +62,7 @@ export class Floor {
           varying vec3 vPlace;
           uniform sampler2D reflection;
           uniform sampler2D planks;
+          uniform sampler2D emblem;
           uniform mat4 reflectionMatrix;
           uniform vec3 blockers[3];
           float plankHeight(vec2 at) {
@@ -67,6 +70,9 @@ export class Floor {
             return p.r * 0.5 + p.b;
           }`)
         .replace('#include <map_fragment>', `#include <map_fragment>
+          // znak ve středovém kruhu není souměrný, proto má vlastní obrázek; čte se od tribuny
+          vec4 badge = texture2D(emblem, 0.5 - vec2(vPlace.z - ${MIDDLE.toFixed(3)}, vPlace.x) / 3.6);
+          diffuseColor.rgb = mix(diffuseColor.rgb, badge.rgb, badge.a);
           vec3 plank = texture2D(planks, vPlace.xz / ${PLANK_TILE.toFixed(1)}).rgb;
           // zelené moření zvýrazňuje kresbu dřeva víc než oranžové
           float stain = smoothstep(0.0, 0.08, diffuseColor.b - diffuseColor.r);

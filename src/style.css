@@ -86,6 +86,11 @@ button.quiet:hover { background: #ffffff33; }
 #toast b, #toast span { display: block; line-height: 1.25; }
 #toast span { font-size: 14px; color: #dfe3e8; }
 #start { margin-top: 6px; }
+button.link { display: block; margin: 14px auto -8px; padding: 6px 10px; font-size: 13px; font-weight: 500; color: #cfd5dc; background: none; }
+button.link:hover { color: #fff; background: none; text-decoration: underline; }
+#news-list { margin: 14px 0 18px; text-align: left; max-height: 52vh; overflow-y: auto; touch-action: pan-y; }
+#news-list h2 { font-size: 16px; color: var(--orange); }
+#news-list ul { margin: 4px 0 16px; padding-left: 20px; color: #dfe3e8; }
 
 @media (max-width: 420px) {
   #tally { gap: 10px; padding: 8px 12px 8px 8px; }
@@ -95,6 +100,7 @@ button.quiet:hover { background: #ffffff33; }
   fieldset label { padding: 10px 6px; font-size: 15px; }
   #panel > div { padding: 20px 14px; }
   #levels label { padding: 10px 14px; }
+  button.link { padding: 6px 0; font-size: 12px; white-space: nowrap; }
 }
 /* telefon na šířku: málo výšky, hláška vlevo mimo koš */
 @media (max-height: 480px) {
@@ -112,4 +118,5 @@ button.quiet:hover { background: #ffffff33; }
   #start { padding: 10px 40px; }
   button.quiet { display: inline-block; margin: 0 0 0 10px; }
   fieldset legend { margin-bottom: 4px; }
+  button.link { margin: 4px auto -4px; padding: 2px 10px; }
 }

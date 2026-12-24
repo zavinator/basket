@@ -11,12 +11,13 @@ import { basis, JointHelper, Limb, rotateWorld, setWorldQuat, worldPos, worldQua
 /** Střelec stojí těsně za čárou, vlevo od osy, aby střílející rameno mířilo na koš. */
 const STAND = new Vector3(-0.17, 0, 4.48);
 const X = new Vector3(1, 0, 0);
+const Y = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 // Fáze pohybu: 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění, 5 spuštěné ruce, 6 ruce připravené chytit míč (shodné s 0)
 const STAGE = { idle: 0, dip: 1, set: 2, release: 3, follow: 4, relaxed: 5, ready: 6 };
-const DURATION = { toDip: 0.24, toSet: 0.26, push: 0.17, follow: 0.16, hold: 0.75, relax: 0.7, ready: 0.5 };
+const DURATION = { toDip: 0.24, toSet: 0.26, push: 0.17, follow: 0.16, hold: 0.6, relax: 0.8, ready: 0.5 };
 
 interface Body {
   crouch: number;
@@ -36,6 +37,9 @@ const BODY: Body[] = [
 ];
 
 BODY.push(BODY[STAGE.idle]);
+/** Po výponu střelec dopadne na celá chodidla, zatímco ruka ještě doznívá. */
+const LANDED: Body = { crouch: 0.05, heel: 0, lean: 0.06, head: 0.32, shoulder: 0.24 };
+const LANDING = 0.4;
 
 /** Směr dlaně `palm` (k míči) a prstů `fingers`. */
 const hand = (palm: Vector3, fingers: Vector3) => basis(palm, fingers);
@@ -50,7 +54,7 @@ const RIGHT_HAND = [
   flick(-52),
   flick(8),
   flick(95),
-  hand(v(-1, 0, 0.15), v(0, -1, -0.15)),
+  hand(v(-0.9, 0, 0.45), v(-0.1, -1, -0.3)),
 ];
 const LEFT_HAND = [
   hand(v(0.9, 0.2, -0.35), v(0.2, 0.35, -0.9)),
@@ -58,11 +62,11 @@ const LEFT_HAND = [
   hand(v(1, 0, -0.1), v(0, 0.9, -0.4)),
   hand(v(1, -0.05, 0), v(0, 0.95, -0.3)),
   hand(v(1, -0.1, 0), v(0, 0.95, -0.35)),
-  hand(v(1, 0, 0.15), v(0, -1, -0.15)),
+  hand(v(0.95, 0, 0.3), v(0.1, -1, -0.22)),
 ];
 /** Ohnutí prstů [rad na článek]. */
-const RIGHT_CURL = [0.22, 0.2, 0.2, 0.1, 0.22, 0.25];
-const LEFT_CURL = [0.22, 0.2, 0.18, 0.14, 0.12, 0.25];
+const RIGHT_CURL = [0.22, 0.2, 0.2, 0.1, 0.22, 0.36];
+const LEFT_CURL = [0.22, 0.2, 0.18, 0.14, 0.12, 0.3];
 
 for (const poses of [RIGHT_HAND, LEFT_HAND]) poses.push(poses[STAGE.idle]);
 for (const curls of [RIGHT_CURL, LEFT_CURL]) curls.push(curls[STAGE.idle]);
@@ -77,6 +81,7 @@ const PALM_LENGTH = 0.085;
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 
 function hermite(p0: Vector3, v0: Vector3, p1: Vector3, v1: Vector3, time: number, t: number): Vector3 {
   const s = t * t;
@@ -132,8 +137,13 @@ export class Shooter {
   holding = true;
   /** Natočení míče v rukou před hodem. */
   private readonly grip = new Quaternion();
-  /** Pohup rukou k tělu po chycení [m]. */
-  private give = 0;
+  /** Čas od chycení míče [s]; ruce se při něm krátce pohoupnou k tělu. */
+  private caught = Infinity;
+
+  /** Míč, který střelec sleduje očima; null, když míří na koš. */
+  watched: Vector3 | null = null;
+  /** Pootočení hlavy za míčem: do strany a nahoru [rad]. */
+  private readonly gaze = { yaw: 0, pitch: 0 };
 
   private stage = STAGE.idle;
   private target = STAGE.idle;
@@ -226,7 +236,7 @@ export class Shooter {
     if (caught) this.grip.copy(caught);
     else this.grip.identity();
     this.ballQuat.copy(this.grip);
-    this.give = caught ? 0.07 : 0;
+    this.caught = caught ? 0 : Infinity;
     this.pose();
   }
 
@@ -251,7 +261,7 @@ export class Shooter {
   /** Posune animaci. Po vypuštění míče vrátí čas [s], který od něj ve snímku uplynul, jinak null. */
   update(dt: number): number | null {
     this.time += dt;
-    this.give *= Math.exp(-9 * dt);
+    this.caught += dt;
     let released: number | null = null;
     let left = dt;
     while (left > 0) {
@@ -280,15 +290,39 @@ export class Shooter {
         released = left;
       }
     }
+    this.follow(dt);
     this.pose();
     return released;
+  }
+
+  /** Hlava se plynule natáčí za míčem. */
+  private follow(dt: number): void {
+    let yaw = 0;
+    let pitch = 0;
+    if (this.watched) {
+      const to = this.watched.clone().sub(worldPos(this.bone('Head')));
+      yaw = clamp(Math.atan2(-to.x, -to.z), -0.8, 0.8);
+      // v základním postoji hlava míří zhruba 0,22 rad nad vodorovnou
+      pitch = clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)) - 0.22, -0.65, 0.3);
+    }
+    const ease = 1 - Math.exp(-7 * dt);
+    this.gaze.yaw += (yaw - this.gaze.yaw) * ease;
+    this.gaze.pitch += (pitch - this.gaze.pitch) * ease;
+  }
+
+  /** Jak moc má střelec spuštěné ruce (0 až 1). */
+  private get loose(): number {
+    return smooth(clamp(this.stage <= STAGE.relaxed ? this.stage - STAGE.follow : STAGE.ready - this.stage, 0, 1));
   }
 
   private pose(): void {
     const from = Math.min(Math.floor(this.stage), STAGE.relaxed);
     const t = this.stage - from;
     const e = smooth(t);
-    const mix = (key: keyof Body) => lerp(BODY[from][key], BODY[from + 1][key], e);
+    const landed = smooth(clamp(this.clock / LANDING, 0, 1));
+    const start = (key: keyof Body) => (from === STAGE.follow ? lerp(BODY[from][key], LANDED[key], landed) : BODY[from][key]);
+    const mix = (key: keyof Body) => lerp(start(key), BODY[from + 1][key], e);
+    const { loose } = this;
     const breath = Math.sin(this.time * 1.9) * 0.004;
 
     for (const r of this.restPose) {
@@ -308,14 +342,23 @@ export class Shooter {
     // model je otočený čelem ke koši, takže jeho +Z je směr ke koši
     hips.position.y += (rise - crouch + breath) * 100;
     hips.position.z += (push - crouch * 0.35) * 100;
+    // ve volném postoji přenáší váhu z nohy na nohu
+    const sway = loose * (0.022 + 0.012 * Math.sin(this.time * 0.9));
+    hips.position.x += sway * 100;
     this.root.updateMatrixWorld(true);
 
     const lean = mix('lean');
     rotateWorld(hips, X, -lean);
     rotateWorld(this.bone('Spine1'), X, -lean * 0.5 + breath * 2);
     rotateWorld(this.bone('Spine2'), X, lean * 0.3);
-    rotateWorld(this.bone('Neck'), X, mix('head') * 0.35);
-    rotateWorld(this.bone('Head'), X, mix('head') * 0.65);
+    rotateWorld(this.bone('Spine1'), Z, sway * 1.2);
+    const { yaw, pitch } = this.gaze;
+    rotateWorld(this.bone('Spine2'), Y, yaw * 0.2);
+    const nod = mix('head') + pitch;
+    for (const [bone, share] of [['Neck', 0.35], ['Head', 0.65]] as const) {
+      rotateWorld(this.bone(bone), X, nod * share);
+      rotateWorld(this.bone(bone), Y, yaw * 0.8 * share);
+    }
     const shoulder = mix('shoulder');
     rotateWorld(this.bone('R_Clavicle'), Z, shoulder);
     rotateWorld(this.bone('L_Clavicle'), Z, -shoulder * 0.5);
@@ -337,7 +380,8 @@ export class Shooter {
 
     if (from === STAGE.idle) {
       this.ballPos.lerpVectors(BALL_IDLE, BALL_DIP, e);
-      this.ballPos.z += this.give;
+      const x = this.caught / 0.1;
+      if (x < 20) this.ballPos.z += 0.07 * x * Math.exp(1 - x);
     }
     else if (from === STAGE.dip) this.ballPos.lerpVectors(BALL_DIP, BALL_SET, e);
     // tlak: dráha končí přesně v bodě a rychlosti, se kterou míč přebírá simulace
@@ -362,21 +406,27 @@ export class Shooter {
       rightWrist = hermite(rightRelease, velocity.multiplyScalar(0.3), rightFollow, rest, DURATION.follow, t);
       leftWrist = leftRelease.lerp(leftFollow, e);
     } else {
-      const rightDown = rightShoulder.clone().add(v(0.09, -0.52, -0.05));
-      const leftDown = leftShoulder.clone().add(v(-0.09, -0.52, -0.05));
+      // volně svěšené ruce, každá trochu jinak a mírně v pohybu
+      const drift = Math.sin(this.time * 1.3) * 0.008;
+      const rightDown = rightShoulder.clone().add(v(0.05, -0.515, -0.13 + drift));
+      const leftDown = leftShoulder.clone().add(v(-0.045, -0.525, -0.08 - drift));
       const catching = from === STAGE.relaxed;
-      rightWrist = catching ? rightDown.lerp(wristOnBall(BALL_IDLE, RIGHT_HAND[STAGE.idle]), e) : rightFollow.lerp(rightDown, e);
-      leftWrist = catching ? leftDown.lerp(wristOnBall(BALL_IDLE, LEFT_HAND[STAGE.idle]), e) : leftFollow.lerp(leftDown, e);
-      // ruce klesají obloukem před tělem
-      const bow = Math.sin(e * Math.PI) * (catching ? 0.08 : 0.22);
-      rightWrist.z -= bow;
-      leftWrist.z -= bow;
+      // levá ruka klesá dřív než střílející
+      const right = catching ? e : smooth(clamp((t - 0.18) / 0.82, 0, 1));
+      const left = catching ? e : smooth(clamp(t / 0.8, 0, 1));
+      rightWrist = catching ? rightDown.lerp(wristOnBall(BALL_IDLE, RIGHT_HAND[STAGE.idle]), right) : rightFollow.lerp(rightDown, right);
+      leftWrist = catching ? leftDown.lerp(wristOnBall(BALL_IDLE, LEFT_HAND[STAGE.idle]), left) : leftFollow.lerp(leftDown, left);
+      // ruce klesají s pokrčenými lokty těsně před tělem
+      const bow = catching ? 0.05 : 0.1;
+      rightWrist.z -= Math.sin(right * Math.PI) * bow;
+      leftWrist.z -= Math.sin(left * Math.PI) * bow;
     }
 
     const overhead = this.stage < STAGE.dip ? 0 : this.stage < STAGE.set ? this.stage - 1 : this.stage <= STAGE.follow ? 1 : from === STAGE.follow ? 1 - e : 0;
     const s = smooth(overhead);
-    const rightPole = v(0.5, -0.7, 0.6).lerp(v(0.12, -0.6, -0.8), s);
-    const leftPole = v(-0.5, -0.7, 0.6).lerp(v(-0.65, -0.6, -0.45), s);
+    const { loose } = this;
+    const rightPole = v(0.5, -0.7, 0.6).lerp(v(0.22, -0.3, 1), loose).lerp(v(0.12, -0.6, -0.8), s);
+    const leftPole = v(-0.5, -0.7, 0.6).lerp(v(-0.2, -0.3, 1), loose).lerp(v(-0.65, -0.6, -0.45), s);
     this.right.pose(rightWrist, rightQuat, rightPole.normalize(), lerp(RIGHT_CURL[from], RIGHT_CURL[from + 1], e));
     this.left.pose(leftWrist, leftQuat, leftPole.normalize(), lerp(LEFT_CURL[from], LEFT_CURL[from + 1], e));
     for (const s of this.shoulders) s.update();

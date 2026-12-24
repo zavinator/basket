@@ -1,6 +1,6 @@
 # Trestné hody
 
-Basketbalová hra pro prohlížeč a telefon: trestné hody v šesti režimech (10 a 20 hodů, na čas, tři životy, na přání, volná hra), medaile a čtyři pohledy kamery, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
+Basketbalová hra pro prohlížeč a telefon: trestné hody v šesti režimech (10 a 20 hodů, na čas, tři životy, na přání, volná hra), medaile a pět pohledů kamery, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
 
 **Hrát:** https://zavinator.github.io/basket/ (po každém pushi do `main` se zveřejní nová verze)
 
@@ -29,6 +29,8 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/sound.ts` | přehrávání nahrávek podle nárazů a pohybu síťky |
 | `src/shooter.ts`, `src/skeleton.ts` | pohyb střelce, inverzní kinematika |
 | `src/hall.ts` | tvar nehybné haly, zářivky, odrazivost ploch |
+| `src/silhouettes.ts` | siluety sportovců a kresba plakátu obkreslené z fotografií |
+| `src/changelog.ts` | verze a seznam změn v menu, čte `CHANGELOG.md` |
 | `src/floor.ts` | lakovaná palubovka se zrcadlovým odrazem |
 | `src/scene.ts`, `src/textures.ts` | materiály, koš, světla, kamera, výsledný obraz |
 | `src/detail.ts` | jemnější textury pro výkonné stroje |
@@ -39,6 +41,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 ## Kde se co ladí
 
 - **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Tah obloukem mimo kužel dává boční rotaci (`swipeSpin`, `MAX_SIDESPIN`). Po vypuštění míče už hra do letu nezasahuje; až odskákaný míč vrátí střelci (`Simulation.pass`).
+- **Vydání:** těsně před pushem přidejte nahoru do `CHANGELOG.md` nadpis `## D. M. RRRR H:MM` a stručné změny od minula; menu z něj bere označení verze. Sestavení mimo GitHub se označí jako náhled.
 - **Kamera:** pohledy `CAMERA_VIEWS` v `src/scene.ts`, za hry je přepíná tlačítko nebo klávesa C.
 - **Chování koše a míče:** `src/physics/constants.ts`. Testy zapisují mapu úspěšnosti (rychlost × směr) do `shots/map*.txt`.
 - **Hala:** po změně `src/hall.ts` spusťte `npm run bake` (asi půl minuty), jinak osvětlení neodpovídá geometrii a hlídá to test. Barvy materiálů jsou v `hallMaterials` v `src/scene.ts`.

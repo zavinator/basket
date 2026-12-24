@@ -1,6 +1,7 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, PlaneGeometry, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, LatheGeometry, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BOOTH, HALL, MIDDLE, SCOREBOARD, SHELVES, SIDE_BOARD, TRIBUNE } from './physics/constants';
+import { SILHOUETTES } from './silhouettes';
 
 // Nehybná hala podle sportovní haly v Českém Brodě. Soubor popisuje jen tvar a odrazivost,
 // protože ho používá i `tools/bake.mjs`, který předem spočítá osvětlení každého vrcholu.
@@ -17,6 +18,7 @@ export const MATERIALS = {
   blue: { albedo: [0.015, 0.06, 0.25] },
   curtain: { albedo: [0.07, 0.1, 0.085] },
   door: { albedo: [0.33, 0.16, 0.06] },
+  sliding: { albedo: [0.33, 0.38, 0.42] },
   deck: { albedo: [0.4, 0.1, 0.03] },
   seat: { albedo: [0.05, 0.07, 0.07] },
   board: { albedo: [0.75, 0.75, 0.73] },
@@ -50,29 +52,94 @@ const onWall = ({ x, y, z, facing }: { x: number; y: number; z: number; facing: 
   ({ '+z': [x + u, y + v, z + w], '-z': [x - u, y + v, z - w], '+x': [x + w, y + v, z - u], '-x': [x - w, y + v, z + u] })[facing];
 
 const doorX = -6.3;
-/** Dveře v protějším čele a otevřený vchod v levé stěně. */
+/** Dveře v protějším čele a posuvné dveře v levé stěně. */
 const FAR_DOOR = -5.6;
 const ENTRY = { z0: 11.5, z1: 12.4 };
-/** Cedule a vývěsky na čelní zdi: střed a rozměr; obrázek jim dá scéna. */
+/** Vývěsky vedle vchodu: poloha podél zdi a výška. */
+const NOTICES = [[ENTRY.z1 + 0.5, 1.95], [ENTRY.z1 + 0.22, 1.95], [ENTRY.z1 + 0.36, 1.52]];
+/** Zarámovaný dres vedle výsledkové tabule. */
+const JERSEY = { x: HALL.left - 0.4, y: 3.72, z: 3.08, width: 0.76, height: 1.02, facing: '+x' as const };
+/** Sloupové reproduktory pod závěsy: střed podél zdi. */
+const SPEAKERS = [-1.6, 5.6, 9.6, 13.6, 17.6, 21.6];
+const SPEAKER = { x: HALL.left - 0.4 + 0.07, y: 3.8, width: 0.22, height: 1, depth: 0.16 };
+const FANS = [-2.7, 8.2];
+// Stěna za tribunou podle fotky: nástěnka nad topením a koši, za pilířem hasicí přístroj a klimatizace.
+const CORKBOARD = { x: HALL.right, y: 3.32, z: -0.15, width: 1.26, height: 0.9, facing: '-x' as const };
+const RADIATOR = { x: HALL.right - 0.035, y: 2.22, z: 0, width: 1.9, height: 0.6, facing: '-x' as const };
+const WASTE = [-1.95, -1.53];
+const EXTINGUISHER = { x: HALL.right - 0.12, y: 2.95, z: 1.78 };
+const AIRCON = { z0: 1.68, z1: 2.5, y: 4.12, height: 0.29, depth: 0.22 };
+export type SignKind = 'exit' | 'notice' | 'jersey' | 'tactics' | 'speaker' | 'fan' | 'vent' | keyof typeof SILHOUETTES | 'plant' | 'anniversary' | 'dragons' | 'corkboard' | 'radiator' | 'waste' | 'fire' | 'label';
+/** Cedule, vývěsky a další obrázky na zdech: střed a rozměr; obrázek jim dá scéna. */
 export const SIGNS = ([
   { kind: 'exit', x: doorX, y: 2.56, z: HALL.backZ + 0.06, width: 0.3, height: 0.2 },
   { kind: 'exit', x: 9.2, y: 2.62, z: HALL.backZ + 0.06, width: 0.3, height: 0.2 },
   { kind: 'exit', x: FAR_DOOR, y: 2.56, z: HALL.frontZ - 0.06, width: 0.3, height: 0.2, facing: '-z' },
   { kind: 'exit', x: HALL.left + 0.03, y: 2.6, z: (ENTRY.z0 + ENTRY.z1) / 2, width: 0.3, height: 0.2, facing: '+x' },
-  ...[1.95, 1.5].map((y) => ({ kind: 'notice' as const, x: HALL.left + 0.03, y, z: ENTRY.z1 + 0.35, width: 0.25, height: 0.35, facing: '+x' as const })),
+  ...NOTICES.map(([z, y]) => ({ kind: 'notice' as const, x: HALL.left + 0.03, y, z, width: 0.25, height: 0.35, facing: '+x' as const })),
+  { kind: 'jersey', ...JERSEY, x: JERSEY.x + 0.02 },
+  { kind: 'tactics', x: HALL.left + 0.03, y: 1.5, z: 15.6, width: 1.5, height: 0.9, facing: '+x' },
+  ...SPEAKERS.map((z) => ({ kind: 'speaker' as const, x: SPEAKER.x + SPEAKER.depth + 0.002, y: SPEAKER.y, z, width: SPEAKER.width - 0.03, height: SPEAKER.height - 0.03, facing: '+x' as const })),
+  ...FANS.map((z) => ({ kind: 'fan' as const, x: HALL.left - 0.4 + 0.065, y: 6.575, z: z + 0.275, width: 0.47, height: 0.47, facing: '+x' as const })),
+  ...SHELVES.flatMap(({ z0, z1 }) => [z0 + 1, z1 - 1].map((z) => ({ kind: 'vent' as const, x: HALL.left + 0.032, y: 0.17, z, width: 1.1, height: 0.13, facing: '+x' as const }))),
+  { kind: 'anniversary', x: HALL.left - 0.37, y: 3.44, z: 16.85, width: 1.22, height: 1.3, facing: '+x' },
+  { kind: 'dragons', x: HALL.left - 0.37, y: 3.44, z: 18.6, width: 1.3, height: 1.3, facing: '+x' },
+  { kind: 'corkboard', ...CORKBOARD, x: HALL.right - 0.016 },
+  { kind: 'radiator', ...RADIATOR, x: RADIATOR.x - 0.112 },
+  { kind: 'waste', x: HALL.right - 0.038, y: 2.6, z: (WASTE[0] + WASTE[1]) / 2, width: 0.62, height: 0.16, facing: '-x' },
+  { kind: 'fire', x: HALL.right - 0.004, y: 3.68, z: EXTINGUISHER.z, width: 0.16, height: 0.16, facing: '-x' },
+  { kind: 'label', x: EXTINGUISHER.x - 0.082, y: EXTINGUISHER.y + 0.23, z: EXTINGUISHER.z, width: 0.085, height: 0.24, facing: '-x' },
+  { kind: 'plant', x: -7.1, y: GALLERY.sill + 0.5, z: HALL.backZ - 0.8, width: 1.5, height: 1.1 },
+  { kind: 'plant', x: -7.5, y: GALLERY.sill + 0.45, z: HALL.backZ - 1, width: 1.3, height: 1, facing: '+x' },
+  { kind: 'plant', x: -5.9, y: GALLERY.sill + 0.3, z: HALL.backZ - 0.6, width: 0.8, height: 0.7 },
+  ...([['badminton', -1.05], ['reach', 18.9], ['spike', 20.7]] as const).map(([kind, z]) => ({
+    kind, x: HALL.left + 0.008, y: PLYWOOD_TOP / 2, z, width: (SILHOUETTES[kind].width / 512) * PLYWOOD_TOP, height: PLYWOOD_TOP, facing: '+x' as const,
+  })),
   ...[-7.61, -7.32, -7.03].map((x) => ({ kind: 'notice' as const, x, y: 1.7, z: HALL.backZ + 0.06, width: 0.25, height: 0.35 })),
   ...[-2.6, -0.2, 0.9].map((x, i) => ({
     kind: 'notice' as const, x, y: GALLERY.sill + 0.95, z: HALL.backZ - GALLERY.depth + 0.01, width: i === 1 ? 0.6 : 0.42, height: 0.42,
   })),
-] as { kind: 'exit' | 'notice'; x: number; y: number; z: number; width: number; height: number; facing?: Facing }[])
+] as { kind: SignKind; x: number; y: number; z: number; width: number; height: number; facing?: Facing }[])
   .map((s) => ({ facing: '+z' as Facing, ...s }));
 
 /** Tabule: střed zadní strany na zdi a směr, kterým svítí. Na podélných zdech visí stejně jako ve skutečné hale. */
 export const SCOREBOARDS: { x: number; y: number; z: number; facing: Facing }[] = [
   { x: SCOREBOARD.x, y: SCOREBOARD.y, z: HALL.backZ, facing: '+z' },
-  { x: HALL.left - 0.4, y: 3.72, z: 2.3, facing: '+x' },
-  { x: HALL.right, y: 3.62, z: 3, facing: '-x' },
+  { x: HALL.left - 0.4, y: 3.72, z: 1.7, facing: '+x' },
+  { x: HALL.right, y: 3.62, z: 3.4, facing: '-x' },
 ];
+
+/** Drátěné sítě: okna kabiny časoměřičů, klece tabulí a odpadkové koše. */
+export const WIRES: { x: number; y: number; z: number; width: number; height: number; facing: Facing; dark?: boolean }[] = [];
+const BINS = [ENTRY.z1 + 0.3, ENTRY.z1 + 0.74];
+{
+  const { z0, z1, depth } = BOOTH;
+  WIRES.push({ x: HALL.left + depth - 0.06, y: 1.6, z: (z0 + z1) / 2, width: z1 - z0, height: 1, facing: '+x' });
+  for (const z of [z0 + 0.03, z1 - 0.03]) WIRES.push({ x: HALL.left + depth / 2, y: 1.6, z, width: depth, height: 1, facing: '+z' });
+  for (const s of SCOREBOARDS) {
+    const [w, h, d] = [SCOREBOARD.width + 0.14, SCOREBOARD.height + 0.14, SCOREBOARD.depth - 0.01];
+    const at = (u: number, v: number, out: number) => {
+      const [x, y, z] = onWall(s, u, v, out);
+      return { x, y, z };
+    };
+    WIRES.push({ ...at(0, 0, d), width: w, height: h, facing: s.facing, dark: true });
+    for (const e of [-0.5, 0.5]) {
+      WIRES.push({ ...at(e * w, 0, d / 2), width: d, height: h, facing: s.facing === '+z' ? '+x' : '+z', dark: true });
+    }
+  }
+  // kabelový žebřík v rohu u galerie
+  WIRES.push({ x: HALL.left + 0.12, y: (2.75 + HALL.height) / 2, z: HALL.backZ + 0.03, width: 0.12, height: HALL.height - 2.75, facing: '+z' });
+  for (const z of WASTE) {
+    for (const [dx, dz, facing] of [[0.41, 0, '-x'], [0.23, -0.18, '+z'], [0.23, 0.18, '+z']] as const) {
+      WIRES.push({ x: HALL.right - dx, y: TRIBUNE.height + TRIBUNE.tier.height + 0.25, z: z + dz, width: 0.36, height: 0.5, facing });
+    }
+  }
+  for (const z of BINS) {
+    for (const [dx, dz, facing] of [[0.38, 0, '+x'], [0.19, -0.19, '+z'], [0.19, 0.19, '+z']] as const) {
+      WIRES.push({ x: HALL.left + 0.02 + dx, y: 0.3, z: z + dz, width: 0.38, height: 0.6, facing });
+    }
+  }
+}
 
 export interface Occluder {
   min: number[];
@@ -243,9 +310,9 @@ export function buildHall(): Hall {
   box('curtain', [left, 0, backZ + 0.035], [doorX - 0.5, 0.07, backZ + 0.05], ['+z', '+y'], 0.3);
   box('blue', [-0.11, 2.79, backZ], [0.11, 2.95, backZ + 0.15]);
   box('dark', [-0.05, 2.7, backZ + 0.04], [0.05, 2.79, backZ + 0.12]);
-  // dveře na galerii mají tmavé zárubně
+  // dveře na galerii mají modré zárubně
   for (const x of [-3.6, -1.3]) {
-    box('dark', [x - 0.49, GALLERY.sill, deep], [x + 0.49, 6.59, deep + 0.03], ['+z', '+y', '-x', '+x'], 0.4);
+    box('blue', [x - 0.49, GALLERY.sill, deep], [x + 0.49, 6.59, deep + 0.03], ['+z', '+y', '-x', '+x'], 0.4);
   }
   // nouzové osvětlení v ochranném rámu a společný rám vývěsek
   for (const at of [
@@ -265,6 +332,8 @@ export function buildHall(): Hall {
     box('white', [left - T, PLYWOOD_TOP, z], [left - 0.02, height, z + 0.4], ['+x', '-z', '+z'], fine);
     box('dark', [left - T, 4.5, z + 0.6], [left - T + 0.02, 6.15, z + 3.8], ['+x'], 0.5);
     curtain(left - T + 0.16, z + 0.6, z + 3.45);
+    // napínací lanka závěsu
+    for (const y of [4.47, 6.22]) cylinder('steel', 0.004, [left - T + 0.16, y, z + 0.4], [left - T + 0.16, y, Math.min(z + 4, frontZ)], 5);
   }
   // protější čelo: pilíře, dveře, modrý rám nad druhým košem a zavěšená hrazda
   const front = frontZ - 0.035;
@@ -302,7 +371,21 @@ export function buildHall(): Hall {
       panels(z0, z1, (a, b) => box('plywood', [x1 - 0.04, y0, a], [x1, y1, b], ['+x', '-x', '+y', '-y'], fine, [a, b]));
       for (const [a, b] of [[z0, z0 + 0.04], [z1 - 0.04, z1]]) box('plywood', [left, y0, a], [x1 - 0.04, y1, b], ['+z', '-z', '+y', '-y'], fine, [left - 0.3, x1]);
     }
-    box('board', [left, 1.02, z0 + 0.04], [left + 0.5, 1.06, z1 - 0.04], ['+y', '+x'], 0.3);
+    // pult u okna: počítač, ovládání tabule, siréna, papíry a pití
+    box('board', [x1 - 0.5, 1.02, z0 + 0.04], [x1 - 0.06, 1.06, z1 - 0.04], ['+y', '-x'], 0.3);
+    const desk = (material: HallMaterial, z: number, x: number, w: number, d: number, h: number) =>
+      box(material, [x1 - x - d, 1.06, z - w / 2], [x1 - x, 1.06 + h, z + w / 2], ALL, 0.5);
+    desk('dark', z0 + 1.1, 0.2, 0.52, 0.03, 0.42);
+    desk('dark', z0 + 1.1, 0.16, 0.2, 0.16, 0.015);
+    desk('dark', z0 + 1.75, 0.14, 0.36, 0.24, 0.09);
+    desk('red', z0 + 1.75, 0.22, 0.05, 0.05, 0.11);
+    desk('board', z0 + 2.35, 0.14, 0.21, 0.3, 0.03);
+    desk('blue', z0 + 0.45, 0.16, 0.3, 0.22, 0.12);
+    bottle('water', [x1 - 0.2, 1.06, z0 + 2.7]);
+    // opěradla židlí
+    for (const z of [0.6, 1.4, 2.3]) {
+      box('dark', [left + 0.2, 0.92, z0 + z - 0.2], [left + 0.23, 1.3, z0 + z + 0.2], ALL, 0.4);
+    }
     box('dark', [left, top - 0.05, z0 + 0.04], [x1 - 0.04, top - 0.03, z1 - 0.04], ['-y'], 0.4);
     box('plywood', [left, top - 0.03, z0], [x1, top, z1], ['+y'], 0.4);
     for (let i = 0; i <= 4; i++) {
@@ -314,17 +397,26 @@ export function buildHall(): Hall {
       for (const z of [z0 - 0.005, z1 - 0.045]) box('blue', [left, y, z], [x1, y + 0.05, z + 0.05]);
     }
   }
-  // otevřený vchod se světlým křídlem
+  // vchod se zavřenými posuvnými dveřmi: dvě křídla se překrývají v kolejnici
   {
     const { z0, z1 } = ENTRY;
     box('dark', [left, 0, z0], [left + 0.006, doorTop, z1], ['+x'], 0.4);
     for (const z of [z0 - 0.06, z1]) box('blue', [left, 0, z], [left + 0.05, doorTop + 0.05, z + 0.06], ['+x', '-z', '+z']);
     box('blue', [left, doorTop, z0], [left + 0.05, doorTop + 0.05, z1], ['+x', '-y', '+y']);
-    box('board', [left + 0.02, 0.01, z1 - 0.045], [left + 0.86, doorTop - 0.02, z1 - 0.005]);
-    box('steel', [left + 0.78, 0.92, z1 - 0.052], [left + 0.82, 1.14, z1 - 0.045]);
-    cylinder('steel', 0.0095, [left + 0.8, 1.06, z1 - 0.09], [left + 0.68, 1.06, z1 - 0.09]);
-    // koš na odpadky
-    cylinder('dark', 0.17, [left + 0.3, 0, z1 + 0.35], [left + 0.3, 0.55, z1 + 0.35], 16);
+    const middle = (z0 + z1) / 2;
+    for (const [a, b, out, grip] of [[z0, middle + 0.03, 0.018, z0 + 0.07], [middle - 0.03, z1, 0.034, z1 - 0.07]]) {
+      box('sliding', [left, 0.012, a], [left + out, doorTop - 0.03, b], ['+x', '-z', '+z'], fine);
+      // zapuštěné madlo
+      box('steel', [left + out, 0.95, grip - 0.022], [left + out + 0.003, 1.13, grip + 0.022], ['+x']);
+      box('dark', [left + out + 0.003, 0.965, grip - 0.012], [left + out + 0.004, 1.115, grip + 0.012], ['+x']);
+    }
+    box('steel', [left, doorTop - 0.035, z0], [left + 0.045, doorTop, z1], ['+x', '-y'], 0.4);
+    box('steel', [left, 0, z0], [left + 0.045, 0.008, z1], ['+x', '+y'], 0.4);
+    // pytle v drátěných koších a rámy vývěsek
+    for (const z of BINS) {
+      cylinder('dark', 0.17, [left + 0.21, 0.02, z], [left + 0.21, 0.63, z], 14);
+    }
+    for (const [z, y] of NOTICES) box('blue', [left, y - 0.2, z - 0.14], [left + 0.025, y + 0.2, z + 0.14], ['+x', '+y', '-y', '-z', '+z'], 0.4);
   }
   // lavice podél zdi s policí a konzolami
   for (const { z0, z1, depth, height: top } of SHELVES) {
@@ -335,7 +427,19 @@ export function buildHall(): Hall {
       box('dark', [left, top - 0.075, z], [left + depth - 0.05, top - 0.035, z + 0.04]);
       cylinder('dark', 0.016, [left, top - 0.36, z + 0.02], [left + depth - 0.1, top - 0.06, z + 0.02], 6);
     }
-    box('board', [left, 0.1, z0 + 0.6], [left + 0.03, 0.22, z0 + 2.2], ['+x', '+y'], 0.4);
+    for (const z of [z0 + 1, z1 - 1]) box('steel', [left, 0.1, z - 0.56], [left + 0.03, 0.24, z + 0.56], ['+x', '+y', '-z', '+z'], 0.6);
+    // u každé lavice jiné: velká voda a sportovní láhev, nebo jen termoska
+    if (z0 < MIDDLE) bottle('thermos', [left + 0.06, 1, z0 + 2.9]);
+    else {
+      bottle('water', [left + 0.06, 1, z0 + 3.25]);
+      bottle('sport', [left + 0.065, 1, z0 + 3.42]);
+    }
+    // ručník na lavici
+    {
+      const [z, w] = [1.5, 0.34];
+      box('board', [left + 0.08, top, z0 + z], [left + 0.33, top + 0.035, z0 + z + w], ['+x', '+y', '-z', '+z'], 0.4);
+      box('board', [left + 0.1, top + 0.035, z0 + z + 0.03], [left + 0.29, top + 0.06, z0 + z + w - 0.05], ['+x', '+y', '-z', '+z'], 0.4);
+    }
   }
   // výsledkové tabule v ochranném rámu
   for (const s of SCOREBOARDS) {
@@ -353,10 +457,46 @@ export function buildHall(): Hall {
   }
   // reproduktory a ventilátory
   const wall = left - T;
-  for (const z of [-1.6, 4.9, 9]) box('dark', [wall, 3.25, z], [wall + 0.16, 4.2, z + 0.16]);
-  for (const z of [-2.7, 8.2]) {
-    box('blue', [wall, 6.3, z], [wall + 0.06, 6.85, z + 0.55]);
-    box('dark', [wall + 0.06, 6.37, z + 0.07], [wall + 0.07, 6.78, z + 0.48], ['+x']);
+  for (const z of SPEAKERS) {
+    const { x, y, width, height: h, depth } = SPEAKER;
+    box('board', [x, y - h / 2, z - width / 2], [x + depth, y + h / 2, z + width / 2]);
+    for (const dy of [-0.36, 0.36]) box('dark', [wall, y + dy - 0.03, z - 0.05], [x, y + dy + 0.03, z + 0.05], ['-y', '+y', '-z', '+z']);
+    // kabel vzhůru za závěs
+    box('board', [wall, y + h / 2, z - 0.01], [wall + 0.012, 4.5, z + 0.01], ['+x', '-z', '+z'], 0.6);
+  }
+  for (const z of FANS) box('blue', [wall, 6.3, z], [wall + 0.06, 6.85, z + 0.55]);
+  // dres v bílém rámu
+  {
+    const { width, height: h } = JERSEY;
+    const [w1, h1] = [width / 2, h / 2];
+    mounted(JERSEY, 'dark', [-w1, -h1, 0], [w1, h1, 0.018]);
+    for (const e of [-1, 1]) {
+      mounted(JERSEY, 'board', [e * w1 - 0.018, -h1 - 0.018, 0], [e * w1 + 0.018, h1 + 0.018, 0.035]);
+      mounted(JERSEY, 'board', [-w1, e * h1 - 0.018, 0], [w1, e * h1 + 0.018, 0.035]);
+    }
+  }
+  function bottle(kind: 'water' | 'sport' | 'thermos', at: number[]) {
+    // obrys [poloměr, výška]: tělo a víčko
+    const shapes: Record<typeof kind, [HallMaterial, number[][]][]> = {
+      water: [
+        ['sliding', [[0, 0], [0.04, 0], [0.043, 0.02], [0.04, 0.09], [0.043, 0.1], [0.043, 0.2], [0.034, 0.245], [0.014, 0.28], [0.014, 0.29]]],
+        ['blue', [[0.0445, 0.11], [0.0445, 0.17]]],
+        ['blue', [[0.017, 0.288], [0.017, 0.305], [0, 0.306]]],
+      ],
+      sport: [
+        ['red', [[0, 0], [0.036, 0], [0.037, 0.07], [0.031, 0.095], [0.037, 0.12], [0.036, 0.155]]],
+        ['dark', [[0.038, 0.153], [0.038, 0.17], [0.014, 0.185], [0.01, 0.21], [0, 0.211]]],
+      ],
+      thermos: [
+        ['steel', [[0, 0], [0.036, 0], [0.036, 0.17], [0.031, 0.185]]],
+        ['dark', [[0.033, 0.183], [0.032, 0.235], [0, 0.238]]],
+      ],
+    };
+    for (const [material, outline] of shapes[kind]) {
+      const g = new LatheGeometry(outline.map(([r, y]) => new Vector2(r, y)), 14);
+      g.translate(at[0], at[1], at[2]);
+      add(material, g);
+    }
   }
   function curtain(x: number, z0: number, z1: number) {
     const g = new PlaneGeometry(z1 - z0, 1.75, 72, 6);
@@ -434,15 +574,73 @@ export function buildHall(): Hall {
     box('board', [right - 0.12, y1 - 0.05, z], [right - 0.05, y1, z1], ['-x', '-y']);
     box('board', [right - 0.2, y0 - 0.05, z - 0.08], [right, y0, z1 + 0.08], ['-x', '+y', '-y', '-z', '+z']);
   }
-  // hasicí přístroj na pilíři
+  // desky plakátů
+  for (const z of [16.85, 18.6]) box('board', [wall, 2.79, z - 0.6], [wall + 0.025, 4.09, z + 0.6], ALL, 0.4);
+  // nástěnná klimatizace: dole se zaobluje ke zdi, lišta s potrubím vede k pilíři
   {
-    const [x, y, z] = [right - 0.2, 3.1, backZ + 0.7 + 3.5];
-    cylinder('red', 0.075, [x, y, z], [x, y + 0.4, z], 16);
-    cylinder('red', 0.045, [x, y + 0.4, z], [x, y + 0.44, z], 16);
-    cylinder('dark', 0.02, [x, y + 0.44, z], [x, y + 0.52, z]);
-    cylinder('dark', 0.011, [x, y + 0.48, z], [x - 0.09, y + 0.3, z + 0.07]);
-    box('red', [right - 0.13, 3.85, z - 0.09], [right - 0.12, 4.03, z + 0.09], ['-x', '-z', '+z']);
-    box('board', [right - 0.132, 3.89, z - 0.02], [right - 0.13, 3.99, z + 0.02], ['-x']);
+    const { z0, z1, y, height: h, depth } = AIRCON;
+    const g = new BoxGeometry(depth, h, z1 - z0, 1, 8, 1);
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const low = Math.max(0, 0.35 - (p.getY(i) / h + 0.5)) / 0.35;
+      if (p.getX(i) < 0) p.setX(i, p.getX(i) + depth * 0.6 * low * low);
+    }
+    g.computeVertexNormals();
+    g.translate(right - depth / 2, y, (z0 + z1) / 2);
+    add('board', g);
+    occluders.push({ min: [right - depth, y - h / 2, z0], max: [right, y + h / 2, z1], material: 'board' });
+    box('dark', [right - depth * 0.62, y - h / 2 - 0.002, z0 + 0.05], [right - 0.05, y - h / 2 + 0.004, z1 - 0.05], ['-y', '-x'], 0.5);
+    box('curtain', [right - depth - 0.001, y - h * 0.12, z0 + 0.01], [right - depth, y - h * 0.12 + 0.004, z1 - 0.01], ['-x'], 0.5);
+    box('board', [right - 0.06, y - h / 2, 1.5], [right, y - h / 2 + 0.07, z0], ['-x', '+y', '-y']);
+  }
+  // přenosný koš zaparkovaný v rohu u tribuny
+  {
+    const [x, z] = [6.5, frontZ - 0.5];
+    cylinder('dark', 0.03, [x, 0.1, z], [x, 2.55, z], 10);
+    box('dark', [x - 0.3, 0, z - 0.3], [x + 0.3, 0.14, z + 0.2]);
+    box('board', [x - 0.5, 2.3, z - 0.16], [x + 0.5, 2.98, z - 0.13]);
+    for (const y of [2.3, 2.95]) box('dark', [x - 0.5, y, z - 0.165], [x + 0.5, y + 0.03, z - 0.125]);
+    for (const dx of [-0.5, 0.47]) box('dark', [x + dx, 2.3, z - 0.165], [x + dx + 0.03, 2.98, z - 0.125]);
+    const ring = new TorusGeometry(0.2, 0.01, 6, 24);
+    ring.rotateX(Math.PI / 2);
+    ring.translate(x, 2.42, z - 0.38);
+    add('red', ring);
+  }
+  // hasicí přístroj za pilířem
+  {
+    const { x, y, z } = EXTINGUISHER;
+    cylinder('red', 0.08, [x, y, z], [x, y + 0.4, z], 20);
+    const dome = new SphereGeometry(0.08, 20, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    dome.scale(1, 0.75, 1);
+    dome.translate(x, y + 0.4, z);
+    add('red', dome);
+    cylinder('dark', 0.082, [x, y - 0.02, z], [x, y + 0.02, z], 20);
+    cylinder('steel', 0.022, [x, y + 0.45, z], [x, y + 0.5, z], 10);
+    // páky, manometr a hadice s hubicí
+    cylinder('dark', 0.011, [x, y + 0.5, z - 0.03], [x, y + 0.53, z + 0.12]);
+    cylinder('red', 0.011, [x, y + 0.53, z - 0.03], [x, y + 0.59, z + 0.12]);
+    cylinder('board', 0.018, [x - 0.02, y + 0.48, z], [x - 0.035, y + 0.48, z], 12);
+    const hose = [[0, 0.48, -0.02], [-0.02, 0.47, -0.09], [-0.03, 0.4, -0.115], [-0.03, 0.2, -0.105], [-0.03, 0.1, -0.1]].map(([a, b, c]) => [x + a, y + b, z + c]);
+    for (let i = 1; i < hose.length; i++) cylinder('dark', i === 4 ? 0.016 : 0.01, hose[i - 1], hose[i]);
+    box('dark', [x, y + 0.25, z - 0.03], [right, y + 0.29, z + 0.03], ['+y', '-y', '-z', '+z']);
+  }
+  // korková nástěnka v hliníkovém rámu, pod ní topení a koše na tříděný odpad
+  {
+    const { width, height: h } = CORKBOARD;
+    const [w1, h1] = [width / 2, h / 2];
+    mounted(CORKBOARD, 'door', [-w1, -h1, 0], [w1, h1, 0.014]);
+    for (const e of [-1, 1]) {
+      mounted(CORKBOARD, 'board', [e * w1 - 0.012, -h1, 0], [e * w1 + 0.012, h1, 0.025]);
+      mounted(CORKBOARD, 'board', [-w1, e * h1 - 0.012, 0], [w1, e * h1 + 0.012, 0.025]);
+      for (const f of [-1, 1]) mounted(CORKBOARD, 'curtain', [e * w1 - 0.02, f * h1 - 0.02, 0], [e * w1 + 0.02, f * h1 + 0.02, 0.028]);
+    }
+    const r = RADIATOR;
+    mounted(r, 'board', [-r.width / 2, -r.height / 2, 0.03], [r.width / 2, r.height / 2, 0.11]);
+    const valve = onWall(r, r.width / 2, r.height / 2 - 0.05, 0.07);
+    cylinder('steel', 0.012, valve, [valve[0], valve[1], valve[2] + 0.05]);
+    cylinder('board', 0.022, [valve[0], valve[1], valve[2] + 0.05], [valve[0], valve[1], valve[2] + 0.11], 12);
+    cylinder('board', 0.01, [valve[0], valve[1], valve[2] + 0.04], [valve[0], TRIBUNE.height + TRIBUNE.tier.height, valve[2] + 0.04]);
+    for (const z of WASTE) cylinder('dark', 0.15, [right - 0.23, TRIBUNE.height + TRIBUNE.tier.height, z], [right - 0.23, TRIBUNE.height + TRIBUNE.tier.height + 0.52, z], 14);
   }
   panels(TRIBUNE.x, right, (a, b) => box('plywood', [a, TRIBUNE.height - 0.06, backZ], [b, PLYWOOD_TOP, backZ + 0.035], ['+z', '+y'], fine, [a, b]));
   box('dark', [8.7, TRIBUNE.height - 0.06, backZ + 0.02], [9.7, 2.25, backZ + 0.05], ['+z']);
