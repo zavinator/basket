@@ -189,6 +189,12 @@ export class Shooter {
     this.pose();
   }
 
+  /** Středy obou chodidel, podle nichž podlaha počítá stín při dotyku. */
+  feet(right: Vector3, left: Vector3): void {
+    worldPos(this.bone('R_Foot'), right);
+    worldPos(this.bone('L_Foot'), left);
+  }
+
   private bone(name: string): Bone {
     return this.bones.get(`Bip01_${name}`)!;
   }

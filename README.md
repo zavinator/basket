@@ -28,13 +28,17 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/guide.ts` | ukazatel tahu |
 | `src/sound.ts` | přehrávání nahrávek podle nárazů a pohybu síťky |
 | `src/shooter.ts`, `src/skeleton.ts` | pohyb střelce, inverzní kinematika |
-| `src/scene.ts`, `src/textures.ts` | hala, koš, světla, kamera |
+| `src/hall.ts` | tvar nehybné haly, zářivky, odrazivost ploch |
+| `src/floor.ts` | lakovaná palubovka se zrcadlovým odrazem |
+| `src/scene.ts`, `src/textures.ts` | materiály, koš, světla, kamera, výsledný obraz |
+| `tools/bake.mjs` | výpočet osvětlení haly sledováním paprsků |
 | `src/game.ts`, `src/main.ts` | menu, kolo a skóre, hlavní smyčka |
 
 ## Kde se co ladí
 
 - **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Po vypuštění míče už hra do letu nezasahuje.
 - **Chování koše a míče:** `src/physics/constants.ts`. Testy zapisují mapu úspěšnosti (rychlost × směr) do `shots/map*.txt`.
+- **Hala:** po změně `src/hall.ts` spusťte `npm run bake` (asi 20 s), jinak osvětlení neodpovídá geometrii a hlídá to test. Barvy materiálů jsou v `hallMaterials` v `src/scene.ts`.
 - **Střelecký pohyb:** klíčové pózy a `DURATION` na začátku `src/shooter.ts`.
 
 ## Vizuální kontrola
@@ -42,6 +46,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 Potřebuje nainstalovaný Chrome a běžící `npm run dev`; snímky ukládá do `shots/`.
 
 ```
+node tools/look.mjs                               # hala z několika míst
 node tools/poses.mjs                              # fáze střely ze tří pohledů
 node tools/play.mjs http://localhost:5173 portrait   # celé kolo (desktop | portrait | landscape)
 ```

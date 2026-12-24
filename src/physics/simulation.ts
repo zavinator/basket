@@ -147,9 +147,8 @@ export class Simulation {
       omega.multiplyScalar(1 - ROLLING_DECAY * DT);
     }
     if (pos.y > HALL.height - r) this.contact(n.set(0, -1, 0), pos.y - HALL.height + r, WALL, 'wall');
-    if (Math.abs(pos.x) > HALL.halfWidth - r) {
-      this.contact(n.set(-Math.sign(pos.x), 0, 0), Math.abs(pos.x) - HALL.halfWidth + r, WALL, 'wall');
-    }
+    if (pos.x < HALL.left + r) this.contact(n.set(1, 0, 0), HALL.left + r - pos.x, WALL, 'wall');
+    if (pos.x > HALL.right - r) this.contact(n.set(-1, 0, 0), pos.x - HALL.right + r, WALL, 'wall');
     if (pos.z < HALL.backZ + r) this.contact(n.set(0, 0, 1), HALL.backZ + r - pos.z, WALL, 'wall');
     if (pos.z > HALL.frontZ - r) this.contact(n.set(0, 0, -1), pos.z - HALL.frontZ + r, WALL, 'wall');
   }

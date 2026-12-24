@@ -5,7 +5,7 @@ import { Guide } from './guide';
 import { listenForSwipes, RELEASE } from './input';
 import { DT } from './physics/constants';
 import { Simulation, type Launch } from './physics/simulation';
-import { ASSETS, CameraRig, createRenderer, createScene } from './scene';
+import { ASSETS, CameraRig, createRenderer, createScene, View } from './scene';
 import { Shooter } from './shooter';
 import { loadTakes, Sound } from './sound';
 
@@ -16,9 +16,11 @@ const fade = document.getElementById('fade')!;
 async function start(): Promise<void> {
   const renderer = createRenderer(canvas);
   const shooter = new Shooter();
-  const [{ scene, ball, rim, net }, takes] = await Promise.all([createScene(renderer), loadTakes(ASSETS), shooter.load()]);
+  const [world, takes] = await Promise.all([createScene(renderer), loadTakes(ASSETS), shooter.load()]);
+  const { scene, ball, rim, net, floor } = world;
   scene.add(shooter.root);
   const rig = new CameraRig();
+  const view = new View(renderer, world, rig.camera);
   const sim = new Simulation();
   let sound: Sound | null = null;
   sim.onImpact = (kind, speed) => sound?.impact(kind, speed);
@@ -74,7 +76,7 @@ async function start(): Promise<void> {
   });
 
   const resize = () => {
-    renderer.setSize(innerWidth, innerHeight, false);
+    view.resize();
     rig.resize(innerWidth, innerHeight);
     guide.resize(innerWidth, innerHeight);
   };
@@ -112,6 +114,8 @@ async function start(): Promise<void> {
     }
     rim.rotation.x = sim.rim.angle;
     net.update(sim.net);
+    floor.blockers[0].copy(ball.position);
+    shooter.feet(floor.blockers[1], floor.blockers[2]);
     guide.draw();
 
     if (flying && endIn === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
@@ -136,7 +140,7 @@ async function start(): Promise<void> {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     if (!paused) update(dt);
-    renderer.render(scene, rig.camera);
+    view.render(dt);
   });
   game.ready();
 

@@ -32,7 +32,11 @@ export const BOARD_Z = -(0.225 + 0.151);
 export const FREE_THROW_Z = BOARD_Z + 4.6;
 export const ENDLINE_Z = BOARD_Z - 1.2;
 
-export const HALL = { halfWidth: 8, backZ: -4, frontZ: 12, height: 7.5 };
+/** Vnitřní rozměry haly; vpravo je nad zemí tribuna, za ní teprve zeď. */
+export const HALL = { left: -8, right: 11, backZ: -2.9, frontZ: 12, height: 7 };
+export const TRIBUNE = { x: 8, height: 1.45 };
+/** Vedlejší koše na zdi: střed desky ±x. */
+export const SIDE_BOARD = { x: 3.8, bottom: 2.6, width: 1.8, height: 1.05, front: HALL.backZ + 0.5 };
 
 export interface Surface {
   restitution: number;
@@ -44,18 +48,27 @@ export const STEEL: Surface = { restitution: 0.7, friction: 0.45 };
 export const GLASS: Surface = { restitution: 0.74, friction: 0.4 };
 
 export interface Box {
-  name: 'board' | 'bracket' | 'arm';
+  name: 'board' | 'bracket' | 'truss' | 'clock' | 'side' | 'tribune';
   min: [number, number, number];
   max: [number, number, number];
   surface: Surface;
 }
+const sideBoard = (x: number): Box => ({
+  name: 'side',
+  min: [x - SIDE_BOARD.width / 2, SIDE_BOARD.bottom, SIDE_BOARD.front - 0.04],
+  max: [x + SIDE_BOARD.width / 2, SIDE_BOARD.bottom + SIDE_BOARD.height, SIDE_BOARD.front],
+  surface: GLASS,
+});
 export const BOXES: Box[] = [
   { name: 'board', min: [-0.9, 2.9, BOARD_Z - 0.03], max: [0.9, 3.95, BOARD_Z], surface: GLASS },
   { name: 'bracket', min: [-0.07, 3.0, BOARD_Z], max: [0.07, 3.045, -RIM.radius - RIM.tube], surface: STEEL },
-  { name: 'arm', min: [-0.5, 3.1, HALL.backZ], max: [-0.42, 3.18, BOARD_Z - 0.03], surface: STEEL },
-  { name: 'arm', min: [0.42, 3.1, HALL.backZ], max: [0.5, 3.18, BOARD_Z - 0.03], surface: STEEL },
-  { name: 'arm', min: [-0.5, 3.7, HALL.backZ], max: [-0.42, 3.78, BOARD_Z - 0.03], surface: STEEL },
-  { name: 'arm', min: [0.42, 3.7, HALL.backZ], max: [0.5, 3.78, BOARD_Z - 0.03], surface: STEEL },
+  // příhradové boky konzoly; otvory jsou menší než míč, takže fyzika počítá s plnou stěnou
+  { name: 'truss', min: [-0.5, 3.0, HALL.backZ], max: [-0.44, 3.8, BOARD_Z - 0.03], surface: STEEL },
+  { name: 'truss', min: [0.44, 3.0, HALL.backZ], max: [0.5, 3.8, BOARD_Z - 0.03], surface: STEEL },
+  { name: 'clock', min: [-0.2, 4.2, BOARD_Z - 0.4], max: [0.2, 4.55, BOARD_Z - 0.2], surface: STEEL },
+  sideBoard(-SIDE_BOARD.x),
+  sideBoard(SIDE_BOARD.x),
+  { name: 'tribune', min: [TRIBUNE.x, 0, HALL.backZ], max: [HALL.right, TRIBUNE.height, HALL.frontZ], surface: WALL },
 ];
 
 export const NET = {
