@@ -36,8 +36,10 @@ export interface Lamp {
   length: number;
 }
 export const LAMPS: Lamp[] = [];
+/** Rozteč svítidel v řadě. */
+export const LAMP_STEP = 2.1;
 for (const x of [-4.62, 4.62]) {
-  for (let z = HALL.backZ + 1.2; z < HALL.frontZ; z += 2.1) LAMPS.push({ x, y: HALL.height - 0.22, z, length: 1.5 });
+  for (let z = HALL.backZ + 1.2; z < HALL.frontZ; z += LAMP_STEP) LAMPS.push({ x, y: HALL.height - 0.22, z, length: 1.5 });
 }
 
 export const PLYWOOD_TOP = 2.75;
@@ -218,7 +220,7 @@ export function buildHall(): Hall {
         probe[k * 3 + v] = Math.min(max[v] - inset[1], Math.max(min[v] + inset[1], b));
         probe[k * 3 + axis] = c + sign * 0.01;
         normal[k * 3 + axis] = sign;
-        uv[k * 2] = panel ? (PANEL * (a - panel[0])) / (panel[1] - panel[0]) : a + shift;
+        uv[k * 2] = panel ? PANEL * (Math.floor(shift * 20) + (shift % 0.1 < 0.05 ? a - panel[0] : panel[1] - a) / (panel[1] - panel[0])) : a + shift;
         uv[k * 2 + 1] = b + shift * 1.7;
       }
     }
@@ -323,7 +325,7 @@ export function buildHall(): Hall {
   for (const [x, material] of [[-3.6, 'door'], [-1.3, 'door'], [1.9, 'dark']] as const) {
     box(material, [x - 0.45, GALLERY.sill, deep], [x + 0.45, 6.3, deep + 0.05], ['+z', '-x', '+x'], 0.25);
   }
-  for (const x of [-3.6, -1.3]) handle(x + 0.36, GALLERY.sill + 1.02, deep + 0.05, x - 0.44);
+  for (const x of [-3.6, -1.3]) handle(x + 0.36, GALLERY.sill + 0.4, deep + 0.05, x - 0.44);
   // větrací mřížky nad dveřmi
   for (const x of [-3.6, 1.9]) {
     box('board', [x - 0.6, 6.55, deep], [x + 0.6, 6.85, deep + 0.05], ['+z', '-y'], 0.25);
@@ -581,7 +583,11 @@ export function buildHall(): Hall {
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
       const z = p.getZ(i);
-      p.setX(i, x + 0.045 * Math.sin(z * folds + Math.sin(z * 3.1) * 2) * (0.6 + (7 - p.getY(i)) * 0.25));
+      // nahoře je látka nařasená hustě a mělce, dolů se záhyby slévají do širších a hlubších
+      const low = (6.225 - p.getY(i)) / 1.75;
+      const phase = z * folds + Math.sin(z * 2.3) * 2.4 + Math.sin(z * 5.9 + 1) * 1.1;
+      const wide = Math.sin(phase * 0.5 + 0.7) * (0.6 + 0.4 * Math.sin(z * 1.7));
+      p.setX(i, x + 0.03 * Math.sin(phase) * (1 - 0.45 * low) + 0.06 * wide * (0.25 + 0.75 * low));
     }
     g.computeVertexNormals();
     add('curtain', g, 0.1);
@@ -591,20 +597,20 @@ export function buildHall(): Hall {
   // tribuna s modrým zábradlím a lavicemi
   panels(backZ, frontZ, (a, b) => box('plywood', [TRIBUNE.x, 0, a], [TRIBUNE.x + 0.04, TRIBUNE.height - 0.06, b], ['-x'], fine, [a, b]));
   box('blue', [TRIBUNE.x, TRIBUNE.height - 0.06, backZ], [TRIBUNE.x + 0.3, TRIBUNE.height, frontZ], ['-x', '+y', '+x'], fine);
-  const rail = metric(new CylinderGeometry(0.03, 0.03, frontZ - backZ, 12, 40), 2 * Math.PI * 0.03, frontZ - backZ);
+  const rail = metric(new CylinderGeometry(0.036, 0.036, frontZ - backZ, 12, 40), 2 * Math.PI * 0.036, frontZ - backZ);
   rail.rotateX(Math.PI / 2);
   rail.translate(TRIBUNE.x + 0.12, TRIBUNE.height + 0.85, (frontZ + backZ) / 2);
   add('blue', rail);
   for (let z = backZ + 0.4; z < frontZ; z += 1.25) {
-    const post = metric(new CylinderGeometry(0.022, 0.022, 0.85, 8, 4), 2 * Math.PI * 0.022, 0.85);
+    const post = metric(new CylinderGeometry(0.029, 0.029, 0.85, 10, 4), 2 * Math.PI * 0.029, 0.85);
     post.translate(TRIBUNE.x + 0.12, TRIBUNE.height + 0.425, z);
     add('blue', post);
     // patka sloupku a svar pod madlem
     cylinder('blue', 0.045, [TRIBUNE.x + 0.12, TRIBUNE.height, z], [TRIBUNE.x + 0.12, TRIBUNE.height + 0.012, z], 12);
-    cylinder('blue', 0.027, [TRIBUNE.x + 0.12, TRIBUNE.height + 0.8, z], [TRIBUNE.x + 0.12, TRIBUNE.height + 0.83, z]);
+    cylinder('blue', 0.034, [TRIBUNE.x + 0.12, TRIBUNE.height + 0.8, z], [TRIBUNE.x + 0.12, TRIBUNE.height + 0.83, z]);
   }
   // spojky dílů madla
-  for (let z = backZ + 6; z < frontZ; z += 6) cylinder('blue', 0.0335, [TRIBUNE.x + 0.12, TRIBUNE.height + 0.85, z - 0.05], [TRIBUNE.x + 0.12, TRIBUNE.height + 0.85, z + 0.05], 12);
+  for (let z = backZ + 6; z < frontZ; z += 6) cylinder('blue', 0.0395, [TRIBUNE.x + 0.12, TRIBUNE.height + 0.85, z - 0.05], [TRIBUNE.x + 0.12, TRIBUNE.height + 0.85, z + 0.05], 12);
   // druhá řada stojí na stupni
   const deckY = TRIBUNE.height - 0.06;
   const { tier } = TRIBUNE;
@@ -770,8 +776,8 @@ export function buildHall(): Hall {
     const [w1, h1] = [width / 2, h / 2];
     mounted(CORKBOARD, 'door', [-w1, -h1, 0], [w1, h1, 0.014]);
     for (const e of [-1, 1]) {
-      mounted(CORKBOARD, 'board', [e * w1 - 0.012, -h1, 0], [e * w1 + 0.012, h1, 0.025]);
-      mounted(CORKBOARD, 'board', [-w1, e * h1 - 0.012, 0], [w1, e * h1 + 0.012, 0.025]);
+      mounted(CORKBOARD, 'steel', [e * w1 - 0.012, -h1, 0], [e * w1 + 0.012, h1, 0.025]);
+      mounted(CORKBOARD, 'steel', [-w1, e * h1 - 0.012, 0], [w1, e * h1 + 0.012, 0.025]);
       for (const f of [-1, 1]) mounted(CORKBOARD, 'curtain', [e * w1 - 0.02, f * h1 - 0.02, 0], [e * w1 + 0.02, f * h1 + 0.02, 0.028]);
     }
     for (const z of RADIATORS) {
@@ -812,6 +818,16 @@ export function buildHall(): Hall {
         box('louver', [x0 + e, y + 0.015, z + e], [x1 - e, y + 0.03, z1 - e], ['-y'], 0.25);
       }
     }
+  }
+  // tři poškozené lamely: chybějící kus, u prvních dvou utržený konec visí
+  for (const [x, z, long, drop] of [[2.375, 3.08, 0.72, 0.13], [-2.625, 8.76, 0.6, 0.05], [5.375, 17.3, 0.42, 0]]) {
+    box('dark', [x + 0.008, height - 0.003, z], [x + 0.121, height, z + long], ['-y'], 0.2);
+    if (!drop) continue;
+    const slat = metric(new BoxGeometry(0.112, 0.008, long), 0.112, long);
+    slat.rotateX(Math.atan(drop / long));
+    slat.rotateZ(0.12);
+    slat.translate(x + 0.07, height - 0.012 - drop / 2, z + long / 2);
+    add('ceiling', slat);
   }
   for (const l of LAMPS) {
     const [z0, z1] = [l.z - l.length / 2 - 0.04, l.z + l.length / 2 + 0.04];

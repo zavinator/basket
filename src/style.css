@@ -75,7 +75,9 @@ button.quiet:hover { background: #ffffff33; }
 #rounds { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 8px; }
 #rounds legend { padding: 0; }
 #rounds label:last-child { grid-column: 1 / -1; }
-#replays { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 15px; color: #dfe3e8; cursor: pointer; }
+#extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin: 0 0 14px; font-size: 15px; color: #dfe3e8; }
+#extras label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#daytime select { padding: 6px 8px; font: inherit; color: #fff; background: #262d38; border: 1px solid var(--edge); border-radius: 9px; cursor: pointer; }
 #replays input { width: 18px; height: 18px; accent-color: var(--orange); }
 #panel #mode-text { margin: 0 auto 16px; font-size: 15px; min-height: 1.4em; }
 
@@ -142,7 +144,8 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #rounds { grid-template-columns: repeat(7, auto); gap: 6px; }
   #rounds label { padding: 6px 7px; font-size: 14px; }
   #rounds label:last-child { grid-column: auto; }
-  #replays { margin-bottom: 6px; }
+  #extras { margin-bottom: 6px; }
+  #daytime select { padding: 3px 8px; }
   #panel #mode-text { margin: 0 auto 6px; }
   #start { padding: 10px 40px; }
   button.quiet { display: inline-block; margin: 0 0 0 10px; }

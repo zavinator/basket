@@ -125,7 +125,7 @@ async function start(): Promise<void> {
   const game = new Game(() => {
     // prohlížeč povolí zvuk až po kliknutí
     if (takes) sound ??= new Sound(new AudioContext(), takes);
-    world.setTime(new Date());
+    world.setTime(game.daytime);
     prepare();
     rig.reset();
   }, () => {
@@ -135,7 +135,8 @@ async function start(): Promise<void> {
   }, () => {
     prepare();
     guide.hide();
-  }, (state) => scoreboard.show(state));
+  }, (state) => scoreboard.show(state), () => world.setTime(game.daytime));
+  world.setTime(game.daytime);
   const guide = new Guide(document.querySelector<HTMLCanvasElement>('#guide')!, kickButton, game.difficulty);
 
   /** Čas od klepnutí na nástěnku [s]; null, když se na ni kamera nedívá. */
@@ -195,7 +196,7 @@ async function start(): Promise<void> {
       return;
     }
     kick = chargePower(held);
-    launch = kickLaunch(kick, Math.random() * 2 - 1);
+    launch = kickLaunch(kick, Math.random() - Math.random());
     shooter.releaseKick();
     game.kicked();
   };
@@ -216,6 +217,8 @@ async function start(): Promise<void> {
   }
   const cancelSwipe = listenForSwipes(canvas, () => game.difficulty, {
     onPress: (samples) => {
+      // stisk, který jen zavře ukázku nebo přijde za letu, se nesmí vyhodnotit jako předchozí klepnutí
+      pressed = [];
       if (replay.playing) endReplay();
       if (zoomed !== null) return endClip();
       if (!game.active || launch || busy()) return;

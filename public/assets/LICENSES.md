@@ -1,6 +1,6 @@
 # Původ podkladů
 
-- `player.fbx`, `player_*.webp`: Microsoft Rocketbox, avatar Sports_Male_04, licence MIT (`LICENSE-rocketbox.txt`), https://github.com/microsoft/Microsoft-Rocketbox. Textury zmenšeny a převedeny na WebP.
+- `player.fbx`, `player_*.webp`: Microsoft Rocketbox, avatar Sports_Male_04, licence MIT (`LICENSE-rocketbox.txt`), https://github.com/microsoft/Microsoft-Rocketbox. Textury zmenšeny a převedeny na WebP; dres překreslen podle fotek dresů BK Český Brod, logo Dragons z webu klubu https://basket.cesbrod.cz.
 - `floor_wood.webp`: palubky poskládané z Poly Haven, White Maple Veneer, CC0, https://polyhaven.com/a/white_maple_veneer
 - `plywood.webp`: Poly Haven, Okoume Veneer, CC0, https://polyhaven.com/a/okoume_veneer (převedeno na odstíny šedi, barvu dává materiál)
 - `plaster_nor.webp`: Poly Haven, Painted Plaster Wall, CC0, https://polyhaven.com/a/painted_plaster_wall

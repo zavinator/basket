@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { GRAVITY } from './physics/constants';
+import { BALL, BOARD_Z, GRAVITY } from './physics/constants';
 import type { Launch } from './physics/simulation';
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -89,17 +89,26 @@ export function kickBall(time: number): Vector3 {
 
 /** Po kolika minutých hodech za sebou se kop nabídne. */
 const MISSES = 3;
-const MAX_WOBBLE = 0.035;
+/** Největší odchylka do strany [rad], u desky asi 30 cm, a výška, do které se kope [m]. */
+const MAX_WOBBLE = 0.08;
+const BOARD_HIT = 3.53;
+/** Úhel slabého kopu, který k desce nedoletí [rad]. */
+const TOO_WEAK = (54 * Math.PI) / 180;
 
 /**
- * Rána nohou podle síly 0–1. Kolem čtvrtiny jde obloukem a občas spadne do koše, silnější letí čím dál prudčeji
- * do desky a do zdi, nikdy ne na galerii. `wobble` od -1 do 1 je nepřesnost do strany.
+ * Rána nohou podle síly 0–1, vždy namířená do desky. Pod čtvrtinou k ní nedoletí, kolem čtvrtiny se od ní může odrazit
+ * do koše, silnější se vrací čím dál prudčeji. `wobble` od -1 do 1 je nepřesnost do strany.
  */
 export function kickLaunch(power: number, wobble = 0): Launch {
+  const speed = 6.5 + 10 * power;
+  const away = KICK_FROM.z - BOARD_Z - BALL.radius;
+  const up = BOARD_HIT - KICK_FROM.y;
+  // nižší ze dvou drah, které tou rychlostí dají zásah
+  const spare = speed ** 4 - GRAVITY * (GRAVITY * away ** 2 + 2 * up * speed ** 2);
   return {
-    speed: 5.5 + 14 * power,
-    elevation: ((33 + 33 * Math.exp(-Math.max(0, power - 0.25) / 0.22)) * Math.PI) / 180,
-    azimuth: Math.atan2(-KICK_FROM.x, KICK_FROM.z) + wobble * power * MAX_WOBBLE,
+    speed,
+    elevation: spare < 0 ? TOO_WEAK : Math.atan((speed ** 2 - Math.sqrt(spare)) / (GRAVITY * away)),
+    azimuth: Math.atan2(-KICK_FROM.x, KICK_FROM.z) + wobble * MAX_WOBBLE,
     backspin: 16,
   };
 }

@@ -1,7 +1,7 @@
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
-  MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PlaneGeometry,
-  PMREMGenerator, Quaternion, RepeatWrapping, Scene, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, Vector2, Vector3,
+  ACESFilmicToneMapping, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
+  MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry,
+  PMREMGenerator, Quaternion, RepeatWrapping, Scene, ShaderChunk, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget, type BufferAttribute, type Material, type MeshStandardMaterialParameters, type Texture,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -9,16 +9,16 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { skyLight, type Sky } from './daylight';
+import { skyLight, type Daytime, type Sky } from './daylight';
 import { Floor } from './floor';
-import { applyLight, buildHall, LAMPS, PANEL, metric, SCOREBOARDS, SIGNS, WINDOW, WIRES, type HallMaterial } from './hall';
+import { applyLight, buildHall, LAMP_STEP, LAMPS, PANEL, metric, SCOREBOARDS, SIGNS, WINDOW, WIRES, type HallMaterial } from './hall';
 import lightUrl from './hall_light.bin?url';
 import { BALL, BOARD_Z, BOXES, HALL, MIDDLE, NET, RIM, SCOREBOARD, SHELVES, SIDE_BOARD } from './physics/constants';
 import { Net } from './physics/net';
 import type { Replay } from './replay';
 import { SILHOUETTES } from './silhouettes';
 import {
-  ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, lacquer, sign, speckle, twine, weave, wireCell,
+  ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, deckPaint, lacquer, sign, speckle, twine, weave, wireCell,
 } from './textures';
 
 export const ASSETS = `${import.meta.env.BASE_URL}assets/`;
@@ -42,8 +42,8 @@ export const isPhone = matchMedia('(pointer: coarse)').matches;
 export function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   // vyhlazení hran obstará composer
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-  renderer.toneMapping = NeutralToneMapping;
-  renderer.toneMappingExposure = 2.1;
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.28;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   return renderer;
@@ -56,8 +56,8 @@ export interface World {
   net: NetView;
   floor: Floor;
   scoreboard: Scoreboard;
-  /** Nastaví světlo za okny podle času; sám pozná, že se nic podstatného nezměnilo. */
-  setTime(date: Date): void;
+  /** Nastaví světlo za okny podle vybrané denní doby; sám pozná, že se nic podstatného nezměnilo. */
+  setTime(daytime: Daytime): void;
   /** Textury, které mají i jemnější verzi. */
   textures: Map<string, Texture>;
 }
@@ -110,7 +110,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
     const others = scene.children.filter((o) => o.visible && !hallOnly.includes(o));
     for (const o of others) o.visible = false;
     const pmrem = new PMREMGenerator(renderer);
-    const next = pmrem.fromScene(scene, 0, 0.1, 50, { position: new Vector3(0, 1.8, 2.5) });
+    const next = pmrem.fromScene(scene, 0, 0.1, 50, { position: PROBE });
     pmrem.dispose();
     for (const o of others) o.visible = true;
     surroundings?.dispose();
@@ -119,8 +119,8 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   };
   reflectHall();
   scene.environmentIntensity = 0.75;
-  const setTime = (date: Date) => {
-    const next = skyLight(date);
+  const setTime = (daytime: Daytime) => {
+    const next = skyLight(new Date(), daytime);
     if (next.every((v, i) => Math.abs(v - sky[i]) < 0.03)) return;
     sky = next;
     applyLight(hall.parts, light, sky);
@@ -176,20 +176,46 @@ function halves(geometry: BufferGeometry): BufferGeometry[] {
   });
 }
 
+/** Osvětlení, od kterého už odlesky nic netlumí. */
+const DIM = 0.5;
+/** Místo, odkud je zachycené okolí pro odlesky. */
+const PROBE = new Vector3(0, 1.8, 2.5);
+const vec3 = (x: number, y: number, z: number) => `vec3(${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)})`;
+
+/**
+ * Okolí zachycené z jednoho místa by se jinak zrcadlilo, jako by bylo nekonečně daleko. Odražený paprsek se proto protne
+ * se stěnami haly a do okolí se podívá směrem k nalezenému bodu, takže okna a lampy leží v odlescích na svém místě.
+ */
+const ROOM_REFLECTIONS = ShaderChunk.envmap_physical_pars_fragment.replace(
+  'vec4 envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );',
+  `const vec3 roomMin = ${vec3(HALL.left, 0, HALL.backZ)};
+  const vec3 roomMax = ${vec3(HALL.right, HALL.height, HALL.frontZ)};
+  vec3 from = clamp(vPlace, roomMin, roomMax);
+  vec3 ahead = reflectVec + vec3(equal(reflectVec, vec3(0.0))) * 1e-5;
+  vec3 walls = max((roomMin - from) / ahead, (roomMax - from) / ahead);
+  reflectVec = normalize(from + ahead * min(walls.x, min(walls.y, walls.z)) - ${vec3(PROBE.x, PROBE.y, PROBE.z)});
+  vec4 envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );`,
+);
+
 /** Materiál, jehož rozptýlené světlo je předpočítané ve vrcholech. */
 function baked(parameters: MeshStandardMaterialParameters, share = 1, detail = ''): MeshStandardMaterial {
   const material = new MeshStandardMaterial(parameters);
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 light;\nvarying vec3 vLight;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = light;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 light;\nvarying vec3 vLight;\nvarying vec3 vPlace;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = light;\nvPlace = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLight;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLight;\nvarying vec3 vPlace;')
+      .replace('#include <envmap_physical_pars_fragment>', ROOM_REFLECTIONS)
       .replace('#include <map_fragment>', `#include <map_fragment>\n${detail}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${detail === WORN ? 'roughnessFactor += 0.9 * (0.78 - gloss);' : ''}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n
       // reliéf: předpočítané světlo přichází hlavně shora, sklon plošky ho zesílí nebo zeslabí
       vec3 tilt = normal - nonPerturbedNormal;
-      irradiance = vLight * ${share.toFixed(3)} * clamp(1.0 + 1.3 * dot(tilt, (viewMatrix * vec4(0.35, 0.8, 0.5, 0.0)).xyz), 0.4, 1.6);`);
+      irradiance = vLight * ${share.toFixed(3)} * clamp(1.0 + 1.3 * dot(tilt, (viewMatrix * vec4(0.35, 0.8, 0.5, 0.0)).xyz), 0.4, 1.6);
+      ${detail === SLATS ? LAMP_GLINTS : ''}
+      // kam dopadá málo světla, tam se nemá co lesknout
+      radiance *= min(1.0, dot(vLight, vec3(0.333)) * ${(share / DIM).toFixed(3)});`);
   };
   material.customProgramCacheKey = () => `baked${share}${detail}`;
   return material;
@@ -200,7 +226,39 @@ const SEAM = `
   float across = vMapUv.x * ${PANEL.toFixed(2)};
   float reach = max(fwidth(across), 0.006);
   float seam = abs(fract(vMapUv.x + 0.5) - 0.5) * ${PANEL.toFixed(2)};
+  // každá deska má trochu jiný odstín březové dýhy
+  float board = fract(sin(floor(vMapUv.x + 0.0001) * 12.9898) * 43758.5453);
+  diffuseColor.rgb *= mix(vec3(0.93, 0.9, 0.85), vec3(1.05, 1.05, 1.07), board);
   diffuseColor.rgb *= 1.0 - 0.85 * max(0.0, 1.0 - seam / reach) * 0.006 / reach;`;
+
+/** Ošlapaný lak má matnější místa tam, kde textura ztmavne. */
+const WORN = 'float gloss = sampledDiffuseColor.b;';
+
+/** Lamely stropu: každý kus má trochu jiný odstín a některé se prověsily, takže je u nich širší spára. */
+const SLATS = `
+  float slat = floor(vPlace.x * 8.0);
+  float along = vPlace.z / 3.1 + fract(sin(slat * 12.9898) * 43758.5453);
+  // v dálce, kde na lamelu zbývá méně než pár bodů, se rozdíly rozplynou, jinak by se při pohybu kamery třpytily
+  float apart = 1.0 - smoothstep(0.25, 0.8, fwidth(vPlace.x * 8.0));
+  float piece = mix(0.5, fract(sin(slat * 78.233 + floor(along) * 37.719) * 43758.5453), apart);
+  float across = fract(vPlace.x * 8.0);
+  float sag = smoothstep(0.93, 0.97, piece) * sin(3.1416 * fract(along));
+  diffuseColor.rgb *= (0.93 + 0.12 * piece) * (1.0 - 0.75 * sag * smoothstep(0.24, 0.1, across));`;
+
+/**
+ * Zářivky visí těsně pod stropem a v lesklých lamelách se zrcadlí jako světlé pruhy, u každé lamely trochu jinak nakloněné.
+ * Řady lamp jsou pravidelné, takže stačí spočítat, jak blízko k trubici odražený paprsek projde.
+ */
+const LAMP_GLINTS = `
+  vec3 facing = normalize(vec3((piece - 0.5) * 0.09 + sag * 0.1, -1.0, 0.012 * sin(vPlace.z * 5.0 + piece * 40.0) + 0.02 * sin(vPlace.z * 1.7 + slat * apart)));
+  vec3 bounce = reflect(normalize(vPlace - cameraPosition), facing);
+  float drop = ${(HALL.height - LAMPS[0].y).toFixed(3)} / max(-bounce.y, 0.02);
+  vec3 near = vPlace + bounce * drop;
+  float soft = 0.03 + 0.1 * drop;
+  float row = abs(abs(near.x) - ${Math.abs(LAMPS[0].x).toFixed(3)});
+  float next = abs(fract((near.z - ${LAMPS[0].z.toFixed(3)}) / ${LAMP_STEP.toFixed(3)} + 0.5) - 0.5) * ${LAMP_STEP.toFixed(3)};
+  float tubes = (1.0 - smoothstep(0.08 - soft * 0.5, 0.08 + soft, row)) * (1.0 - smoothstep(${(LAMPS[0].length / 2).toFixed(3)} - soft, ${(LAMPS[0].length / 2).toFixed(3)} + soft, next));
+  radiance += vec3(9.0, 8.8, 8.3) * tubes * 0.12 / (0.12 + soft) * mix(0.77, step(across, 0.9) * step(0.13, across), apart);`;
 
 function hallMaterials(plywood: Texture, plaster: Texture): Record<HallMaterial, Material> {
   // UV haly jsou v metrech
@@ -214,6 +272,8 @@ function hallMaterials(plywood: Texture, plaster: Texture): Record<HallMaterial,
   tile(plaster, 1.6, 1.6);
   const grain = tile(speckle(), 0.25, 0.25);
   const paint = { normalMap: tile(lacquer(), 0.1, 0.1) };
+  const satin = { ...paint, normalScale: new Vector2(0.35, 0.35) };
+  const worn = tile(deckPaint(), 2.5, 2.5);
   const boards = tile(ceilingBoards(), 1, 1);
   const laminate = tile(seatLaminate(), 0.5, 0.5);
   const slats = tile(blinds(), 1, WINDOW.height);
@@ -222,14 +282,14 @@ function hallMaterials(plywood: Texture, plaster: Texture): Record<HallMaterial,
     floor: new MeshStandardMaterial(),
     white: baked({ color: '#dcdad4', roughness: 0.9, normalMap: plaster, normalScale: new Vector2(0.8, 0.8) }, BAKED),
     plywood: baked({ map: plywood, color: new Color('#ffd08a').multiplyScalar(1.35), roughness: 0.5, roughnessMap: plywood, bumpMap: plywood, bumpScale: 0.7 }, BAKED, SEAM),
-    ceiling: baked({ map: boards, color: new Color(1.42, 1.48, 1.52), bumpMap: boards, bumpScale: 1.5, roughness: 0.34 }),
+    ceiling: baked({ map: boards, color: new Color(1.3, 1.44, 1.5), bumpMap: boards, bumpScale: 1.5, roughness: 0.34 }, 1, SLATS),
     louver: baked({ map: tile(louverGrid(), 0.25, 0.25), roughness: 0.5 }),
     dark: baked({ color: '#26282a', roughness: 0.6 }),
-    blue: baked({ ...paint, color: '#1d4596', roughness: 0.32 }),
-    curtain: baked({ color: '#4a5650', roughness: 0.95, normalMap: tile(weave(), 0.04, 0.04), side: DoubleSide }),
-    door: baked({ map: plywood, color: '#d39a62', roughness: 0.5, bumpMap: plywood, bumpScale: 0.6 }),
+    blue: baked({ ...satin, color: '#1a5296', roughness: 0.32 }),
+    curtain: baked({ color: '#4a5650', roughness: 0.95, normalMap: tile(weave(), 0.016, 0.016), normalScale: new Vector2(0.5, 0.5), side: DoubleSide }),
+    door: baked({ map: plywood, color: '#b98456', roughness: 0.5, bumpMap: plywood, bumpScale: 0.6 }),
     sliding: baked({ color: '#9aa8b2', roughness: 0.45, bumpMap: grain, bumpScale: 0.2 }),
-    deck: baked({ ...paint, color: '#b24a1f', roughness: 0.4 }),
+    deck: baked({ ...satin, map: worn, color: '#b8561d', roughness: 0.28 }, 1, WORN),
     seat: baked({ map: laminate, bumpMap: laminate, bumpScale: 1, roughness: 0.55 }),
     board: baked({ color: '#e4e4e0', roughness: 0.4 }),
     steel: baked({ color: '#c9ccce', roughness: 0.28, metalness: 0.9 }),
@@ -240,7 +300,7 @@ function hallMaterials(plywood: Texture, plaster: Texture): Record<HallMaterial,
 
 /** Žaluzie prosvítají denním světlem; v noci je jen slabě osvětlují lampy zevnitř. */
 function lightWindows(material: Material, [r, g, b]: Sky): void {
-  (material as MeshBasicMaterial).color.setRGB(0.17 + 1.08 * r, 0.17 + 1.23 * g, 0.16 + 1.39 * b);
+  (material as MeshBasicMaterial).color.setRGB(0.17 + 1.12 * r, 0.17 + 1.17 * g, 0.16 + 1.2 * b);
 }
 
 /** Každá řada zářivek vrhá vlastní slabý stín, jejich součet dává měkké stíny jako v hale. */
@@ -318,7 +378,7 @@ function addHoop(scene: Scene): Group {
   const { normalMap } = orange;
   const soft = new Vector2(0.55, 0.55);
   const grain = { normalMap, normalScale: soft, clearcoatNormalMap: normalMap, clearcoatNormalScale: soft };
-  const blue = new MeshPhysicalMaterial({ ...grain, color: '#1a4394', roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.15 });
+  const blue = new MeshPhysicalMaterial({ ...grain, color: '#185094', roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.15 });
   const padding = new MeshPhysicalMaterial({ ...grain, color: '#1660b0', roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35 });
   const black = new MeshStandardMaterial({ normalMap, color: '#17181a', roughness: 0.45 });
   const steel = new MeshStandardMaterial({ color: '#a9adb0', roughness: 0.3, metalness: 0.9 });
@@ -455,6 +515,14 @@ function addSideHoops(scene: Scene): void {
   }
 }
 
+/** Vyvolání snímku podle fotografií haly: sytější stíny, tmavší rohy a šum, který rozbije pruhy v plynulých přechodech. */
+const DEVELOP = `
+  vec3 tone = clamp(gl_FragColor.rgb, 0.0, 1.0);
+  tone = mix(tone, tone * tone * (3.0 - 2.0 * tone), 0.25);
+  tone = max(vec3(0.0), mix(vec3(dot(tone, vec3(0.2126, 0.7152, 0.0722))), tone, 1.18));
+  tone *= 1.0 - 0.28 * pow(length(vUv - 0.5) * 1.414, 3.0);
+  gl_FragColor.rgb = tone + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;`;
+
 /** Vykreslení snímku: odraz v podlaze, scéna, záře svítidel a převod barev. */
 export class View {
   private readonly composer: EffectComposer;
@@ -472,7 +540,11 @@ export class View {
     this.composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(world.scene, camera));
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    const output = new OutputPass();
+    output.material.fragmentShader = output.material.fragmentShader
+      .replace('// tone mapping', 'gl_FragColor.rgb *= vec3(0.96, 1.0, 1.09);')
+      .replace(/#endif\s*\}\s*$/, `#endif\n${DEVELOP}\n}`);
+    this.composer.addPass(output);
   }
 
   resize(): void {

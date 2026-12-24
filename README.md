@@ -30,8 +30,9 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/replay.ts` | zpomalený záběr zajímavého koše (`isSpecial`) |
 | `src/kick.ts` | nakopnutí míče: pohyb hráče, síla, dráha a kdy se nabídne |
 | `src/clip.ts` | ukázka z YouTube, která se po klepnutí přehraje na nástěnce |
-| `src/daylight.ts` | světlo za okny podle skutečné polohy slunce |
+| `src/daylight.ts` | světlo za okny podle skutečné polohy slunce, nebo podle volby v menu |
 | `src/shooter.ts`, `src/skeleton.ts` | pohyb střelce, inverzní kinematika |
+| `src/skin.ts` | kůže, úplet a oči hráče |
 | `src/hall.ts` | tvar nehybné haly, zářivky, odrazivost ploch |
 | `src/silhouettes.ts` | siluety sportovců a kresba plakátu obkreslené z fotografií |
 | `src/changelog.ts` | verze a seznam změn v menu, čte `CHANGELOG.md` |

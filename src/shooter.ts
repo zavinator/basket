@@ -1,5 +1,5 @@
 import {
-  Bone, Group, LoadingManager, MeshStandardMaterial, Quaternion, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, type Texture,
+  Bone, Group, LoadingManager, Quaternion, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, type Texture,
 } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { RELEASE } from './input';
@@ -7,6 +7,7 @@ import { KICK_DROP, KICK_END, KICK_HIT, KICK_READY, kickBall, kickPose } from '.
 import { BALL } from './physics/constants';
 import { launchVelocity, type Launch } from './physics/simulation';
 import { ASSETS, fetchAsset } from './scene';
+import { playerMaterial } from './skin';
 import { basis, JointHelper, Limb, rotateWorld, setWorldQuat, worldPos, worldQuat } from './skeleton';
 
 /** Střelec stojí těsně za čárou, vlevo od osy, aby střílející rameno mířilo na koš. */
@@ -204,8 +205,8 @@ export class Shooter {
     model.rotation.y = Math.PI;
     this.root.add(model);
     this.root.position.copy(STAND);
-    const body = new MeshStandardMaterial({ map: bodyColor, normalMap: bodyNormal, roughness: 0.72 });
-    const head = new MeshStandardMaterial({ map: headColor, normalMap: headNormal, roughness: 0.68 });
+    const body = playerMaterial(bodyColor, bodyNormal, 'body');
+    const head = playerMaterial(headColor, headNormal, 'head');
     const meshes: SkinnedMesh[] = [];
     model.traverse((o) => {
       if (o instanceof Bone) {

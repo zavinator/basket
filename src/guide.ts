@@ -7,6 +7,8 @@ const BAD = '255, 106, 92';
 const BANK_IDEAL = (BANK_ZONE[0] + BANK_ZONE[1]) / 2;
 const BANK_LABEL = 'o desku';
 const GOOD_LABEL = 'čistý koš';
+/** Spodní hrana tlačítek nahoře na telefonu na šířku [px]. */
+const CONTROLS_BOTTOM = 58;
 
 /**
  * Ukazatel tahu: pevná dráha se značkou ideální délky. Tah může začít kdekoli, do dráhy se
@@ -20,7 +22,7 @@ export class Guide {
   private launch: Launch | null = null;
   private readonly ctx: CanvasRenderingContext2D;
 
-  /** Pod dráhu se umístí tlačítko `below`. */
+  /** Pod dráhu se umístí tlačítko `below`, na nízkém displeji vedle ní. */
   constructor(private readonly canvas: HTMLCanvasElement, private readonly below: HTMLElement, private difficulty: Difficulty) {
     this.ctx = canvas.getContext('2d')!;
   }
@@ -65,9 +67,11 @@ export class Guide {
     const { ctx } = this;
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     if (!this.visible) return;
-    // vpravo, mimo hráče i koš; dole zbývá místo na tlačítko
-    const y = Math.min(innerHeight * 0.84, innerHeight - 96);
-    const top = y - lengthFor(BANK_ZONE[1], innerHeight, this.difficulty) - 18;
+    const reach = lengthFor(BANK_ZONE[1], innerHeight, this.difficulty);
+    // vpravo, mimo hráče i koš; dole zbývá místo na tlačítko, pokud by se tím pás „o desku“ neschoval pod ovládání nahoře
+    const under = innerHeight - 96 - reach > CONTROLS_BOTTOM;
+    const y = under ? Math.min(innerHeight * 0.84, innerHeight - 96) : innerHeight * 0.84;
+    const top = y - reach - 18;
     const half = Math.max(24, this.halfWidth(lengthFor(BANK_ZONE[1], innerHeight, this.difficulty)) + 12);
     // popisek je na jednom řádku; na úzkém displeji menší, aby panel nezakryl hráče
     ctx.font = `700 ${innerWidth < 480 ? 13 : 15}px system-ui, sans-serif`;
@@ -75,7 +79,8 @@ export class Guide {
     const width = half + Math.max(labelEnd(BANK_IDEAL, BANK_LABEL), labelEnd(0, GOOD_LABEL)) + 12;
     const left = Math.min(innerWidth * 0.78 - half, innerWidth - width - 14);
     const x = left + half;
-    Object.assign(this.below.style, { top: `${y + 40}px`, right: `${innerWidth - left - width}px`, minWidth: `${width}px` });
+    const place = under ? { top: y + 40, right: innerWidth - left - width } : { top: y - 60, right: innerWidth - left + 8 };
+    Object.assign(this.below.style, { top: `${place.top}px`, right: `${place.right}px`, minWidth: `${width}px` });
     ctx.fillStyle = `rgba(16, 20, 27, ${this.released ? 0.25 : 0.72})`;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.lineWidth = 1;

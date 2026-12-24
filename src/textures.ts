@@ -1,7 +1,7 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
 import type { SignKind } from './hall';
 import { ENDLINE_Z, FREE_THROW_Z, HALL, MIDDLE, TRIBUNE } from './physics/constants';
-import { DRAGONS, SILHOUETTES, SINGER } from './silhouettes';
+import { DRAGONS, KICKER, SILHOUETTES, SINGER } from './silhouettes';
 
 function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -162,7 +162,7 @@ export function courtPaint(size: number): Texture {
   const side = 7;
   const middle = MIDDLE;
   const top = FREE_THROW_Z - line / 2;
-  const teal = '#2f6461';
+  const teal = '#28585a';
   const fill = (color: string, x0: number, z0: number, x1: number, z1: number) => {
     ctx.fillStyle = color;
     ctx.fillRect(x0, z0, x1 - x0, z1 - z0);
@@ -173,8 +173,8 @@ export function courtPaint(size: number): Texture {
     ctx.stroke();
   };
   fill(teal, HALL.left, HALL.backZ, TRIBUNE.x, far);
-  fill('#cba470', -side, ENDLINE_Z, side, far);
-  fill('#c4662a', -4.5, middle - 9, 4.5, far);
+  fill('#c49c66', -side, ENDLINE_Z, side, far);
+  fill('#b85a20', -4.5, middle - 9, 4.5, far);
   fill(teal, -2.45, ENDLINE_Z, 2.45, top);
 
   ctx.lineWidth = 0.04;
@@ -474,7 +474,7 @@ const SIGN_SIZE: Record<SignKind, [number, number]> = {
   exit: [256, 171], notice: [256, 358], jersey: [512, 687], tactics: [512, 307], speaker: [96, 512], fan: [256, 256], vent: [512, 64], reach: [SILHOUETTES.reach.width * 2, 1024],
   spike: [SILHOUETTES.spike.width * 2, 1024], badminton: [SILHOUETTES.badminton.width * 2, 1024],
   plant: [512, 460], anniversary: [512, 546], dragons: [512, 512],
-  corkboard: [1024, 731], radiator: [1024, 323], waste: [496, 128], fire: [128, 128], label: [128, 361],
+  corkboard: [1536, 1097], radiator: [1024, 323], waste: [496, 128], fire: [128, 128], label: [128, 361],
 };
 
 /** Znak a název oddílu ve středovém kruhu; průhledný obrázek 3,6 × 3,6 m. */
@@ -613,15 +613,16 @@ export function centreEmblem(): Texture {
   return t;
 }
 
-/** Korková nástěnka s plakáty; drobný text je jen naznačený. */
+/** Korková nástěnka s plakáty podle fotografie; kreslí se v jejích rozměrech 1536 × 1097, drobný text je jen naznačený. */
 function drawCorkboard(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = '#9a6330';
+  ctx.fillStyle = '#a97e52';
   ctx.fillRect(0, 0, w, h);
   let seed = 11;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 9000; i++) {
-    ctx.fillStyle = random() < 0.5 ? 'rgba(70,38,14,0.35)' : 'rgba(196,140,82,0.35)';
-    ctx.fillRect(random() * w, random() * h, 1 + random() * 3, 1 + random() * 3);
+  for (let i = 0; i < 16000; i++) {
+    const [tone, size] = [random(), 1 + random() * random() * 6];
+    ctx.fillStyle = tone < 0.5 ? 'rgba(96,58,26,0.32)' : tone < 0.97 ? 'rgba(206,154,100,0.32)' : 'rgba(38,20,8,0.7)';
+    ctx.fillRect(random() * w, random() * h, size, size * (0.5 + random()));
   }
   /** List papíru se stínem; `draw` kreslí v jeho vlastních souřadnicích. */
   const sheet = (x: number, y: number, width: number, height: number, color: string, tilt: number, draw: () => void) => {
@@ -629,110 +630,215 @@ function drawCorkboard(ctx: CanvasRenderingContext2D, w: number, h: number): voi
     ctx.translate(x, y);
     ctx.rotate(tilt);
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.5)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 3;
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = 9;
+    ctx.shadowOffsetY = 4;
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
     draw();
+    // papír je nepatrně prohnutý, světlo po něm klouže
+    const sheen = ctx.createLinearGradient(0, 0, width, height);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.08)');
+    sheen.addColorStop(0.5, 'rgba(0,0,0,0.03)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.12)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, width, height);
     ctx.restore();
   };
-  const lines = (color: string, x: number, y: number, width: number, count: number, step: number) => {
+  const fill = (color: string, x: number, y: number, width: number, height: number) => {
     ctx.fillStyle = color;
-    for (let i = 0; i < count; i++) ctx.fillRect(x, y + i * step, width * (0.6 + 0.4 * random()), step * 0.35);
+    ctx.fillRect(x, y, width, height);
   };
-  const text = (value: string, x: number, y: number, size: number, color: string, max: number) => {
+  const lines = (color: string, x: number, y: number, width: number, count: number, step: number) => {
+    for (let i = 0; i < count; i++) fill(color, x, y + i * step, width * (0.6 + 0.4 * random()), step * 0.3);
+  };
+  const text = (value: string, x: number, y: number, size: number, color: string, max: number, weight = 'bold') => {
     ctx.fillStyle = color;
-    ctx.font = `bold ${size}px system-ui, sans-serif`;
+    ctx.font = `${weight} ${size}px system-ui, sans-serif`;
     ctx.fillText(value, x, y, max);
   };
-  const dragon = (x: number, y: number, size: number) => {
+  const dragon = (x: number, y: number, size: number, letters: string, body: string) => {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(size / 512, size / 512);
-    ctx.fillStyle = '#17181b';
+    ctx.fillStyle = letters;
     ctx.fill(new Path2D(DRAGONS.white), 'evenodd');
-    ctx.fillStyle = '#d2622c';
+    ctx.fillStyle = body;
     ctx.fill(new Path2D(DRAGONS.orange), 'evenodd');
     ctx.restore();
   };
+  const [black, orange, berry] = ['#17181b', '#dd7a2a', '#a53a5c'];
 
-  sheet(16, 98, 372, 250, '#a32a61', 0.004, () => {
-    text('SPOLUPRÁCE', 212, 34, 18, '#ffffff', 150);
-    text('TJ SLAVOJ ČESKÝ BROD', 212, 56, 18, '#ffffff', 150);
-    text('S ŘEDITELSTVÍM', 212, 78, 18, '#ffffff', 150);
-    lines('#dba6c0', 24, 28, 160, 9, 13);
-    lines('#dba6c0', 24, 200, 110, 3, 12);
-    ctx.fillStyle = '#8b1f50';
-    ctx.fillRect(196, 0, 2, 250);
-    ctx.fillStyle = '#2f6fb5';
+  sheet(55, 183, 536, 348, '#b04468', 0, () => {
+    text('Další oblasti, se kterými Vám', 23, 36, 13, '#f3dfe6', 180);
+    text('dokážeme pomoci:', 23, 52, 13, '#f3dfe6', 120);
+    lines('#d9aebd', 38, 78, 190, 5, 17.5);
+    ['SPOLUPRÁCE', 'TJ SLAVOJ ČESKÝ BROD', 'S ŘEDITELSTVÍM'].forEach((row, i) => text(row, 308, 38 + i * 23, 19, '#ffffff', 212, '600'));
+    fill('#c07f94', 307, 144, 1, 184);
+    fill('#c07f94', 307, 327, 84, 1);
+    lines('#d9aebd', 17, 270, 130, 3, 18);
+    ctx.fillStyle = '#2c5fa6';
     ctx.beginPath();
-    ctx.arc(350, 226, 13, 0, 7);
+    ctx.arc(497, 326, 20, 0, 7);
     ctx.fill();
+    text('TJ SLAVOJ', 480, 319, 7, '#f2d34a', 34);
+    fill('#e8e8ea', 490, 322, 14, 12);
   });
-  sheet(414, 92, 136, 344, '#8f7d92', 0, () => {
-    ctx.fillStyle = '#ece6ea';
-    ctx.fillRect(0, 0, 136, 58);
-    text('wellness', 12, 34, 25, '#7b6a80', 90);
-    ctx.fillStyle = '#4b3f57';
-    for (const [x, y] of [[112, 12], [122, 28], [108, 38], [124, 50]]) {
+  sheet(53, 535, 536, 354, '#efeef0', 0.003, () => {
+    fill('#c2b9bf', 8, 6, 520, 338);
+    text('POJIŠTĚNÍ', 22, 40, 25, berry, 130);
+    text('PRO SPORTOVCE', 22, 61, 25, black, 198);
+    lines('#6d666c', 27, 74, 72, 7, 8);
+    text('PRO KLUB JE DŮLEŽITÉ', 318, 34, 14, black, 152);
+    text('SE KOMPLEXNĚ POSTARAT', 318, 50, 14, berry, 178);
+    text('O SVÉ HRÁČE.', 318, 66, 14, berry, 96);
+    lines('#77707a', 318, 82, 194, 8, 7.6);
+    lines(berry, 316, 238, 128, 2, 12);
+    lines(berry, 316, 276, 172, 3, 11);
+    ctx.save();
+    ctx.translate(40, 117);
+    ctx.fillStyle = black;
+    ctx.fill(new Path2D(KICKER), 'evenodd');
+    ctx.restore();
+    for (const [x, y] of [[184, 153], [262, 158], [105, 176], [276, 194], [270, 226], [256, 262], [212, 296], [112, 304]]) {
+      lines('#4a444b', x, y, 46, 2, 7);
+      fill(berry, x + 6, y + 14, 28, 2.4);
+    }
+  });
+  sheet(628, 184, 189, 492, '#ab979d', 0, () => {
+    // světlé záhlaví s vlnou a listy
+    ctx.fillStyle = '#e9e4e4';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(189, 0);
+    ctx.lineTo(189, 62);
+    ctx.bezierCurveTo(130, 40, 120, 74, 70, 72);
+    ctx.bezierCurveTo(40, 72, 20, 88, 0, 74);
+    ctx.fill();
+    const branch = (x: number, y: number, size: number, turn: number, color: string) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(turn);
+      ctx.fillStyle = color;
+      for (let i = 0; i < 9; i++) {
+        ctx.beginPath();
+        ctx.ellipse((i % 2 ? 1 : -1) * size * 0.42, -i * size * 0.42, size * 0.45, size * 0.2, i % 2 ? -0.6 : 0.6, 0, 7);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, 189, 492);
+    ctx.clip();
+    branch(186, 60, 25, -0.15, '#3b3038');
+    branch(172, 128, 25, -0.7, '#3b3038');
+    branch(12, 214, 24, 0.35, '#b5a0a5');
+    ctx.restore();
+    text('wellness', 13, 41, 31, '#3c3439', 132, '300');
+    for (const [title, y, rows] of [['PRAVIDELNÉ ČASY', 94, 5], ['INDIVIDUÁLNÍ VSTUP', 158, 7]] as const) {
+      text(title, 20, y, 8.5, '#ffffff', 80);
+      for (let i = 0; i < rows; i++) {
+        fill('#cfc3c6', 18, y + 18 + i * 7.2, 150, 0.8);
+        lines('#d9cfd2', 20, y + 14 + i * 7.2, 24, 1, 7);
+        lines('#d9cfd2', 88, y + 14 + i * 7.2, 40, 1, 7);
+      }
+    }
+    for (const y of [248, 296, 338, 386, 430]) {
+      lines('#ffffff', 8, y, 130, 1, 9);
+      for (let i = 0; i < 4; i++) {
+        fill('#c3b6ba', 8, y + 8 + i * 8.6, 172, 0.8);
+        for (let k = 0; k < 5; k++) lines('#d9cfd2', 10 + k * 35, y + 11 + i * 8.6, 20, 1, 6);
+      }
+    }
+  });
+  sheet(1127, 93, 382, 510, '#e9e7e9', 0.003, () => {
+    text('KLUBOVÝ E-SHOP OTEVŘEN', 6, 46, 26, black, 366, '800');
+    text('POZOR, JEN NA 221 DNÍ!', 206, 62, 12, orange, 150);
+    dragon(112, 42, 160, black, orange);
+    // paprsky a hvězdičky kolem znaku
+    ctx.strokeStyle = orange;
+    ctx.lineWidth = 2;
+    for (const [x, y, dx, dy] of [[26, 82, 26, 24], [38, 78, 18, 26], [28, 98, 24, 10], [352, 74, -28, 22], [354, 90, -26, 12], [340, 74, -16, 18], [306, 142, 48, 34], [322, 140, 36, 24], [34, 190, 22, -36], [48, 188, 20, -32]]) {
       ctx.beginPath();
-      ctx.ellipse(x, y, 13, 6, -0.7, 0, 7);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + dx, y + dy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = black;
+    for (const [x, y, r] of [[344, 118, 9], [61, 80, 4], [18, 116, 3], [33, 161, 4], [362, 150, 3]]) {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) ctx.lineTo(x + Math.sin(i * Math.PI / 5) * (i % 2 ? r * 0.42 : r), y - Math.cos(i * Math.PI / 5) * (i % 2 ? r * 0.42 : r));
       ctx.fill();
     }
-    lines('#d9ced9', 12, 76, 112, 22, 11.5);
-  });
-  sheet(748, 24, 268, 344, '#f6f5f3', -0.012, () => {
-    text('KLUBOVÝ E-SHOP OTEVŘEN', 14, 32, 20, '#17181b', 240);
-    lines('#8b8c90', 72, 42, 130, 1, 10);
-    dragon(72, 40, 118);
-    // mikiny a dresy
-    const top = new Path2D('M12 6 L22 0 H34 L44 6 L56 22 L46 30 L42 24 V60 H14 V24 L10 30 L0 22 Z');
-    [['#1b1c20', 24, 136, 1], ['#e0761f', 106, 136, 1], ['#f0efec', 194, 140, 0.9], ['#e4e2ea', 30, 218, 0.8], ['#dd4f22', 112, 218, 0.8], ['#1b1c20', 196, 218, 0.8]].forEach(([color, x, y, size]) => {
+    /** Mikina nebo tričko; výkres 78 × 96. */
+    const hoodie = new Path2D('M26 8Q39 -4 52 8L62 14Q72 18 75 36L78 90L66 92L64 96H14L12 92L0 90L3 36Q6 18 16 14Z');
+    const shirt = new Path2D('M24 4Q39 14 54 4L68 10L78 34L64 40L62 92H16L14 40L0 34L10 10Z');
+    const tank = new Path2D('M24 4Q39 12 54 4L62 8V92H16V8Z');
+    const wear = (shape: Path2D, color: string, x: number, y: number, size: number, letters: string, body: string) => {
       ctx.save();
-      ctx.translate(+x, +y);
-      ctx.scale(+size, +size);
-      ctx.fillStyle = color as string;
-      ctx.fill(top);
-      ctx.strokeStyle = '#c9c8c4';
-      ctx.stroke(top);
+      ctx.translate(x, y);
+      ctx.scale(size, size);
+      ctx.fillStyle = color;
+      ctx.fill(shape);
+      ctx.strokeStyle = 'rgba(120,120,128,0.45)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke(shape);
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
+      ctx.fillRect(18, 40, 2.4, 50);
+      ctx.fillRect(58, 40, 2.4, 50);
+      dragon(20, 26, 38, letters, body);
       ctx.restore();
-    });
-    lines('#a8a9ad', 90, 206, 90, 1, 8);
-    text('Objednávky končí', 16, 298, 18, '#17181b', 130);
-    text('29. října', 16, 318, 18, '#17181b', 130);
-    lines('#77787c', 16, 328, 110, 1, 9);
-    ctx.fillStyle = '#e58a2c';
-    ctx.fillRect(160, 284, 46, 12);
+    };
+    wear(hoodie, '#141416', 27, 174, 1, '#f1f1ef', orange);
+    wear(hoodie, orange, 151, 174, 1, black, black);
+    wear(hoodie, '#e6e4e8', 276, 170, 1, '#a9a7ac', orange);
+    fill(orange, 4, 281, 374, 1.4);
+    text('LETOŠNÍ NOVINKY', 134, 304, 11.5, black, 116);
+    wear(shirt, '#dcdade', 40, 322, 0.72, '#8b8a90', orange);
+    wear(tank, '#d4622a', 162, 322, 0.72, black, black);
+    wear(shirt, '#141416', 288, 322, 0.72, '#f1f1ef', orange);
+    for (const x of [22, 148, 272]) lines('#55565b', x, 408, 84, 1, 10);
+    text('Objednávky končí', 22, 447, 16, black, 162, '800');
+    text('29. října', 22, 465, 16, black, 72, '800');
+    lines('#55565b', 22, 480, 120, 1, 11);
+    fill(orange, 222, 433, 70, 12);
     // jen vzor připomínající čtvercový kód
-    ctx.fillStyle = '#17181b';
-    for (let i = 0; i < 13; i++) for (let j = 0; j < 13; j++) if (random() < 0.5) ctx.fillRect(212 + i * 3.2, 284 + j * 3.2, 3.2, 3.2);
-    for (const [x, y] of [[212, 284], [244, 284], [212, 316]]) {
-      ctx.fillStyle = '#17181b';
-      ctx.fillRect(x, y, 11, 11);
-      ctx.fillStyle = '#f6f5f3';
-      ctx.fillRect(x + 2, y + 2, 7, 7);
-      ctx.fillStyle = '#17181b';
-      ctx.fillRect(x + 4, y + 4, 3, 3);
+    ctx.fillStyle = black;
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) if (random() < 0.5) ctx.fillRect(300 + i * 2.9, 427 + j * 2.9, 2.9, 2.9);
+    for (const [x, y] of [[300, 427], [341, 427], [300, 468]]) {
+      fill(black, x, y, 17, 17);
+      fill('#e9e7e9', x + 3, y + 3, 11, 11);
+      fill(black, x + 5.5, y + 5.5, 6, 6);
     }
+    // přehyb papíru
+    fill('rgba(0,0,0,0.05)', 0, 255, 382, 3);
   });
-  sheet(774, 398, 42, 98, '#f4f4f4', 0.03, () => lines('#a9abb2', 5, 16, 32, 13, 5.5));
-  sheet(824, 388, 196, 240, '#f5f4ef', -0.01, () => {
-    ctx.translate(5, 5);
-    ctx.scale(186 / 256, 230 / 316);
-    ctx.fillStyle = '#e3b81c';
-    ctx.fillRect(0, 0, 256, 316);
+  sheet(1204, 629, 272, 326, '#ecebe7', 0.004, () => {
+    ctx.translate(6, 5);
+    ctx.scale(260 / 256, 315 / 316);
+    fill('#dcae14', 0, 0, 256, 316);
     for (const [color, path] of SINGER) {
       ctx.fillStyle = color;
       ctx.fill(new Path2D(path), 'evenodd');
     }
   });
-  // připínáčky
-  for (const [color, x, y] of [['#d8d8d6', 22, 104], ['#d8d8d6', 380, 104], ['#d8d8d6', 22, 342], ['#d8d8d6', 380, 344], ['#d8d8d6', 482, 98], ['#e0b420', 756, 30], ['#d8d8d6', 1008, 30], ['#8f8f8c', 795, 404], ['#b0b0ac', 828, 394], ['#1f6fd0', 926, 392], ['#6d4a34', 832, 622]] as const) {
-    ctx.fillStyle = color;
+  // ocelové a barevné připínáčky s odleskem a stínem
+  const steel: [number, number][] = [[64, 192], [344, 185], [580, 188], [57, 531], [335, 532], [581, 534], [54, 885], [350, 884], [582, 885], [636, 190], [811, 190], [631, 425], [808, 425], [630, 667], [808, 669], [1208, 633], [1469, 636], [1206, 948], [1467, 951]];
+  const colored: [string, number, number][] = [['#d9a81c', 1131, 92], ['#dcd9dc', 1505, 90], ['#c23320', 1130, 599], ['#1d4c43', 1428, 44], ['#1f5fc0', 888, 855], ['#d8d2cc', 90, 157]];
+  for (const [color, x, y] of [...steel.map(([x, y]) => ['#aaa69e', x, y] as const), ...colored]) {
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.beginPath();
-    ctx.arc(x, y, 5, 0, 7);
+    ctx.arc(x + 2, y + 3, 7, 0, 7);
+    ctx.fill();
+    const dome = ctx.createRadialGradient(x - 2, y - 3, 0.5, x, y, 7.5);
+    dome.addColorStop(0, '#ffffff');
+    dome.addColorStop(0.35, color);
+    dome.addColorStop(1, 'rgba(40,36,32,0.9)');
+    ctx.fillStyle = dome;
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, 7);
     ctx.fill();
   }
 }
@@ -934,22 +1040,71 @@ export function seatLaminate(): Texture {
   return t;
 }
 
+/**
+ * Podlaha tribuny: silný lesklý nátěr na překližkových deskách, ošlapaný a s tmavými spárami; dlaždice 2,5 × 2,5 m.
+ * Barva je odstín nátěru, modrý kanál zároveň říká, kde je lak ještě lesklý.
+ */
+export function deckPaint(): Texture {
+  const size = 512;
+  const [c, ctx] = canvas(size, size);
+  ctx.fillStyle = '#f0e4dc';
+  ctx.fillRect(0, 0, size, size);
+  const wrap = (x: number, y: number, r: number, draw: (x: number, y: number) => void) => {
+    for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) if (x + dx > -r && x + dx < size + r && y + dy > -r && y + dy < size + r) draw(x + dx, y + dy);
+  };
+  // nestejnoměrně natřené a ošlapané plochy
+  for (let i = 0; i < 90; i++) {
+    const r = 20 + Math.random() * 70;
+    const color = Math.random() < 0.6 ? '150, 92, 70' : '255, 246, 236';
+    wrap(Math.random() * size, Math.random() * size, r, (x, y) => {
+      const spot = ctx.createRadialGradient(x, y, 0, x, y, r);
+      spot.addColorStop(0, `rgba(${color}, 0.2)`);
+      spot.addColorStop(1, `rgba(${color}, 0)`);
+      ctx.fillStyle = spot;
+      ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    });
+  }
+  // škrábance a šmouhy od podrážek
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 90; i++) {
+    const [angle, length] = [Math.random() * Math.PI, 5 + Math.random() * 38];
+    ctx.strokeStyle = Math.random() < 0.7 ? `rgba(90, 48, 34, ${0.08 + Math.random() * 0.16})` : 'rgba(255, 240, 228, 0.35)';
+    ctx.lineWidth = 0.6 + Math.random() * 1.6;
+    const bow = (Math.random() - 0.5) * 12;
+    wrap(Math.random() * size, Math.random() * size, 45, (x, y) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + Math.cos(angle) * length / 2 + bow, y + Math.sin(angle) * length / 2, x + Math.cos(angle) * length, y + Math.sin(angle) * length);
+      ctx.stroke();
+    });
+  }
+  // spáry desek 1,25 × 2,5 m, druhá řada o půl desky posunutá
+  ctx.fillStyle = 'rgba(48, 20, 12, 0.85)';
+  for (const y of [0, size / 2]) ctx.fillRect(0, y, size, 1.6);
+  ctx.fillRect(size * 0.25, 0, 1.6, size / 2);
+  ctx.fillRect(size * 0.75, size / 2, 1.6, size / 2);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 /** Prosvětlené svislé žaluzie; dlaždice 1 m × výška okna. */
 export function blinds(): Texture {
   const [c, ctx] = canvas(512, 512);
   const sky = ctx.createLinearGradient(0, 0, 0, 512);
-  sky.addColorStop(0, '#dfe9ee');
-  sky.addColorStop(0.6, '#f4f8fa');
-  sky.addColorStop(1, '#cfdad9');
+  sky.addColorStop(0, '#e2e7e8');
+  sky.addColorStop(0.6, '#f1f3f2');
+  sky.addColorStop(0.86, '#d3dbd8');
+  sky.addColorStop(1, '#a9b9b4');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, 512, 512);
   const slat = 512 / 8;
   for (let i = 0; i < 8; i++) {
     const fold = ctx.createLinearGradient(i * slat, 0, (i + 1) * slat, 0);
-    fold.addColorStop(0, 'rgba(52, 78, 84, 0.75)');
-    fold.addColorStop(0.1, 'rgba(90, 120, 126, 0.3)');
+    fold.addColorStop(0, 'rgba(62, 74, 76, 0.85)');
+    fold.addColorStop(0.1, 'rgba(98, 112, 114, 0.45)');
     fold.addColorStop(0.35, 'rgba(255, 255, 255, 0)');
-    fold.addColorStop(0.9, 'rgba(120, 148, 152, 0.22)');
+    fold.addColorStop(0.9, 'rgba(120, 134, 136, 0.35)');
     fold.addColorStop(1, 'rgba(255, 255, 255, 0.5)');
     ctx.fillStyle = fold;
     ctx.fillRect(i * slat, 0, slat, 512);

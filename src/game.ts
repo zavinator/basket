@@ -1,4 +1,5 @@
 import { AIM_ZONE, BANK_ZONE, DIFFICULTIES, NOMINAL_SPEED, POWER_ZONE, RELEASE, type Difficulty, type Level } from './input';
+import { DAYTIMES, type Daytime } from './daylight';
 import { KickOffer } from './kick';
 import { RELEASES } from './changelog';
 import { Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
@@ -42,6 +43,7 @@ const BEST_KEY = 'basket.best.';
 const LEVEL_KEY = 'basket.level';
 const ROUND_KEY = 'basket.round';
 const REPLAY_KEY = 'basket.replay';
+const DAYTIME_KEY = 'basket.daytime';
 const SIDES = ['Domácí', 'Hosté'];
 const HINT = 'Rychlým tahem dojeď k zelené značce.';
 
@@ -77,6 +79,8 @@ export class Game {
   paused = false;
   /** Přehrávat zpomalené záběry. */
   replays = load(REPLAY_KEY) !== 'off';
+  /** Světlo za okny. */
+  daytime: Daytime = 'auto';
   /** Nabídka nakopnutí míče po minutých hodech; v souboji ji má každý hráč svou. */
   private offers = [new KickOffer(), new KickOffer()];
   /** Kdo je v souboji na řadě: 0 domácí, 1 hosté. */
@@ -91,10 +95,12 @@ export class Game {
   private readonly toasts: Award[] = [];
   private toasting = false;
 
-  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli. */
-  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void) {
+  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli, `onDaytime` při změně denní doby. */
+  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void, onDaytime: () => void) {
     const level = load(LEVEL_KEY);
     if (level && level in DIFFICULTIES) this.level = level as Level;
+    const daytimeName = load(DAYTIME_KEY);
+    if (daytimeName && daytimeName in DAYTIMES) this.daytime = daytimeName as Daytime;
     const mode = load(ROUND_KEY);
     if (mode && mode in MODES) this.modeName = mode as ModeName;
     const labels = (all: Record<string, { label: string }>) => Object.fromEntries(Object.entries(all).map(([key, d]) => [key, d.label]));
@@ -124,6 +130,13 @@ export class Game {
     const replays = byId('replays').querySelector('input')!;
     replays.checked = this.replays;
     replays.addEventListener('change', () => save(REPLAY_KEY, (this.replays = replays.checked) ? 'on' : 'off'));
+    const daytime = byId('daytime').querySelector('select')!;
+    daytime.append(...Object.entries(DAYTIMES).map(([key, d]) => new Option(d.label, key)));
+    daytime.value = this.daytime;
+    daytime.addEventListener('change', () => {
+      save(DAYTIME_KEY, (this.daytime = daytime.value as Daytime));
+      onDaytime();
+    });
     byId('menu').addEventListener('click', () => this.pause(true));
     byId('resume').addEventListener('click', () => this.pause(false));
     addEventListener('keydown', (e) => {

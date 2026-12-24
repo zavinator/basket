@@ -102,14 +102,14 @@ export class Floor {
           for (int i = -${blurSteps}; i <= ${blurSteps}; i++) {
             float w = exp(-float(i * i) * 0.25);
             // ostrý odraz hladkého laku a jeho svisle roztažený opar
-            seen += w * 0.75 * textureLod(reflection, at + vec2(0.0, float(i) * 0.0022), 0.6).rgb;
-            seen += w * 0.25 * min(textureLod(reflection, at + vec2(0.0, float(i) * ${(0.048 / blurSteps).toFixed(4)}), 2.6).rgb, vec3(24.0));
+            seen += w * 0.6 * textureLod(reflection, at + vec2(0.0, float(i) * 0.003), 0.9).rgb;
+            seen += w * 0.4 * min(textureLod(reflection, at + vec2(0.0, float(i) * ${(0.048 / blurSteps).toFixed(4)}), 2.6).rgb, vec3(24.0));
             total += w;
           }
           // silná vrstva laku odráží víc než holé dřevo
           // pod ostrým úhlem by zrcadlení přebilo barvu parket, na fotkách haly zůstává sytá
           float graze = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
-          radiance = seen / total * mix(2.4, 1.2, smoothstep(0.6, 0.95, graze));`)
+          radiance = seen / total * mix(2.0, 0.75, smoothstep(0.6, 0.95, graze));`)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = vec3(0.0);');
     };
     this.mesh = new Mesh(geometry, material);

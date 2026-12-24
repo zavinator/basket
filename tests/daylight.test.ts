@@ -16,3 +16,10 @@ test('za okny je ve dne světlo a v noci tma', () => {
   expect(dusk[0]).toBeGreaterThan(0.05);
   expect(dusk[0]).toBeLessThan(0.7);
 });
+
+test('vybraná denní doba platí bez ohledu na čas', () => {
+  const night = new Date('2026-12-24T23:00:00Z');
+  expect(skyLight(night, 'day')).toEqual([1, 1, 1]);
+  expect(skyLight(night, 'auto')).toEqual(skyLight(night, 'night'));
+  expect(skyLight(night, 'dusk')[0]).toBeGreaterThan(0.1);
+});
