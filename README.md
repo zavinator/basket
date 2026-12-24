@@ -2,6 +2,8 @@
 
 Basketbalová hra pro prohlížeč a telefon: trestné hody na 10, 20 nebo neomezený počet pokusů, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
 
+**Hrát:** https://zavinator.github.io/basket/ (po každém pushi do `main` se zveřejní nová verze)
+
 ## Spuštění
 
 ```

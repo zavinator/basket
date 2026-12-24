@@ -1,5 +1,5 @@
 import {
-  Bone, Group, MeshStandardMaterial, Quaternion, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, type Texture,
+  Bone, Group, LoadingManager, MeshStandardMaterial, Quaternion, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, type Texture,
 } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { RELEASE } from './input';
@@ -148,7 +148,10 @@ export class Shooter {
       fetch(`${ASSETS}player.fbx`).then((r) => r.arrayBuffer()),
       load('body_color', true), load('body_normal'), load('head_color', true), load('head_normal'),
     ]);
-    const model = new FBXLoader().parse(data, '');
+    // model odkazuje na původní textury TGA; nahrazují je naše, proto se nestahují
+    const manager = new LoadingManager();
+    manager.setURLModifier(() => 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=');
+    const model = new FBXLoader(manager).parse(data, '');
     model.scale.setScalar(0.01);
     model.rotation.y = Math.PI;
     this.root.add(model);
