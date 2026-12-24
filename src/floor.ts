@@ -3,7 +3,7 @@ import {
   Vector3, type BufferGeometry, type Camera, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { HALL, TRIBUNE } from './physics/constants';
+import { HALL, MIDDLE, TRIBUNE } from './physics/constants';
 
 const PLANK_TILE = 2.4;
 
@@ -16,7 +16,7 @@ export class Floor {
   readonly mesh: Mesh;
   /** Body, které podlahu zblízka stíní: míč a obě chodidla (xyz) s poloměrem (w v shaderu). */
   readonly blockers = [new Vector3(0, -9, 0), new Vector3(0, -9, 0), new Vector3(0, -9, 0)];
-  private readonly mirror = new Reflector(new PlaneGeometry(1, 1), { clipBias: 0.001, multisample: 0 });
+  private readonly mirror = new Reflector(new PlaneGeometry(1, 1), { clipBias: 0.001, multisample: 4 });
   private readonly toLocal = new Matrix4();
   private readonly uniforms = {
     reflection: { value: null as Texture | null },
@@ -25,7 +25,7 @@ export class Floor {
     blockers: { value: this.blockers },
   };
 
-  constructor(geometry: BufferGeometry, paint: Texture, planks: Texture, bakedScale: number) {
+  constructor(geometry: BufferGeometry, paint: Texture, planks: Texture, bakedScale: number, blurSteps: number) {
     planks.wrapS = planks.wrapT = RepeatWrapping;
     planks.anisotropy = 8;
     this.uniforms.planks.value = planks;
@@ -40,13 +40,13 @@ export class Floor {
     texture.magFilter = LinearFilter;
     this.uniforms.reflection.value = texture;
 
-    // UV barevné mapy pokrývají celou podlahu, prkna si počítají souřadnice v metrech
+    // barevná mapa je jen polovina hřiště, druhá je její zrcadlový obraz; prkna si počítají souřadnice v metrech
     const position = geometry.getAttribute('position');
     const uv = geometry.getAttribute('uv');
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(i,
         (position.getX(i) - HALL.left) / (TRIBUNE.x - HALL.left),
-        1 - (position.getZ(i) - HALL.backZ) / (HALL.frontZ - HALL.backZ));
+        Math.abs(position.getZ(i) - MIDDLE) / (MIDDLE - HALL.backZ));
     }
     const material = new MeshStandardMaterial({ map: paint, roughness: 0.16 });
     material.onBeforeCompile = (shader) => {
@@ -61,15 +61,24 @@ export class Floor {
           uniform sampler2D reflection;
           uniform sampler2D planks;
           uniform mat4 reflectionMatrix;
-          uniform vec3 blockers[3];`)
+          uniform vec3 blockers[3];
+          float plankHeight(vec2 at) {
+            vec3 p = texture2D(planks, at / ${PLANK_TILE.toFixed(1)}).rgb;
+            return p.r * 0.5 + p.b;
+          }`)
         .replace('#include <map_fragment>', `#include <map_fragment>
           vec3 plank = texture2D(planks, vPlace.xz / ${PLANK_TILE.toFixed(1)}).rgb;
           // zelené moření zvýrazňuje kresbu dřeva víc než oranžové
           float stain = smoothstep(0.0, 0.08, diffuseColor.b - diffuseColor.r);
           float grain = (plank.r - 0.5) * mix(0.9, 1.7, stain) + (plank.g - 0.5) * 0.16;
-          diffuseColor.rgb *= max(0.0, 1.0 + grain) * mix(0.72, 1.0, plank.b);`)
+          diffuseColor.rgb *= 0.86 * max(0.0, 1.0 + grain) * mix(0.72, 1.0, plank.b);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness + (plank.r - 0.5) * 0.1;')
         .replace('#include <lights_fragment_maps>', `
+          // reliéf kresby a spár z rozdílu výšek sousedních bodů, v dálce ho vyhladí mipmapy
+          const float e = 0.0025;
+          vec2 slope = vec2(
+            plankHeight(vPlace.xz + vec2(e, 0.0)) - plankHeight(vPlace.xz - vec2(e, 0.0)),
+            plankHeight(vPlace.xz + vec2(0.0, e)) - plankHeight(vPlace.xz - vec2(0.0, e)));
           float open = 1.0;
           for (int i = 0; i < 3; i++) {
             vec3 toBlocker = blockers[i] - vPlace;
@@ -77,20 +86,22 @@ export class Floor {
             float size = i == 0 ? 0.121 : 0.1;
             open *= 1.0 - clamp(max(toBlocker.y, 0.0) / d * size * size / (d * d), 0.0, 0.85);
           }
-          irradiance = vLight * ${bakedScale.toFixed(3)} * open;
+          irradiance = vLight * ${bakedScale.toFixed(3)} * open * clamp(1.0 - dot(slope, vec2(0.25, 0.35)), 0.6, 1.3);
           vec4 mirrored = reflectionMatrix * vec4(vPlace, 1.0);
           vec2 at = mirrored.xy / mirrored.w;
           // každé prkno leží nepatrně jinak, odraz se na spárách láme
-          at += (plank.rg - 0.5) * vec2(0.004, 0.012);
+          at += vec2(plank.g - 0.5, 0.0) * 0.003 + slope * vec2(0.006, 0.012);
           vec3 seen = vec3(0.0);
           float total = 0.0;
-          for (int i = -3; i <= 3; i++) {
+          for (int i = -${blurSteps}; i <= ${blurSteps}; i++) {
             float w = exp(-float(i * i) * 0.25);
-            seen += w * min(textureLod(reflection, at + vec2(0.0, float(i) * 0.014), 2.4).rgb, vec3(24.0));
+            // ostrý odraz hladkého laku a jeho svisle roztažený opar
+            seen += w * 0.75 * textureLod(reflection, at + vec2(0.0, float(i) * 0.0022), 0.6).rgb;
+            seen += w * 0.25 * min(textureLod(reflection, at + vec2(0.0, float(i) * ${(0.048 / blurSteps).toFixed(4)}), 2.6).rgb, vec3(24.0));
             total += w;
           }
           // silná vrstva laku odráží víc než holé dřevo
-          radiance = seen / total * 1.6;`)
+          radiance = seen / total * 2.4;`)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = vec3(0.0);');
     };
     this.mesh = new Mesh(geometry, material);

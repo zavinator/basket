@@ -16,7 +16,9 @@ if (isMainThread) {
   const { createServer } = await import('vite');
   const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
   const { buildHall, LAMPS, MATERIALS } = await server.ssrLoadModule('/src/hall.ts');
-  const { parts, occluders } = buildHall();
+  const { parts, occluders: all } = buildHall();
+  // tenké tyče a lišty světlu prakticky nebrání, jen by výpočet zdržovaly
+  const occluders = all.filter(({ min, max }) => min.map((v, i) => max[i] - v).sort((a, b) => a - b)[1] > 0.05);
   await server.close();
 
   const count = parts.reduce((n, [, g]) => n + g.getAttribute('position').count, 0);

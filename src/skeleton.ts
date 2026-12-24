@@ -1,4 +1,4 @@
-import { Bone, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
+import { Bone, Matrix4, Object3D, Quaternion, Skeleton, Vector3, type SkinnedMesh } from 'three';
 
 const m = new Matrix4();
 const q1 = new Quaternion();
@@ -32,6 +32,57 @@ export function setWorldQuat(bone: Object3D, q: Quaternion): void {
 /** Pootočí kost kolem osy zadané ve světě. */
 export function rotateWorld(bone: Object3D, axis: Vector3, angle: number): void {
   setWorldQuat(bone, worldQuat(bone, q2).premultiply(new Quaternion().setFromAxisAngle(axis, angle)));
+}
+
+/**
+ * Pomocná kost v kloubu, která se natáčí jen o polovinu. Kůže, kterou si dříve dělily přímo rodič a kost,
+ * přechází přes ni; bez ní by se při velkém zvednutí paže rameno zaškrtilo.
+ */
+export class JointHelper {
+  private readonly helper = new Bone();
+  private readonly rest: Quaternion;
+
+  constructor(private readonly bone: Bone, meshes: SkinnedMesh[]) {
+    this.rest = bone.quaternion.clone();
+    this.helper.position.copy(bone.position);
+    this.helper.scale.copy(bone.scale);
+    bone.parent!.add(this.helper);
+    for (const mesh of meshes) {
+      const { bones, boneInverses } = mesh.skeleton;
+      const joint = bones.indexOf(bone);
+      if (joint < 0) continue;
+      const helper = bones.length;
+      const skeleton = new Skeleton([...bones, this.helper], [...boneInverses, boneInverses[joint].clone()]);
+      const below = new Set<number>();
+      bone.traverse((o) => below.add(bones.indexOf(o as Bone)));
+      const index = mesh.geometry.getAttribute('skinIndex');
+      const weight = mesh.geometry.getAttribute('skinWeight');
+      for (let i = 0; i < index.count; i++) {
+        const slots = [0, 1, 2, 3];
+        const own = slots.find((k) => index.getComponent(i, k) === joint && weight.getComponent(i, k) > 0);
+        const others = slots.filter((k) => k !== own && !below.has(index.getComponent(i, k)) && weight.getComponent(i, k) > 0);
+        if (own === undefined || !others.length) continue;
+        const w = weight.getComponent(i, own);
+        const rest = others.reduce((sum, k) => sum + weight.getComponent(i, k), 0);
+        const share = w / (w + rest);
+        if (share < 0.5) {
+          index.setComponent(i, own, helper);
+          weight.setComponent(i, own, 2 * w);
+          for (const k of others) weight.setComponent(i, k, weight.getComponent(i, k) * ((rest - w) / rest));
+        } else {
+          weight.setComponent(i, own, w - rest);
+          others.forEach((k, n) => weight.setComponent(i, k, n ? 0 : 2 * rest));
+          index.setComponent(i, others[0], helper);
+        }
+      }
+      mesh.bind(skeleton, mesh.bindMatrix);
+    }
+  }
+
+  update(): void {
+    this.helper.quaternion.slerpQuaternions(this.rest, this.bone.quaternion, 0.5);
+    this.helper.updateMatrixWorld(true);
+  }
 }
 
 /** Dvoukostní inverzní kinematika (paže nebo noha). */

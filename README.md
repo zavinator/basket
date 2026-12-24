@@ -1,6 +1,6 @@
 # Trestné hody
 
-Basketbalová hra pro prohlížeč a telefon: trestné hody na 10, 20 nebo neomezený počet pokusů, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
+Basketbalová hra pro prohlížeč a telefon: trestné hody v šesti režimech (10 a 20 hodů, na čas, tři životy, na přání, volná hra), medaile a čtyři pohledy kamery, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
 
 **Hrát:** https://zavinator.github.io/basket/ (po každém pushi do `main` se zveřejní nová verze)
 
@@ -31,14 +31,18 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/hall.ts` | tvar nehybné haly, zářivky, odrazivost ploch |
 | `src/floor.ts` | lakovaná palubovka se zrcadlovým odrazem |
 | `src/scene.ts`, `src/textures.ts` | materiály, koš, světla, kamera, výsledný obraz |
+| `src/detail.ts` | jemnější textury pro výkonné stroje |
 | `tools/bake.mjs` | výpočet osvětlení haly sledováním paprsků |
-| `src/game.ts`, `src/main.ts` | menu, kolo a skóre, hlavní smyčka |
+| `src/game.ts`, `src/main.ts` | menu, herní režimy (`MODES`) a skóre, hlavní smyčka |
+| `src/medals.ts`, `src/storage.ts` | medaile a ukládání postupu v prohlížeči |
 
 ## Kde se co ladí
 
-- **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Po vypuštění míče už hra do letu nezasahuje.
+- **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Tah obloukem mimo kužel dává boční rotaci (`swipeSpin`, `MAX_SIDESPIN`). Po vypuštění míče už hra do letu nezasahuje; až odskákaný míč vrátí střelci (`Simulation.pass`).
+- **Kamera:** pohledy `CAMERA_VIEWS` v `src/scene.ts`, za hry je přepíná tlačítko nebo klávesa C.
 - **Chování koše a míče:** `src/physics/constants.ts`. Testy zapisují mapu úspěšnosti (rychlost × směr) do `shots/map*.txt`.
-- **Hala:** po změně `src/hall.ts` spusťte `npm run bake` (asi 20 s), jinak osvětlení neodpovídá geometrii a hlídá to test. Barvy materiálů jsou v `hallMaterials` v `src/scene.ts`.
+- **Hala:** po změně `src/hall.ts` spusťte `npm run bake` (asi půl minuty), jinak osvětlení neodpovídá geometrii a hlídá to test. Barvy materiálů jsou v `hallMaterials` v `src/scene.ts`.
+- **Výkon:** při nízkém FPS hra ubere rozlišení obrazu, po 3 s plynulého běhu naopak dotáhne textury z `public/assets/hi/` (počítač, telefon s velkou pamětí). Rozhoduje `View` v `src/scene.ts`. Čas grafické karty na snímek měří `node tools/gpu.mjs`.
 - **Střelecký pohyb:** klíčové pózy a `DURATION` na začátku `src/shooter.ts`.
 
 ## Vizuální kontrola
@@ -47,6 +51,7 @@ Potřebuje nainstalovaný Chrome a běžící `npm run dev`; snímky ukládá do
 
 ```
 node tools/look.mjs                               # hala z několika míst
+node tools/cameras.mjs                            # všechny pohledy kamery před hodem a za letu
 node tools/poses.mjs                              # fáze střely ze tří pohledů
 node tools/play.mjs http://localhost:5173 portrait   # celé kolo (desktop | portrait | landscape)
 ```

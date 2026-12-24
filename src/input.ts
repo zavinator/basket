@@ -67,6 +67,27 @@ export function swipeToLaunch(start: Sample, end: Sample, screenHeight: number, 
   };
 }
 
+/** Prohnutí tahu (největší odchylka od spojnice konců, podíl délky), které dá největší boční rotaci. */
+const FULL_BEND = 0.25;
+const MAX_SIDESPIN = 6 * 2 * Math.PI;
+
+/** Boční rotace z oblouku tahu [rad/s]: míč pak letí obloukem na stejnou stranu. Uvnitř kužele se tah bere jako rovný. */
+export function swipeSpin(samples: Sample[], d: Difficulty): number {
+  const start = samples[0];
+  const end = samples[samples.length - 1];
+  const [dx, dy] = [end.x - start.x, end.y - start.y];
+  const length = Math.hypot(dx, dy);
+  if (!length) return 0;
+  let bow = 0;
+  for (const s of samples) {
+    const side = ((s.y - start.y) * dx - (s.x - start.x) * dy) / length ** 2;
+    if (Math.abs(side) > Math.abs(bow)) bow = side;
+  }
+  const straight = Math.tan(AIM_ZONE / d.aimGain);
+  const share = Math.min(1, Math.max(0, (Math.abs(bow) - straight) / (FULL_BEND - straight)));
+  return Math.sign(bow) * share * MAX_SIDESPIN;
+}
+
 function clamp(value: number, limit: number): number {
   return Math.max(-limit, Math.min(limit, value));
 }
@@ -85,7 +106,10 @@ export function listenForSwipes(element: HTMLElement, difficulty: () => Difficul
   let samples: Sample[] = [];
   let limit = 0;
   const add = (e: PointerEvent) => samples.push({ x: e.clientX, y: e.clientY });
-  const preview = () => swipeToLaunch(samples[0], samples[samples.length - 1], element.clientHeight, difficulty());
+  const preview = () => {
+    const launch = swipeToLaunch(samples[0], samples[samples.length - 1], element.clientHeight, difficulty());
+    return launch && { ...launch, sidespin: swipeSpin(samples, difficulty()) };
+  };
   const finish = (timedOut: boolean) => {
     pointer = null;
     clearTimeout(limit);

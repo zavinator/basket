@@ -12,19 +12,39 @@
     <canvas id="scene"></canvas>
     <canvas id="guide"></canvas>
     <div id="hud" hidden>
-      <div class="row"><span id="score">0</span><div id="progress"><div id="dots"></div><span id="shot"></span></div><button id="menu">Menu</button></div>
+      <div class="row">
+        <div id="tally">
+          <span id="score">0</span>
+          <div id="progress"><span id="shot"></span><div id="dots"></div></div>
+        </div>
+        <div id="controls">
+          <button id="menu">Menu</button>
+          <button id="camera" aria-label="Přepnout pohled kamery">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2.5h6L17 7h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7Z" /><circle cx="12" cy="12.7" r="3.6" /></svg>
+            <span id="camera-name"></span>
+          </button>
+        </div>
+      </div>
       <div id="message" role="status"><span id="verdict"></span><small id="advice"></small></div>
       <div id="hint">Rychlým tahem dojeď k zelené značce.</div>
     </div>
-    <div id="fade"></div>
+    <div id="toast" role="status"></div>
     <div id="panel">
-      <div>
+      <div id="setup">
         <h1 id="title">Trestné hody</h1>
-        <p id="text">Rychle táhni prstem nebo myší nahoru k zelené značce. Délka tahu je síla, směr tahu je směr hodu.</p>
+        <p id="text">Rychle táhni prstem nebo myší nahoru k zelené značce. Délka tahu je síla, směr tahu je směr hodu. Tah obloukem dá míči falš.</p>
         <fieldset id="levels"><legend>Obtížnost</legend></fieldset>
-        <fieldset id="rounds"><legend>Počet hodů</legend></fieldset>
+        <fieldset id="rounds"><legend>Hra</legend></fieldset>
+        <p id="mode-text"></p>
         <div id="loading">Načítám…</div>
         <button id="start" hidden>Začít</button>
+        <button id="medals-open" class="quiet"></button>
+      </div>
+      <div id="medals" hidden>
+        <h1>Medaile</h1>
+        <p id="medals-total"></p>
+        <ul id="medal-list"></ul>
+        <button id="medals-close">Zpět</button>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

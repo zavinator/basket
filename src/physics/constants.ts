@@ -32,9 +32,17 @@ export const BOARD_Z = -(0.225 + 0.151);
 export const FREE_THROW_Z = BOARD_Z + 4.6;
 export const ENDLINE_Z = BOARD_Z - 1.2;
 
+/** Střed hřiště dlouhého 26 m; protější polovina je podle něj souměrná. */
+export const MIDDLE = ENDLINE_Z + 13;
+const BACK_Z = -2.9;
 /** Vnitřní rozměry haly; vpravo je nad zemí tribuna, za ní teprve zeď. */
-export const HALL = { left: -8, right: 11, backZ: -2.9, frontZ: 12, height: 7 };
-export const TRIBUNE = { x: 8, height: 1.45 };
+export const HALL = { left: -8, right: 11, backZ: BACK_Z, frontZ: 2 * MIDDLE - BACK_Z, height: 7 };
+/** Kabina časoměřičů a lavice u levé stěny: rozsah podél zdi, hloubka a výška. */
+export const BOOTH = { z0: 8.2, z1: 11.2, depth: 0.9, height: 2.75 };
+export const SHELVES = [[3.6, 7.8], [13.4, 17.6]].map(([z0, z1]) => ({ z0, z1, depth: 0.42, height: 0.48 }));
+export const TRIBUNE = { x: 8, height: 1.45, tier: { x: 9.55, height: 0.3 } };
+/** Výsledková tabule na čelní zdi vedle koše. */
+export const SCOREBOARD = { x: -2.05, y: 4.38, width: 1.3, height: 0.8, depth: 0.2 };
 /** Vedlejší koše na zdi: střed desky ±x. */
 export const SIDE_BOARD = { x: 3.8, bottom: 2.6, width: 1.8, height: 1.05, front: HALL.backZ + 0.5 };
 
@@ -48,7 +56,7 @@ export const STEEL: Surface = { restitution: 0.7, friction: 0.45 };
 export const GLASS: Surface = { restitution: 0.74, friction: 0.4 };
 
 export interface Box {
-  name: 'board' | 'bracket' | 'truss' | 'clock' | 'side' | 'tribune';
+  name: 'board' | 'bracket' | 'truss' | 'clock' | 'side' | 'tribune' | 'scoreboard' | 'booth';
   min: [number, number, number];
   max: [number, number, number];
   surface: Surface;
@@ -69,6 +77,16 @@ export const BOXES: Box[] = [
   sideBoard(-SIDE_BOARD.x),
   sideBoard(SIDE_BOARD.x),
   { name: 'tribune', min: [TRIBUNE.x, 0, HALL.backZ], max: [HALL.right, TRIBUNE.height, HALL.frontZ], surface: WALL },
+  { name: 'tribune', min: [TRIBUNE.tier.x, TRIBUNE.height, HALL.backZ], max: [HALL.right, TRIBUNE.height + TRIBUNE.tier.height, HALL.frontZ], surface: WALL },
+  ...[BOOTH, ...SHELVES].map(({ z0, z1, depth, height }): Box => ({
+    name: 'booth', min: [HALL.left, 0, z0], max: [HALL.left + depth, height, z1], surface: WALL,
+  })),
+  {
+    name: 'scoreboard',
+    min: [SCOREBOARD.x - SCOREBOARD.width / 2 - 0.08, SCOREBOARD.y - SCOREBOARD.height / 2 - 0.08, HALL.backZ],
+    max: [SCOREBOARD.x + SCOREBOARD.width / 2 + 0.08, SCOREBOARD.y + SCOREBOARD.height / 2 + 0.08, HALL.backZ + SCOREBOARD.depth],
+    surface: WALL,
+  },
 ];
 
 export const NET = {

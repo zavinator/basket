@@ -1,9 +1,11 @@
-import { AIM_ZONE, BANK_ZONE, idealLength, lengthFor, NOMINAL_SPEED, POWER_ZONE, type Difficulty, type Sample } from './input';
+import { AIM_ZONE, BANK_ZONE, lengthFor, NOMINAL_SPEED, POWER_ZONE, type Difficulty, type Sample } from './input';
 import type { Launch } from './physics/simulation';
 
 const GOOD = '95, 224, 138';
 const BANK = '255, 176, 103';
 const BAD = '255, 106, 92';
+/** Místo pro popisky vpravo od dráhy. */
+const LABEL_WIDTH = 50;
 
 /**
  * Ukazatel tahu: pevná dráha se značkou ideální délky. Tah může začít kdekoli, do dráhy se
@@ -11,6 +13,8 @@ const BAD = '255, 106, 92';
  */
 export class Guide {
   private visible = false;
+  private changed = true;
+  private released = false;
   private samples: Sample[] = [];
   private launch: Launch | null = null;
   private readonly ctx: CanvasRenderingContext2D;
@@ -20,22 +24,32 @@ export class Guide {
   }
 
   ready(difficulty: Difficulty): void {
+    this.changed = true;
     this.difficulty = difficulty;
     this.visible = true;
+    this.released = false;
     this.samples = [];
     this.launch = null;
   }
 
+  /** Míč letí: panel ustoupí, zůstane jen stopa tahu. */
+  release(): void {
+    this.changed = this.released = true;
+  }
+
   hide(): void {
+    this.changed = true;
     this.visible = false;
   }
 
   track(samples: Sample[], launch: Launch | null): void {
+    this.changed = true;
     this.samples = samples;
     this.launch = launch;
   }
 
   resize(width: number, height: number): void {
+    this.changed = true;
     const ratio = Math.min(devicePixelRatio, 2);
     this.canvas.width = width * ratio;
     this.canvas.height = height * ratio;
@@ -43,15 +57,29 @@ export class Guide {
   }
 
   draw(): void {
+    // mezi změnami se plátno nepřekresluje, na telefonu by zbytečně ubíralo výkon
+    if (!this.changed) return;
+    this.changed = false;
     const { ctx } = this;
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     if (!this.visible) return;
     // vpravo, mimo hráče i koš
-    const x = innerWidth * 0.78;
     const y = innerHeight * 0.84;
+    const top = y - lengthFor(BANK_ZONE[1], innerHeight, this.difficulty) - 18;
+    const half = Math.max(24, this.halfWidth(lengthFor(BANK_ZONE[1], innerHeight, this.difficulty)) + 12);
+    const width = half * 2 + LABEL_WIDTH;
+    const left = Math.min(innerWidth * 0.78 - half, innerWidth - width - 14);
+    const x = left + half;
+    ctx.fillStyle = `rgba(16, 20, 27, ${this.released ? 0.25 : 0.72})`;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(left, top, width, y - top + 34, 16);
+    ctx.fill();
+    ctx.stroke();
     this.lane(x, y);
-    this.zone(x, y, BANK_ZONE, (BANK_ZONE[0] + BANK_ZONE[1]) / 2, BANK, 0.25, 'od desky');
-    this.zone(x, y, POWER_ZONE, 0, GOOD, 0.75, 'čistý koš');
+    this.zone(x, y, BANK_ZONE, (BANK_ZONE[0] + BANK_ZONE[1]) / 2, BANK, 'o desku');
+    this.zone(x, y, POWER_ZONE, 0, GOOD, 'čistý koš');
     if (this.samples.length > 1) this.trail(x, y);
     else this.startMark(x, y);
   }
@@ -62,9 +90,9 @@ export class Guide {
 
   private lane(x: number, y: number): void {
     const { ctx } = this;
-    const length = idealLength(innerHeight);
+    const length = lengthFor(BANK_ZONE[1], innerHeight, this.difficulty);
     const top = this.halfWidth(length);
-    ctx.fillStyle = `rgba(${GOOD}, 0.22)`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
     ctx.beginPath();
     ctx.moveTo(x - 3, y);
     ctx.lineTo(x - top, y - length);
@@ -74,33 +102,46 @@ export class Guide {
   }
 
   /** Pás, ve kterém má tah skončit; čára je ideál. */
-  private zone(x: number, y: number, range: readonly [number, number], ideal: number, color: string, alpha: number, label: string): void {
+  private zone(x: number, y: number, range: readonly [number, number], ideal: number, color: string, label: string): void {
     const { ctx } = this;
     const from = lengthFor(range[0], innerHeight, this.difficulty);
     const to = lengthFor(range[1], innerHeight, this.difficulty);
     const middle = lengthFor(ideal, innerHeight, this.difficulty);
     const half = this.halfWidth(middle);
-    ctx.fillStyle = `rgba(${color}, ${alpha * 0.6})`;
+    ctx.fillStyle = `rgba(${color}, 0.6)`;
     ctx.fillRect(x - half, y - to, half * 2, to - from);
-    ctx.fillStyle = `rgba(${color}, ${Math.min(1, alpha * 1.3)})`;
-    ctx.fillRect(x - half - 6, y - middle - 2, half * 2 + 12, 4);
-    ctx.font = '600 14px system-ui, sans-serif';
-    ctx.textAlign = 'right';
+    ctx.fillStyle = `rgb(${color})`;
+    ctx.beginPath();
+    ctx.roundRect(x - half - 6, y - middle - 2.5, half * 2 + 12, 5, 2.5);
+    ctx.fill();
+    ctx.font = '700 15px system-ui, sans-serif';
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.shadowColor = '#000';
-    ctx.shadowBlur = 5;
-    ctx.fillStyle = '#fff';
-    ctx.fillText(label, x - half - 14, y - middle);
-    ctx.shadowBlur = 0;
+    label.split(' ').forEach((word, i) => ctx.fillText(word, x + half + 12, y - middle - 9 + i * 18));
   }
 
   private startMark(x: number, y: number): void {
     const { ctx } = this;
+    ctx.fillStyle = '#fff';
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(x, y, 16, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.fill();
+    // šipky ukazují směr tahu
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (let i = 0; i < 3; i++) {
+      const at = y - 34 - i * 14;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.9 - i * 0.28})`;
+      ctx.beginPath();
+      ctx.moveTo(x - 7, at);
+      ctx.lineTo(x, at - 7);
+      ctx.lineTo(x + 7, at);
+      ctx.stroke();
+    }
   }
 
   private trail(x: number, y: number): void {

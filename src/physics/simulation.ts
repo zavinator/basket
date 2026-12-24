@@ -22,6 +22,8 @@ export interface Launch {
   azimuth: number;
   /** Zpětná rotace [rad/s]. */
   backspin: number;
+  /** Boční rotace kolem svislice [rad/s], kladná stáčí let doleva. */
+  sidespin?: number;
 }
 
 const AREA = Math.PI * BALL.radius ** 2;
@@ -62,6 +64,9 @@ export class Simulation {
   scored = false;
   floorHits = 0;
   touchedHoop = false;
+  touchedBoard = false;
+  /** Zbývající čas přihrávky zpět střelci [s]. */
+  passLeft = 0;
   /**
    * Kam hod mířil: poloha míče při prvním kontaktu, nebo když bez dotyku klesl na úroveň obruče.
    * Pozdější průchod nestačí, odražený míč přichází z jiné strany.
@@ -79,13 +84,15 @@ export class Simulation {
     this.ball.pos.copy(position);
     launchVelocity(l, this.ball.vel);
     this.ball.omega.set(Math.cos(l.azimuth), 0, Math.sin(l.azimuth)).multiplyScalar(l.backspin);
+    this.ball.omega.y = l.sidespin ?? 0;
     this.resetShot();
   }
 
   resetShot(): void {
     this.time = 0;
     this.floorHits = 0;
-    this.scored = this.throughNet = this.touchedHoop = this.inHoop = this.fromBelow = false;
+    this.passLeft = 0;
+    this.scored = this.throughNet = this.touchedHoop = this.touchedBoard = this.inHoop = this.fromBelow = false;
     this.arrival = null;
   }
 
@@ -101,10 +108,39 @@ export class Simulation {
     if (w > 1e-6) quat.premultiply(spin.setFromAxisAngle(tmp.copy(omega).divideScalar(w), w * DT)).normalize();
 
     this.settle();
+    if (this.passLeft > 0) {
+      this.passLeft -= DT;
+      return;
+    }
     this.collideRim();
     for (const b of BOXES) this.collideBox(b);
     this.collidePlanes();
     this.trackScore(previousY);
+  }
+
+  /**
+   * Přihraje míč do bodu `target`: najde rychlost, se kterou tam volným letem doletí. Není součástí hodu,
+   * jen vrací odskákaný míč, proto cestou nenaráží.
+   */
+  pass(target: Vector3): void {
+    const { pos, vel, omega } = this.ball;
+    const time = Math.min(1.35, Math.max(0.8, 0.65 + 0.07 * pos.distanceTo(target)));
+    const steps = Math.round(time / DT);
+    omega.multiplyScalar(0.5);
+    const start = target.clone().sub(pos).divideScalar(time);
+    start.y += (GRAVITY * time) / 2;
+    for (let i = 0; i < 4; i++) {
+      tmp.copy(pos);
+      vel.copy(start);
+      for (let k = 0; k < steps; k++) {
+        acceleration(vel, omega, acc);
+        tmp.addScaledVector(vel, DT).addScaledVector(acc, 0.5 * DT * DT);
+        vel.addScaledVector(acc, DT);
+      }
+      start.addScaledVector(tmp.sub(target), -1 / time);
+    }
+    vel.copy(start);
+    this.passLeft = steps * DT;
   }
 
   /** Dokmitání obruče a síťky (běží i tehdy, když míč drží střelec). */
@@ -136,6 +172,7 @@ export class Simulation {
     const dist = n.length();
     if (dist >= BALL.radius || dist === 0) return;
     this.touchedHoop = true;
+    if (name === 'board') this.touchedBoard = true;
     this.contact(n.divideScalar(dist), BALL.radius - dist, surface, name === 'board' ? 'board' : name === 'bracket' ? 'rim' : 'wall');
   }
 
@@ -230,4 +267,32 @@ export function solveSpeed(from: Vector3, elevation: number, backspin: number, t
     else low = speed;
   }
   return (low + high) / 2;
+}
+
+/** Místo, kde volný let klesne na úroveň obruče. */
+function landing(from: Vector3, l: Launch): Vector3 {
+  const pos = from.clone();
+  const vel = launchVelocity(l);
+  const omega = new Vector3(Math.cos(l.azimuth) * l.backspin, l.sidespin ?? 0, Math.sin(l.azimuth) * l.backspin);
+  const a = new Vector3();
+  while (vel.y > 0 || pos.y > RIM.y) {
+    acceleration(vel, omega, a);
+    pos.addScaledVector(vel, DT).addScaledVector(a, 0.5 * DT * DT);
+    vel.addScaledVector(a, DT);
+  }
+  return pos;
+}
+
+/** Hod s boční rotací letí obloukem; vypustí se stranou tak, aby dopadl tam, kam by letěl bez ní. */
+export function bend(from: Vector3, l: Launch): Launch {
+  if (!l.sidespin) return l;
+  const goal = landing(from, { ...l, sidespin: 0 });
+  const bent = { ...l };
+  for (let i = 0; i < 5; i++) {
+    const at = landing(from, bent);
+    const range = from.z - goal.z;
+    bent.azimuth += (goal.x - at.x) / range;
+    bent.speed *= 1 + (0.5 * (at.z - goal.z)) / range;
+  }
+  return bent;
 }
