@@ -1,4 +1,4 @@
-// Předpočítá osvětlení nehybné haly sledováním paprsků a uloží ho do public/assets/hall_light.bin.
+// Předpočítá osvětlení nehybné haly sledováním paprsků a uloží ho do src/hall_light.bin.
 // npm run bake [paprsků na vrchol]
 import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -77,7 +77,7 @@ if (isMainThread) {
   new Float32Array(out, 0, 1)[0] = scale;
   const packed = new Uint16Array(out, 4);
   for (let i = 0; i < packed.length; i++) packed[i] = Math.round(Math.sqrt(light[i] / scale) * 65535);
-  writeFileSync('public/assets/hall_light.bin', Buffer.from(out));
+  writeFileSync('src/hall_light.bin', Buffer.from(out));
 
   offset = 0;
   const averages = parts.map(([name, g]) => {

@@ -5,7 +5,7 @@
 - `plywood.webp`: Poly Haven, Okoume Veneer, CC0, https://polyhaven.com/a/okoume_veneer (převedeno na odstíny šedi, barvu dává materiál)
 - `plaster_nor.webp`: Poly Haven, Painted Plaster Wall, CC0, https://polyhaven.com/a/painted_plaster_wall
 - `hi/`: tytéž textury ve dvojnásobném rozlišení, stejný původ a licence
-- `hall_light.bin`: osvětlení haly spočítané skriptem `tools/bake.mjs`
+- `src/hall_light.bin`: osvětlení haly spočítané skriptem `tools/bake.mjs`
 - `sound_floor.mp3`: „ball basketball drop“, shakaharu, CC0, https://freesound.org/s/88498/
 - `sound_rim.mp3`: „basketball.wav“, reedhos, CC0, https://freesound.org/s/244348/
 - `sound_board.mp3`: „Basketball backboard“, PerMagnusLindborg, CC0, https://freesound.org/s/324247/

@@ -11,6 +11,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Floor } from './floor';
 import { applyLight, buildHall, LAMPS, PANEL, SCOREBOARDS, SIGNS, WINDOW, WIRES, type HallMaterial } from './hall';
+import lightUrl from './hall_light.bin?url';
 import { BALL, BOARD_Z, BOXES, HALL, MIDDLE, NET, RIM, SCOREBOARD, SHELVES, SIDE_BOARD } from './physics/constants';
 import { Net } from './physics/net';
 import { SILHOUETTES } from './silhouettes';
@@ -19,6 +20,18 @@ import {
 } from './textures';
 
 export const ASSETS = `${import.meta.env.BASE_URL}assets/`;
+
+/** Stáhne soubor; při výpadku to zkusí ještě jednou. */
+export async function fetchAsset(url: string, retry = true): Promise<ArrayBuffer> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.arrayBuffer();
+  } catch (error) {
+    if (retry) return fetchAsset(url, false);
+    throw new Error(`${url.split('/').pop()}: ${error instanceof Error ? error.message : error}`);
+  }
+}
 /** Podíl předpočítaného světla; zbytek dodávají světla, která vrhají pohyblivé stíny. */
 const BAKED = 0.6;
 
@@ -48,7 +61,7 @@ export interface World {
 export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const loader = new TextureLoader().setPath(ASSETS);
   const [light, planks, plywood, plaster] = await Promise.all([
-    fetch(`${ASSETS}hall_light.bin`).then((r) => r.arrayBuffer()),
+    fetchAsset(lightUrl),
     loader.loadAsync('floor_wood.webp'),
     loader.loadAsync('plywood.webp'),
     loader.loadAsync('plaster_nor.webp'),
@@ -393,6 +406,7 @@ export class View {
   /** Násobek rozlišení; při nízkém FPS se snižuje. */
   private quality = 1;
   private slow = 0;
+  private resizing = false;
   private smooth = 0;
   /** Zavolá se jednou, když hra běží 3 s plynule v plném rozlišení. */
   onSmooth: (() => void) | null = null;
@@ -435,10 +449,15 @@ export class View {
     }
     // déle než 2 s pod 45 FPS: ubrat rozlišení
     this.slow = dt > 1 / 45 ? this.slow + dt : Math.max(0, this.slow - dt);
-    if (this.slow > 2 && this.quality > 0.5) {
+    if (this.slow > 2 && this.quality > 0.5 && !this.resizing) {
       this.quality *= 0.8;
-      this.slow = 0;
-      this.postpone(() => this.resize());
+      this.resizing = true;
+      // má přednost před texturami; dokud se neprovede, dál se neubírá
+      this.postponed.unshift(() => {
+        this.resize();
+        this.resizing = false;
+        this.slow = 0;
+      });
     }
   }
 }
@@ -465,9 +484,10 @@ export class NetView {
   }
 
   update(net: Net): void {
+    const { pos } = net;
     net.links.forEach((l, i) => {
-      const a = net.pos[l.a];
-      const b = net.pos[l.b];
+      const a = pos[l.a];
+      const b = pos[l.b];
       this.dir.subVectors(b, a);
       const length = this.dir.length();
       this.q.setFromUnitVectors(this.up, this.dir.divideScalar(length));

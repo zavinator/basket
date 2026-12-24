@@ -1,6 +1,6 @@
 import { DIFFICULTIES, type Difficulty, type Level } from './input';
 import { RELEASES } from './changelog';
-import { Medals, MEDALS, type Medal, type ShotResult } from './medals';
+import { Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
 import { RIM } from './physics/constants';
 import type { Simulation } from './physics/simulation';
 import { load, save } from './storage';
@@ -64,7 +64,8 @@ export class Game {
   private readonly medals = new Medals();
   /** Naposledy zobrazený stav tabule. */
   private shown = '';
-  private readonly toasts: Medal[] = [];
+  private readonly toasts: Award[] = [];
+  private toasting = false;
 
   /** `onQuit` se volá, když hráč kolo přeruší tlačítkem Menu; `onBoard` při každé změně údajů na tabuli. */
   constructor(onStart: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void) {
@@ -199,7 +200,7 @@ export class Game {
     if (value > best) save(key, String(value));
     const record = value > best ? 'Nový osobní rekord!' : `Osobní rekord: ${best}${shots ? ` z ${shots}` : ''}.`;
     const streak = free ? `Nejdelší série: ${value}. ` : '';
-    this.celebrate(this.medals.finish(this.modeName, made, this.results.length));
+    this.celebrate(this.medals.finish(this.modeName, made, this.results.length, this.level));
     this.showPanel(`${made} z ${this.results.length}`, `${this.mode.label}, obtížnost ${this.difficulty.label.toLowerCase()}. ${streak}${record}`, 'Hrát znovu');
   }
 
@@ -259,19 +260,22 @@ export class Game {
   }
 
   /** Oznámí nové medaile jednu po druhé. */
-  private celebrate(medals: Medal[]): void {
+  private celebrate(medals: Award[]): void {
     if (!medals.length) return;
     this.renderMedals();
     this.toasts.push(...medals);
-    if (this.toasts.length === medals.length) this.showToast();
+    if (!this.toasting) this.showToast();
   }
 
   private showToast(): void {
     const [medal] = this.toasts;
     const toast = byId('toast');
-    toast.classList.toggle('show', !!medal);
+    this.toasting = !!medal;
+    toast.classList.toggle('show', this.toasting);
     if (!medal) return;
-    toast.replaceChildren(medalIcon(medal, true), Object.assign(document.createElement('div'), { innerHTML: '<small>Nová medaile</small><b></b><span></span>' }));
+    toast.replaceChildren(medalIcon(medal, true), Object.assign(document.createElement('div'), { innerHTML: '<small></small><b></b><span></span>' }));
+    const level = DIFFICULTIES[medal.level].label.toLowerCase();
+    toast.querySelector('small')!.textContent = `${medal.upgrade ? 'Vylepšená' : 'Nová'} medaile${medal.anyLevel ? '' : ` · obtížnost ${level}`}`;
     toast.querySelector('b')!.textContent = medal.name;
     toast.querySelector('span')!.textContent = medal.text;
     setTimeout(() => {
@@ -284,12 +288,14 @@ export class Game {
   private renderMedals(): void {
     const { earned, total } = this.medals;
     byId('medals-open').textContent = `Medaile ${earned.size}/${MEDALS.length}`;
-    byId('medals-total').textContent = `Celkem proměněných košů: ${total}`;
+    byId('medals-total').textContent = `Celkem proměněných košů: ${total}. Štítek ukazuje nejvyšší obtížnost, na které medaili máš.`;
     byId('medal-list').replaceChildren(...MEDALS.map((m) => {
       const item = document.createElement('li');
       item.className = earned.has(m.id) ? '' : 'locked';
       const text = document.createElement('div');
       text.append(Object.assign(document.createElement('b'), { textContent: m.name }), Object.assign(document.createElement('span'), { textContent: m.text }));
+      const level = earned.get(m.id);
+      if (level && !m.anyLevel) text.append(Object.assign(document.createElement('em'), { className: level, textContent: DIFFICULTIES[level].label }));
       item.append(medalIcon(m, earned.has(m.id)), text);
       return item;
     }));

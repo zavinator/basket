@@ -1,4 +1,5 @@
 import type { ImpactKind } from './physics/simulation';
+import { fetchAsset } from './scene';
 
 type Clip = 'floor' | 'rim' | 'board' | 'net';
 /** Jednotlivé údery v nahrávkách: [začátek, délka] v sekundách. */
@@ -19,8 +20,7 @@ export type Takes = Record<Clip, AudioBuffer[]>;
 export async function loadTakes(path: string): Promise<Takes> {
   const decoder = new OfflineAudioContext(1, 1, 44100);
   const load = async (clip: Clip): Promise<[Clip, AudioBuffer[]]> => {
-    const data = await fetch(`${path}sound_${clip}.mp3`).then((r) => r.arrayBuffer());
-    const buffer = await decoder.decodeAudioData(data);
+    const buffer = await decoder.decodeAudioData(await fetchAsset(`${path}sound_${clip}.mp3`));
     return [clip, TAKES[clip].map(([start, duration]) => cut(buffer, start, duration))];
   };
   return Object.fromEntries(await Promise.all((Object.keys(TAKES) as Clip[]).map(load))) as Takes;

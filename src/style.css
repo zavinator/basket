@@ -41,8 +41,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: non
 #message.show { opacity: 1; transform: none; }
 #message.made { color: #6ff0a0; border-color: #4fdc8399; }
 
-#panel { position: fixed; inset: 0; display: grid; place-items: center; background: #0d101480; padding: 16px; text-align: center; }
-#panel > div { max-width: 460px; padding: 28px 26px; background: #10141be6; border: 1px solid var(--edge); border-top: 4px solid var(--orange); border-radius: 22px; box-shadow: 0 18px 60px #0009; }
+#panel { position: fixed; inset: 0; display: grid; overflow-y: auto; touch-action: pan-y; background: #0d101480; padding: 16px; text-align: center; }
+#panel > div { margin: auto; max-width: 460px; padding: 28px 26px; background: #10141be6; border: 1px solid var(--edge); border-top: 4px solid var(--orange); border-radius: 22px; box-shadow: 0 18px 60px #0009; }
 #panel h1 { font-size: clamp(34px, 9vmin, 54px); line-height: 1.1; font-weight: 800; }
 #panel p { max-width: 36ch; margin: 12px auto 22px; color: #dfe3e8; }
 fieldset { border: 0; padding: 0; margin: 0 auto 18px; display: flex; justify-content: center; gap: 8px; }
@@ -75,6 +75,10 @@ button.quiet:hover { background: #ffffff33; }
 #medal-list li { display: flex; align-items: center; gap: 10px; }
 #medal-list b, #medal-list span { display: block; line-height: 1.25; }
 #medal-list span { font-size: 13px; color: #cfd5dc; }
+#medal-list em { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 9px; font: 700 12px/1.4 system-ui, sans-serif; color: #14181f; }
+#medal-list .easy { background: #8fd6a4; }
+#medal-list .medium { background: #ffc46b; }
+#medal-list .hard { background: #ff8d7a; }
 #medal-list .locked b { color: #ffffffa6; }
 #toast {
   position: fixed; left: 0; right: 0; bottom: max(76px, env(safe-area-inset-bottom)); z-index: 1; margin: auto; width: fit-content; max-width: 92vw;

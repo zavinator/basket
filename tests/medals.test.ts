@@ -20,6 +20,16 @@ it('medaile za celé kolo a těžkou obtížnost', () => {
   medals.startRound();
   for (let i = 0; i < 4; i++) medals.record(shot(), 'hard');
   expect(ids(medals.record(shot(), 'hard'))).toContain('hard');
-  expect(medals.finish('10', 9, 10)).toEqual([]);
-  expect(ids(medals.finish('10', 10, 10))).toEqual(['perfect']);
+  expect(medals.finish('10', 9, 10, 'hard')).toEqual([]);
+  expect(ids(medals.finish('10', 10, 10, 'hard'))).toEqual(['perfect']);
+});
+
+it('stejná medaile na vyšší obtížnosti se vylepší, na nižší už ne', () => {
+  const medals = new Medals();
+  medals.startRound();
+  expect(medals.record(shot(), 'medium')[0]).toMatchObject({ id: 'first', level: 'medium', upgrade: false });
+  expect(medals.record(shot(), 'easy')).toEqual([]);
+  expect(medals.record(shot({ scored: false }), 'hard')).toEqual([]);
+  expect(medals.record(shot(), 'hard')).toMatchObject([{ id: 'first', level: 'hard', upgrade: true }]);
+  expect(medals.earned.get('first')).toBe('hard');
 });

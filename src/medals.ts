@@ -1,3 +1,4 @@
+import type { Level } from './input';
 import { load, save } from './storage';
 
 export type Tier = 'bronze' | 'silver' | 'gold';
@@ -8,7 +9,17 @@ export interface Medal {
   mark: string;
   name: string;
   text: string;
+  /** Nezávisí na obtížnosti. */
+  anyLevel?: boolean;
 }
+/** Právě získaná medaile. */
+export interface Award extends Medal {
+  level: Level;
+  /** Medaili už hráč měl, teď ji získal na vyšší obtížnost. */
+  upgrade: boolean;
+}
+
+const RANK: Record<Level, number> = { easy: 0, medium: 1, hard: 2 };
 
 const STREAKS: [number, Tier][] = [[3, 'bronze'], [5, 'silver'], [10, 'gold']];
 /** `few` je tvar pro 2 až 4, `many` pro 5 a víc. */
@@ -22,9 +33,9 @@ export const MEDALS: Medal[] = [
   ...series('bank', 'O desku', 'koše o desku za sebou', 'košů o desku za sebou', [[2, 'bronze'], [3, 'silver'], [5, 'gold']]),
   { id: 'spin1', tier: 'bronze', mark: '1', name: 'Rotace', text: 'Koš s boční rotací míče' },
   ...series('spin', 'Rotace', 'koše s boční rotací za sebou', 'košů s boční rotací za sebou', [[3, 'silver'], [5, 'gold']]),
-  ...series('total', 'Dříč', 'koše celkem', 'košů celkem', [[50, 'bronze'], [250, 'silver'], [1000, 'gold']]),
+  ...series('total', 'Dříč', 'koše celkem', 'košů celkem', [[50, 'bronze'], [250, 'silver'], [1000, 'gold']]).map((m) => ({ ...m, anyLevel: true })),
   { id: 'perfect', tier: 'gold', mark: '10', name: 'Bez chyby', text: '10 z 10 v kole deseti hodů' },
-  { id: 'hard', tier: 'gold', mark: '5', name: 'Mistr', text: '5 košů za sebou na těžkou obtížnost' },
+  { id: 'hard', tier: 'gold', mark: '5', name: 'Mistr', text: '5 košů za sebou na těžkou obtížnost', anyLevel: true },
   { id: 'time', tier: 'silver', mark: '60', name: 'Rychlá ruka', text: '8 košů v režimu Na čas' },
   { id: 'survival', tier: 'silver', mark: '♥', name: 'Přeživší', text: '15 košů v režimu Tři životy' },
   { id: 'called', tier: 'gold', mark: '★', name: 'Jak řekneš', text: '8 splněných v režimu Na přání' },
@@ -45,13 +56,15 @@ const KEY = 'basket.medals';
 
 /** Získané medaile a celkový počet košů; ukládají se mezi hrami. */
 export class Medals {
-  readonly earned: Set<string>;
+  /** Medaile a nejvyšší obtížnost, na které ji hráč získal. */
+  readonly earned: Map<string, Level>;
   total = 0;
   private readonly runs = { streak: 0, clean: 0, bank: 0, spin: 0 };
 
   constructor() {
-    const stored = JSON.parse(load(KEY) ?? '{}') as { earned?: string[]; total?: number };
-    this.earned = new Set(stored.earned);
+    const stored = JSON.parse(load(KEY) ?? '{}') as { earned?: string[] | Record<string, Level>; total?: number };
+    // starší záznam obtížnost neznal
+    this.earned = new Map(Array.isArray(stored.earned) ? stored.earned.map((id) => [id, 'easy']) : Object.entries(stored.earned ?? {}));
     this.total = stored.total ?? 0;
   }
 
@@ -61,7 +74,7 @@ export class Medals {
   }
 
   /** Započítá hod a vrátí nově získané medaile. */
-  record(shot: ShotResult, level: string): Medal[] {
+  record(shot: ShotResult, level: Level): Award[] {
     const { runs } = this;
     runs.streak = shot.scored ? runs.streak + 1 : 0;
     for (const kind of ['clean', 'bank', 'spin'] as const) runs[kind] = shot.scored && shot[kind] ? runs[kind] + 1 : 0;
@@ -74,23 +87,26 @@ export class Medals {
         return kind && (kind === 'total' ? this.total : runs[kind as keyof typeof runs]) >= Number(count);
       }).map((m) => m.id),
     ];
-    return this.award(reached);
+    return this.award(reached, level);
   }
 
   /** Medaile za výsledek celého kola. */
-  finish(mode: string, ok: number, shots: number): Medal[] {
+  finish(mode: string, ok: number, shots: number, level: Level): Award[] {
     return this.award([
       ...(mode === '10' && ok === 10 && shots === 10 ? ['perfect'] : []),
       ...(mode === 'time' && ok >= 8 ? ['time'] : []),
       ...(mode === 'survival' && ok >= 15 ? ['survival'] : []),
       ...(mode === 'called' && ok >= 8 ? ['called'] : []),
-    ]);
+    ], level);
   }
 
-  private award(ids: string[]): Medal[] {
-    const fresh = MEDALS.filter((m) => ids.includes(m.id) && !this.earned.has(m.id));
-    for (const m of fresh) this.earned.add(m.id);
-    save(KEY, JSON.stringify({ earned: [...this.earned], total: this.total }));
+  private award(ids: string[], level: Level): Award[] {
+    const fresh = MEDALS.filter((m) => {
+      const before = this.earned.get(m.id);
+      return ids.includes(m.id) && (!before || (!m.anyLevel && RANK[level] > RANK[before]));
+    }).map((m) => ({ ...m, level, upgrade: this.earned.has(m.id) }));
+    for (const m of fresh) this.earned.set(m.id, level);
+    save(KEY, JSON.stringify({ earned: Object.fromEntries(this.earned), total: this.total }));
     return fresh;
   }
 }

@@ -21,7 +21,9 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 async function start(): Promise<void> {
   const renderer = createRenderer(canvas);
   const shooter = new Shooter();
-  const [world, takes] = await Promise.all([createScene(renderer), loadTakes(ASSETS), shooter.load()]);
+  // bez zvuku se dá hrát dál
+  const takesOrSilence = loadTakes(ASSETS).catch((error) => void console.warn(error));
+  const [world, takes] = await Promise.all([createScene(renderer), takesOrSilence, shooter.load()]);
   const { scene, ball, rim, net, floor, scoreboard } = world;
   scene.add(shooter.root);
   const rig = new CameraRig();
@@ -62,7 +64,7 @@ async function start(): Promise<void> {
   };
   const game = new Game(() => {
     // prohlížeč povolí zvuk až po kliknutí
-    sound ??= new Sound(new AudioContext(), takes);
+    if (takes) sound ??= new Sound(new AudioContext(), takes);
     prepare();
     rig.reset();
   }, () => {
@@ -216,5 +218,7 @@ async function start(): Promise<void> {
 
 start().catch((error) => {
   console.error(error);
-  document.getElementById('loading')!.textContent = 'Hru se nepodařilo načíst.';
+  // nestažená textura ohlásí událost s obrázkem místo chyby
+  const reason = error instanceof Error ? error.message : (error?.target?.src ?? String(error)).split('/').pop();
+  document.getElementById('loading')!.textContent = `Hru se nepodařilo načíst (${reason}). Zkus obnovit stránku.`;
 });

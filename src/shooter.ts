@@ -5,7 +5,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { RELEASE } from './input';
 import { BALL } from './physics/constants';
 import { launchVelocity, type Launch } from './physics/simulation';
-import { ASSETS } from './scene';
+import { ASSETS, fetchAsset } from './scene';
 import { basis, JointHelper, Limb, rotateWorld, setWorldQuat, worldPos, worldQuat } from './skeleton';
 
 /** Střelec stojí těsně za čárou, vlevo od osy, aby střílející rameno mířilo na koš. */
@@ -170,7 +170,7 @@ export class Shooter {
       return t;
     };
     const [data, bodyColor, bodyNormal, headColor, headNormal] = await Promise.all([
-      fetch(`${ASSETS}player.fbx`).then((r) => r.arrayBuffer()),
+      fetchAsset(`${ASSETS}player.fbx`),
       load('body_color', true), load('body_normal'), load('head_color', true), load('head_normal'),
     ]);
     // model odkazuje na původní textury TGA; nahrazují je naše, proto se nestahují
