@@ -4,8 +4,9 @@ import type { Launch } from './physics/simulation';
 const GOOD = '95, 224, 138';
 const BANK = '255, 176, 103';
 const BAD = '255, 106, 92';
-/** Místo pro popisky vpravo od dráhy. */
-const LABEL_WIDTH = 50;
+const BANK_IDEAL = (BANK_ZONE[0] + BANK_ZONE[1]) / 2;
+const BANK_LABEL = 'o desku';
+const GOOD_LABEL = 'čistý koš';
 
 /**
  * Ukazatel tahu: pevná dráha se značkou ideální délky. Tah může začít kdekoli, do dráhy se
@@ -19,7 +20,8 @@ export class Guide {
   private launch: Launch | null = null;
   private readonly ctx: CanvasRenderingContext2D;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private difficulty: Difficulty) {
+  /** Pod dráhu se umístí tlačítko `below`. */
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly below: HTMLElement, private difficulty: Difficulty) {
     this.ctx = canvas.getContext('2d')!;
   }
 
@@ -63,13 +65,17 @@ export class Guide {
     const { ctx } = this;
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     if (!this.visible) return;
-    // vpravo, mimo hráče i koš
-    const y = innerHeight * 0.84;
+    // vpravo, mimo hráče i koš; dole zbývá místo na tlačítko
+    const y = Math.min(innerHeight * 0.84, innerHeight - 96);
     const top = y - lengthFor(BANK_ZONE[1], innerHeight, this.difficulty) - 18;
     const half = Math.max(24, this.halfWidth(lengthFor(BANK_ZONE[1], innerHeight, this.difficulty)) + 12);
-    const width = half * 2 + LABEL_WIDTH;
+    // popisek je na jednom řádku; na úzkém displeji menší, aby panel nezakryl hráče
+    ctx.font = `700 ${innerWidth < 480 ? 13 : 15}px system-ui, sans-serif`;
+    const labelEnd = (ideal: number, label: string) => this.halfWidth(lengthFor(ideal, innerHeight, this.difficulty)) + 12 + ctx.measureText(label).width;
+    const width = half + Math.max(labelEnd(BANK_IDEAL, BANK_LABEL), labelEnd(0, GOOD_LABEL)) + 12;
     const left = Math.min(innerWidth * 0.78 - half, innerWidth - width - 14);
     const x = left + half;
+    Object.assign(this.below.style, { top: `${y + 40}px`, right: `${innerWidth - left - width}px`, minWidth: `${width}px` });
     ctx.fillStyle = `rgba(16, 20, 27, ${this.released ? 0.25 : 0.72})`;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.lineWidth = 1;
@@ -78,8 +84,8 @@ export class Guide {
     ctx.fill();
     ctx.stroke();
     this.lane(x, y);
-    this.zone(x, y, BANK_ZONE, (BANK_ZONE[0] + BANK_ZONE[1]) / 2, BANK, 'o desku');
-    this.zone(x, y, POWER_ZONE, 0, GOOD, 'čistý koš');
+    this.zone(x, y, BANK_ZONE, BANK_IDEAL, BANK, BANK_LABEL);
+    this.zone(x, y, POWER_ZONE, 0, GOOD, GOOD_LABEL);
     if (this.samples.length > 1) this.trail(x, y);
     else this.startMark(x, y);
   }
@@ -114,10 +120,9 @@ export class Guide {
     ctx.beginPath();
     ctx.roundRect(x - half - 6, y - middle - 2.5, half * 2 + 12, 5, 2.5);
     ctx.fill();
-    ctx.font = '700 15px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    label.split(' ').forEach((word, i) => ctx.fillText(word, x + half + 12, y - middle - 9 + i * 18));
+    ctx.fillText(label, x + half + 12, y - middle);
   }
 
   private startMark(x: number, y: number): void {

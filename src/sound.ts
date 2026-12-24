@@ -43,11 +43,46 @@ function cut(source: AudioBuffer, start: number, duration: number): AudioBuffer 
   return buffer;
 }
 
+/** Doba, za kterou ozvěna prázdné haly zeslábne o 60 dB [s], a její hlasitost. */
+const REVERB_TIME = 1.7;
+const REVERB_LEVEL = 0.32;
+
+/** Ozvěna haly: několik prvních odrazů od stěn a za nimi doznívající šum, jehož výšky slábnou rychleji. */
+function hallImpulse(rate: number): AudioBuffer {
+  const length = Math.round(REVERB_TIME * rate);
+  const buffer = new AudioBuffer({ length, sampleRate: rate, numberOfChannels: 2 });
+  for (let c = 0; c < 2; c++) {
+    const samples = new Float32Array(length);
+    let smooth = 0;
+    for (let i = Math.round(0.02 * rate); i < length; i++) {
+      const t = i / rate;
+      smooth += (Math.random() * 2 - 1 - smooth) * (0.12 + 0.5 * Math.exp(-3 * t));
+      samples[i] = smooth * Math.exp((-6.9 * t) / REVERB_TIME) * Math.min(1, t / 0.06);
+    }
+    // zdi, strop a protější čelo
+    for (const [distance, level] of [[8, 0.5], [11, 0.45], [16, 0.35], [21, 0.28], [38, 0.2]]) {
+      samples[Math.round(((distance + c * 0.7) / 343) * rate)] += level;
+    }
+    buffer.copyToChannel(samples, c);
+  }
+  return buffer;
+}
+
 /** Přehrává nahrávky podle nárazů v simulaci; hlasitost určuje rychlost nárazu. */
 export class Sound {
   private readonly last = new Map<Clip, number>();
 
-  constructor(private readonly ctx: BaseAudioContext, private readonly takes: Takes) {}
+  private readonly output: AudioNode;
+
+  constructor(private readonly ctx: BaseAudioContext, private readonly takes: Takes) {
+    this.output = ctx.createGain();
+    this.output.connect(ctx.destination);
+    const reverb = ctx.createConvolver();
+    reverb.buffer = hallImpulse(ctx.sampleRate);
+    const level = ctx.createGain();
+    level.gain.value = REVERB_LEVEL;
+    this.output.connect(reverb).connect(level).connect(ctx.destination);
+  }
 
   impact(kind: ImpactKind, speed: number): void {
     // náraz do zdi je tlumenější dopad
@@ -58,6 +93,22 @@ export class Sound {
   /** Svist míče procházejícího síťkou. */
   net(ballSpeed: number): void {
     this.play('net', ballSpeed * 1.3);
+  }
+
+  /** Rána nohou do míče: plesknutí kůže a hluboké dunění. */
+  kick(power: number): void {
+    const { ctx } = this;
+    this.play('floor', 4 + 4 * power, 1600);
+    const now = ctx.currentTime;
+    const thud = ctx.createOscillator();
+    thud.frequency.setValueAtTime(150, now);
+    thud.frequency.exponentialRampToValueAtTime(48, now + 0.12);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.35 + 0.45 * power, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    thud.connect(gain).connect(this.output);
+    thud.start(now);
+    thud.stop(now + 0.25);
   }
 
   private play(clip: Clip, speed: number, lowpass?: number): void {
@@ -82,7 +133,7 @@ export class Sound {
       filter.frequency.value = lowpass;
       tail = source.connect(filter);
     }
-    tail.connect(gain).connect(ctx.destination);
+    tail.connect(gain).connect(this.output);
     source.start(now);
   }
 }

@@ -42,7 +42,15 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   await swipe();
   await page.waitForTimeout(900);
   await page.screenshot({ path: `shots/menu-${mode}-2.png` });
-  await page.click('#menu'); // přerušení, když míč letí
+  await page.keyboard.press('Escape'); // pauza, když míč letí
+  check(`${mode}: Esc vyvolá pauzu`, (await visible('#pause')) && !(await visible('#setup')));
+  await page.waitForTimeout(2500);
+  check(`${mode}: v pauze míč nedoletí`, (await text('#shot')) === 'Hod 1 z 20' && (await page.getAttribute('#message', 'class')) !== 'show made');
+  await page.screenshot({ path: `shots/menu-${mode}-5.png` });
+  await page.keyboard.press('Escape');
+  check(`${mode}: druhý Esc hru obnoví`, !(await visible('#panel')));
+  await page.click('#menu');
+  await page.click('#quit');
   check(`${mode}: přerušení za letu vrátí do menu`, (await visible('#panel')) && !(await visible('#hud')));
   await page.waitForTimeout(2500);
   check(`${mode}: přerušený hod se už nevyhodnotí`, (await text('#message')).trim() === '' && (await visible('#panel')));
@@ -54,8 +62,23 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   if (mode === 'desktop') check('neomezená hra pokračuje po 10. hodu', (await text('#shot')) === 'Hod 12');
   await page.screenshot({ path: `shots/menu-${mode}-3.png` });
   await page.click('#menu');
+  await page.click('#quit');
   check(`${mode}: po ukončení výsledek „${await text('#title')}“, „${await text('#text')}“`, (await text('#text')).includes('Nejdelší série'));
   await page.screenshot({ path: `shots/menu-${mode}-4.png` });
+  await page.click('#news-open');
+  await page.keyboard.press('Escape');
+  check(`${mode}: Esc v novinkách vrátí do menu`, (await visible('#setup')) && !(await visible('#news')));
+
+  await pick('duel');
+  await page.click('#start');
+  check(`${mode}: souboj začínají domácí`, (await text('#shot')) === 'Domácí · hod 1 z 10' && (await text('#score')) === '0:0');
+  await shots(1);
+  await page.waitForFunction(() => document.getElementById('shot').textContent === 'Hosté · hod 1 z 10', null, { timeout: 9000 });
+  await page.screenshot({ path: `shots/menu-${mode}-6.png` });
+  check(`${mode}: po hodu jsou na řadě hosté`, true);
+  await page.keyboard.press('Escape');
+  await page.click('#quit');
+  await pick('unlimited');
   await page.reload();
   check(`${mode}: volba počtu hodů se pamatuje`, await page.locator('input[value="unlimited"]').isChecked());
 }));

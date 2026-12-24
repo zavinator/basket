@@ -40,7 +40,7 @@ if (process.env.THROTTLE) await cdp.send('Emulation.setCPUThrottlingRate', { rat
 const ideal = viewport.height * 0.34; // IDEAL_LENGTH v src/input.ts
 async function swipe(factor, angle, ms = 130) {
   const x = viewport.width * 0.78;
-  const y = viewport.height * 0.84;
+  const y = Math.min(viewport.height * 0.84, viewport.height - 96); // značka začátku v src/guide.ts
   const length = ideal * factor;
   await send('down', x, y);
   await page.waitForTimeout(250);

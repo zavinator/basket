@@ -1,8 +1,8 @@
-import { DIFFICULTIES, type Difficulty, type Level } from './input';
+import { AIM_ZONE, BANK_ZONE, DIFFICULTIES, NOMINAL_SPEED, POWER_ZONE, RELEASE, type Difficulty, type Level } from './input';
+import { KickOffer } from './kick';
 import { RELEASES } from './changelog';
 import { Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
-import { RIM } from './physics/constants';
-import type { Simulation } from './physics/simulation';
+import type { Launch, Simulation } from './physics/simulation';
 import { load, save } from './storage';
 import type { BoardState } from './textures';
 
@@ -20,6 +20,8 @@ interface Mode {
   seconds?: number;
   /** Každý hod má zadáno, jak má do koše spadnout. */
   called?: boolean;
+  /** Střídají se dva hráči; po stejném počtu košů následuje rozstřel po dvojicích hodů. */
+  duel?: boolean;
 }
 const MODES = {
   '10': { label: '10 hodů', text: 'Deset trestných hodů, kolik jich dáš?', shots: 10 },
@@ -28,6 +30,7 @@ const MODES = {
   survival: { label: 'Tři životy', text: 'Házíš, dokud třikrát nemineš.', lives: 3 },
   called: { label: 'Na přání', text: 'Deset hodů a u každého zadání: čistě, nebo o desku.', shots: 10, called: true },
   unlimited: { label: 'Volná hra', text: 'Bez konce, počítá se nejdelší série.' },
+  duel: { label: 'Souboj dvou hráčů', text: 'Dva hráči se střídají v házení, domácí proti hostům. Každý má deset hodů. Při shodě rozhodne rozstřel.', shots: 20, duel: true },
 } satisfies Record<string, Mode>;
 type ModeName = keyof typeof MODES;
 type Call = 'clean' | 'bank';
@@ -38,6 +41,8 @@ const RECENT = 10;
 const BEST_KEY = 'basket.best.';
 const LEVEL_KEY = 'basket.level';
 const ROUND_KEY = 'basket.round';
+const REPLAY_KEY = 'basket.replay';
+const SIDES = ['Domácí', 'Hosté'];
 const HINT = 'Rychlým tahem dojeď k zelené značce.';
 
 const byId = (id: string) => document.getElementById(id)!;
@@ -53,10 +58,29 @@ export function longestStreak(results: boolean[]): number {
   return best;
 }
 
+/** Koše domácích a hostů, kteří se střídají po jednom hodu. */
+export function duelScore(results: boolean[]): [home: number, away: number] {
+  const made = (side: number) => results.filter((ok, i) => ok && i % 2 === side).length;
+  return [made(0), made(1)];
+}
+
+/** Souboj je rozhodnutý, když mají oba stejně hodů, aspoň předepsaný počet, a různě košů. */
+export function duelOver(results: boolean[], shots: number): boolean {
+  const [home, away] = duelScore(results);
+  return results.length >= shots && results.length % 2 === 0 && home !== away;
+}
+
 /** Volby v menu, průběh kola, skóre, medaile a HUD. */
 export class Game {
   private results: boolean[] = [];
   playing = false;
+  paused = false;
+  /** Přehrávat zpomalené záběry. */
+  replays = load(REPLAY_KEY) !== 'off';
+  /** Nabídka nakopnutí míče po minutých hodech; v souboji ji má každý hráč svou. */
+  private offers = [new KickOffer(), new KickOffer()];
+  /** Kdo je v souboji na řadě: 0 domácí, 1 hosté. */
+  private side = 0;
   private level: Level = 'medium';
   private modeName: ModeName = '10';
   private clock = 0;
@@ -67,8 +91,8 @@ export class Game {
   private readonly toasts: Award[] = [];
   private toasting = false;
 
-  /** `onQuit` se volá, když hráč kolo přeruší tlačítkem Menu; `onBoard` při každé změně údajů na tabuli. */
-  constructor(onStart: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void) {
+  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli. */
+  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void) {
     const level = load(LEVEL_KEY);
     if (level && level in DIFFICULTIES) this.level = level as Level;
     const mode = load(ROUND_KEY);
@@ -86,6 +110,9 @@ export class Game {
       this.results = [];
       this.clock = 0;
       this.playing = true;
+      this.side = 0;
+      this.offers = [new KickOffer(), new KickOffer()];
+      byId('kick').hidden = true;
       this.medals.startRound();
       byId('panel').hidden = true;
       byId('hud').hidden = false;
@@ -94,7 +121,19 @@ export class Game {
       this.render();
       onStart();
     });
-    byId('menu').addEventListener('click', () => {
+    const replays = byId('replays').querySelector('input')!;
+    replays.checked = this.replays;
+    replays.addEventListener('change', () => save(REPLAY_KEY, (this.replays = replays.checked) ? 'on' : 'off'));
+    byId('menu').addEventListener('click', () => this.pause(true));
+    byId('resume').addEventListener('click', () => this.pause(false));
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.repeat) return;
+      const open = ['medals', 'news'].find((id) => !byId(id).hidden);
+      if (open) byId(`${open}-close`).click();
+      else if (this.playing) this.pause(!this.paused);
+    });
+    byId('quit').addEventListener('click', () => {
+      this.pause(false);
       onQuit();
       // volná hra se jinak než přerušením neukončí, proto ukáže výsledek
       if (this.modeName === 'unlimited' && this.results.length > 0) this.finish();
@@ -109,6 +148,21 @@ export class Game {
         });
       }
     }
+  }
+
+  /** Hra běží, není v menu ani v pauze. */
+  get active(): boolean {
+    return this.playing && !this.paused;
+  }
+
+  private pause(on: boolean): void {
+    if (on) this.onPause();
+    this.paused = on;
+    byId('pause-text').textContent = this.modeName === 'unlimited' ? 'Po ukončení uvidíš výsledek.' : 'Ukončené kolo se nezapočítá.';
+    byId('pause').hidden = !on;
+    byId('setup').hidden = on;
+    byId('panel').hidden = !on;
+    if (on) byId('resume').focus();
   }
 
   get difficulty(): Difficulty {
@@ -130,6 +184,7 @@ export class Game {
 
   /** Kolo dospělo ke konci. */
   get over(): boolean {
+    if (this.mode.duel) return duelOver(this.results, this.mode.shots!);
     const { shots = Infinity, lives = Infinity, seconds = Infinity } = this.mode;
     return this.results.length >= shots || this.results.length - this.made >= lives || this.clock >= seconds;
   }
@@ -149,22 +204,48 @@ export class Game {
     this.updateBoard();
   }
 
+  /** Hráč hodil nebo nakopl míč. */
   hideHint(): void {
     byId('hint').hidden = true;
+    byId('kick').hidden = true;
   }
 
-  record(sim: Simulation, tooSlow: boolean, spin: boolean): void {
-    const shot: ShotResult = { ok: sim.scored, scored: sim.scored, clean: !sim.touchedHoop, bank: sim.touchedBoard, spin };
+  private get offer(): KickOffer {
+    return this.offers[this.mode.duel ? this.side : 0];
+  }
+
+  /** Míč se nakopl; do výsledků se to nepočítá, jen případný koš se pochválí. */
+  kicked(): void {
+    this.offer.open = false;
+    this.hideHint();
+  }
+
+  praiseKick(): void {
+    byId('verdict').textContent = 'Koš nohou!';
+    byId('advice').textContent = 'Paráda, ale nepočítá se';
+    byId('message').className = 'show made';
+  }
+
+  /** Míč je po nakopnutí zpátky u střelce, hází se dál. */
+  resume(): void {
+    byId('message').className = '';
+    this.prepareCall(true);
+  }
+
+  /** `aim` je hod tak, jak vyšel z tahu. */
+  record(sim: Simulation, aim: Launch, tooSlow: boolean): void {
+    const shot: ShotResult = { ok: sim.scored, scored: sim.scored, clean: !sim.touchedHoop, bank: sim.touchedBoard, spin: !!aim.sidespin };
     if (this.mode.called) shot.ok &&= shot[this.call];
     this.results.push(shot.ok);
+    this.offer.record(sim.scored);
     this.render();
     const message = byId('message');
-    const [verdict, tip] = describe(sim, tooSlow);
+    const [verdict, tip] = describe(sim, aim, tooSlow, this.mode.called ? this.call : undefined);
     const advice = sim.scored && !shot.ok ? `Zadání bylo: ${CALLS[this.call]}` : tip;
     byId('verdict').textContent = verdict;
     byId('advice').textContent = advice;
     message.className = shot.ok ? 'show made' : 'show';
-    this.celebrate(this.medals.record(shot, this.level));
+    if (!this.mode.duel) this.celebrate(this.medals.record(shot, this.level));
   }
 
   /** Připraví další hod; vrací false, když kolo skončilo. */
@@ -174,17 +255,27 @@ export class Game {
       this.finish();
       return false;
     }
+    this.side = this.results.length % 2;
     this.prepareCall();
-    this.renderShot();
+    if (this.mode.duel) this.render();
+    else this.renderShot();
+    // na čas není na blbnutí čas
+    byId('kick').hidden = this.hurry || !this.offer.open;
     return true;
   }
 
-  private prepareCall(): void {
+  /** `same` ponechá zadání, které už hráč dostal. */
+  private prepareCall(same = false): void {
+    if (this.mode.duel) {
+      byId('hint').textContent = `Na řadě: ${SIDES[this.side].toLowerCase()}`;
+      byId('hint').hidden = false;
+      return;
+    }
     if (!this.mode.called) {
       byId('hint').hidden = this.results.length > 0;
       return;
     }
-    this.call = Math.random() < 0.5 ? 'clean' : 'bank';
+    if (!same) this.call = Math.random() < 0.5 ? 'clean' : 'bank';
     byId('hint').textContent = `Teď: ${CALLS[this.call]}`;
     byId('hint').hidden = false;
   }
@@ -192,6 +283,12 @@ export class Game {
   private finish(): void {
     const { shots } = this.mode;
     const { made } = this;
+    if (this.mode.duel) {
+      const [home, away] = duelScore(this.results);
+      const extra = this.results.length > shots! ? ' po rozstřelu' : '';
+      this.showPanel(`${home} : ${away}`, `Vyhráli ${SIDES[home > away ? 0 : 1].toLowerCase()}${extra}! Obtížnost ${this.difficulty.label.toLowerCase()}.`, 'Odveta');
+      return;
+    }
     const free = this.modeName === 'unlimited';
     const value = free ? longestStreak(this.results) : made;
     // klíč bez režimu patří kolu deseti hodů
@@ -219,24 +316,34 @@ export class Game {
   }
 
   private render(): void {
-    const count = this.results.length;
-    const { shots } = this.mode;
+    const { duel } = this.mode;
+    // v souboji patří tečky hráči, který je na řadě
+    const results = duel ? this.results.filter((_, i) => i % 2 === this.side) : this.results;
+    const shots = duel ? undefined : this.mode.shots;
+    const count = results.length;
     const first = shots ? 0 : Math.max(0, count - RECENT + 1);
     const dots = Array.from({ length: shots ?? RECENT }, (_, i) => {
       const dot = document.createElement('i');
       const shot = first + i;
-      dot.className = shot < count ? (this.results[shot] ? 'made' : 'missed') : shot === count ? 'current' : '';
+      dot.className = shot < count ? (results[shot] ? 'made' : 'missed') : shot === count ? 'current' : '';
       return dot;
     });
     byId('dots').replaceChildren(...dots);
-    byId('score').textContent = String(this.made);
+    byId('score').textContent = duel ? duelScore(this.results).join(':') : String(this.made);
     this.renderShot();
     this.updateBoard();
   }
 
   private renderShot(): void {
     const count = this.results.length;
-    const { shots, lives, seconds } = this.mode;
+    const { shots, lives, seconds, duel } = this.mode;
+    if (duel) {
+      // právě vyhodnocený hod už je mezi výsledky, ale na řadě je pořád stejný hráč
+      const own = this.results.filter((_, i) => i % 2 === this.side).length;
+      const turn = count % 2 === this.side ? own + 1 : own;
+      byId('shot').textContent = `${SIDES[this.side]} · ${turn > shots! / 2 ? 'rozstřel' : `hod ${turn} z ${shots! / 2}`}`;
+      return;
+    }
     byId('shot').textContent = seconds ? `Zbývá ${seconds - Math.floor(this.clock)} s`
       : lives ? `Životy ${'♥'.repeat(lives - count + this.made)}${'♡'.repeat(count - this.made)}`
         : shots ? `Hod ${Math.min(count + 1, shots)} z ${shots}` : `Hod ${count + 1}`;
@@ -248,9 +355,10 @@ export class Game {
     const now = new Date();
     const left = Math.ceil((seconds ?? 0) - clock);
     const [big, small] = seconds ? [Math.floor(left / 60), left % 60] : [now.getHours(), now.getMinutes()];
+    const [home, away] = this.mode.duel ? duelScore(this.results) : [made, this.results.length - made];
     const state: BoardState = {
-      made,
-      missed: this.results.length - made,
+      home,
+      away,
       time: `${big}:${String(small).padStart(2, '0')}`,
     };
     // tabule se překresluje jen při změně, na telefonu stojí výkon
@@ -327,14 +435,25 @@ function renderOptions<T extends string>(id: string, options: Record<T, string>,
   }
 }
 
-/** Popis výsledku podle toho, kam míč doletěl před prvním odrazem. */
-export function describe(sim: Simulation, tooSlow = false): [message: string, advice: string] {
+/**
+ * Hláška a rada po hodu. Rada vychází z tahu `aim`, ne z odrazů míče, takže souhlasí se stopou na ukazateli:
+ * porovnává ho se zónou zadaného koše `call`, bez zadání s tou, ke které měl tah blíž.
+ */
+export function describe(sim: Simulation, aim: Launch, tooSlow = false, call?: Call): [message: string, advice: string] {
   if (sim.scored) return [sim.touchedBoard ? 'Koš o desku!' : sim.touchedHoop ? 'Koš!' : 'Čistý koš!', ''];
-  if (tooSlow) return ['Moc pomalu', 'Táhni rychleji'];
-  const { x, z } = sim.arrival!;
-  if (Math.abs(x) > Math.max(0.12, Math.abs(z))) {
-    return x < 0 ? ['Vlevo', 'Táhni víc doprava'] : ['Vpravo', 'Táhni víc doleva'];
-  }
-  if (Math.abs(z) < RIM.radius * 0.3) return ['Těsně vedle', ''];
-  return z > 0 ? ['Krátké', 'Prodluž tah'] : ['Dlouhé', 'Zkrať tah'];
+  const power = aim.speed / NOMINAL_SPEED - 1;
+  const bank = call ? call === 'bank' : power > (POWER_ZONE[1] + BANK_ZONE[0]) / 2;
+  const [low, high] = bank ? BANK_ZONE : POWER_ZONE;
+  const short = power < low;
+  if (tooSlow && short) return ['Moc pomalu', 'Táhni rychleji'];
+  // o kolik hod mine zónu na délku a do strany, zhruba v metrech u koše
+  const depth = Math.max(low - power, power - high, 0) * 2 * RELEASE.z;
+  const side = Math.max(Math.abs(aim.azimuth) - AIM_ZONE, 0) * RELEASE.z;
+  const tips: [miss: number, message: string, advice: string][] = [
+    [depth, short ? (bank ? 'Krátké na desku' : 'Krátké') : 'Dlouhé', short ? 'Prodluž tah' : 'Zkrať tah'],
+    [side, aim.azimuth < 0 ? 'Vlevo' : 'Vpravo', aim.azimuth < 0 ? 'Miř víc doprava' : 'Miř víc doleva'],
+  ];
+  const wrong = tips.filter(([miss]) => miss > 0).sort((a, b) => b[0] - a[0]);
+  if (!wrong.length) return ['Těsně vedle', ''];
+  return [wrong[0][1], wrong.map(([, , advice], i) => (i ? advice.toLowerCase() : advice)).join(' a ')];
 }

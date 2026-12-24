@@ -67,11 +67,6 @@ export class Simulation {
   touchedBoard = false;
   /** Zbývající čas přihrávky zpět střelci [s]. */
   passLeft = 0;
-  /**
-   * Kam hod mířil: poloha míče při prvním kontaktu, nebo když bez dotyku klesl na úroveň obruče.
-   * Pozdější průchod nestačí, odražený míč přichází z jiné strany.
-   */
-  arrival: Vector3 | null = null;
   /** Hlášení nárazu s rychlostí kolmo k povrchu [m/s]. */
   onImpact: ((kind: ImpactKind, speed: number) => void) | null = null;
   /** Míč prochází síťkou, nejvýš jednou za hod; rychlost míče [m/s]. */
@@ -93,7 +88,6 @@ export class Simulation {
     this.floorHits = 0;
     this.passLeft = 0;
     this.scored = this.throughNet = this.touchedHoop = this.touchedBoard = this.inHoop = this.fromBelow = false;
-    this.arrival = null;
   }
 
   step(): void {
@@ -202,7 +196,6 @@ export class Simulation {
     }
     const vn = vel.dot(normal) - surfaceVel.dot(normal);
     const bounces = vn < -REST_SPEED;
-    this.arrival ??= pos.clone();
     if (bounces) this.onImpact?.(kind, -vn);
     if (vn < 0) {
       const jn = -(1 + (bounces ? s.restitution : 0)) * vn / (inverseBall + (rim?.inverseMass(point, normal) ?? 0));
@@ -230,8 +223,7 @@ export class Simulation {
     const { pos } = this.ball;
     const inside = Math.hypot(pos.x, pos.z) < RIM.radius;
     if (previousY > RIM.y && pos.y <= RIM.y) {
-      this.arrival ??= pos.clone();
-      if (inside) this.inHoop = true;
+        if (inside) this.inHoop = true;
     } else if (previousY <= RIM.y && pos.y > RIM.y) {
       if (inside && !this.inHoop) this.fromBelow = true;
       this.inHoop = false;

@@ -29,12 +29,28 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: non
 }
 #controls button:hover { background: #262d38; }
 #camera svg { width: 21px; fill: none; stroke: var(--orange); stroke-width: 2; }
+/* kolem tlačítka přibývá prstenec síly od zelené po červenou */
+#kick {
+  position: absolute; pointer-events: auto; touch-action: none; -webkit-touch-callout: none; height: 46px; padding: 0 12px; border: 6px solid transparent; border-radius: 16px;
+  font-size: 15px; white-space: nowrap; box-shadow: 0 0 0 1px var(--edge);
+  background: linear-gradient(var(--orange) 0 0) padding-box, conic-gradient(#0000 var(--power, 0%), #10141b 0) border-box, conic-gradient(#35d06f, #f4d03a 50%, #ff3b2a) border-box;
+}
 #hint { position: absolute; left: 0; right: 0; bottom: max(22px, env(safe-area-inset-bottom)); margin: auto; width: fit-content; padding: 8px 18px; border-radius: 99px; background: var(--ink); font-weight: 600; }
 #message {
   position: absolute; left: 0; right: 0; top: max(15%, 128px); margin: auto; width: fit-content; padding: 10px 28px 12px; border-radius: 18px;
   background: var(--ink); border: 1px solid var(--edge); text-align: center; font-size: clamp(30px, 7vmin, 52px); line-height: 1.15; font-weight: 800;
   opacity: 0; transform: translateY(8px) scale(.96); transition: opacity .2s, transform .2s;
 }
+#slow {
+  position: absolute; left: 0; right: 0; bottom: max(22px, env(safe-area-inset-bottom)); margin: auto; width: fit-content; padding: 8px 18px;
+  border-radius: 99px; background: var(--ink); font-weight: 600; white-space: nowrap;
+}
+body:has(#hud.replay) #guide, #hud.replay #hint, #hud.replay #message { visibility: hidden; }
+#clip { position: fixed; z-index: 2; opacity: 0; transition: opacity .3s; }
+#clip.ready { opacity: 1; }
+#clip iframe { width: 100%; height: 100%; border: 0; background: #000; }
+#clip button { position: absolute; top: -20px; right: -20px; width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 26px; line-height: 1; }
+body.closeup #hud, body.closeup #guide { visibility: hidden; }
 #guide { pointer-events: none; }
 #message small { display: block; margin-top: 2px; font-size: 18px; font-weight: 600; }
 #message small:empty { display: none; }
@@ -58,6 +74,9 @@ button.quiet { display: block; margin: 12px auto 0; padding: 10px 20px; font-siz
 button.quiet:hover { background: #ffffff33; }
 #rounds { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 8px; }
 #rounds legend { padding: 0; }
+#rounds label:last-child { grid-column: 1 / -1; }
+#replays { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 15px; color: #dfe3e8; cursor: pointer; }
+#replays input { width: 18px; height: 18px; accent-color: var(--orange); }
 #panel #mode-text { margin: 0 auto 16px; font-size: 15px; min-height: 1.4em; }
 
 .medal {
@@ -96,6 +115,9 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
 #news-list h2 { font-size: 16px; color: var(--orange); }
 #news-list ul { margin: 4px 0 16px; padding-left: 20px; color: #dfe3e8; }
 
+@media (max-width: 480px) {
+  #hud:has(#kick:not([hidden])) #hint { margin-left: max(14px, env(safe-area-inset-left)); }
+}
 @media (max-width: 420px) {
   #tally { gap: 10px; padding: 8px 12px 8px 8px; }
   #score { min-width: 48px; font-size: 34px; }
@@ -112,12 +134,15 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #controls #camera { order: -1; }
   #message { left: max(14px, env(safe-area-inset-left)); right: auto; top: 92px; }
   #panel { padding: 6px; }
-  #panel > div { max-width: 640px; padding: 10px 22px; }
+  #panel > div { max-width: 640px; padding: 10px 14px; }
   #panel h1 { font-size: 28px; }
   #panel p { max-width: 70ch; margin: 2px auto 8px; }
   fieldset { margin-bottom: 8px; }
   fieldset label { padding: 6px 12px; }
-  #rounds { grid-template-columns: repeat(6, auto); }
+  #rounds { grid-template-columns: repeat(7, auto); gap: 6px; }
+  #rounds label { padding: 6px 7px; font-size: 14px; }
+  #rounds label:last-child { grid-column: auto; }
+  #replays { margin-bottom: 6px; }
   #panel #mode-text { margin: 0 auto 6px; }
   #start { padding: 10px 40px; }
   button.quiet { display: inline-block; margin: 0 0 0 10px; }

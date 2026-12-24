@@ -119,15 +119,26 @@ describe('koš', () => {
     }
   });
 
-  it('hláška odpovídá skutečné chybě, i když se míč odrazí zpět', () => {
-    const say = (change: Partial<Launch>) => verdict(shoot(change))[0];
-    expect(say({ speed: NOMINAL_SPEED * 0.92 })).toBe('Krátké');
-    expect(say({ speed: NOMINAL_SPEED * 0.8 })).toBe('Krátké');
-    for (const over of [1.03, 1.11, 1.13, 1.16, 1.2]) {
-      const sim = shoot({ speed: NOMINAL_SPEED * over });
-      if (!sim.scored) expect(verdict(sim)[0], String(over)).toBe('Dlouhé');
-    }
-    expect(say({ azimuth: 0.1 })).toBe('Vpravo');
-    expect(say({ azimuth: -0.1 })).toBe('Vlevo');
+  it('rada po minutém hodu odpovídá tahu', () => {
+    const say = (power: number, azimuth = 0, tooSlow = false, call?: 'clean' | 'bank') => {
+      const aim = { ...nominal, speed: NOMINAL_SPEED * (1 + power), azimuth };
+      const sim = shoot(aim);
+      expect(sim.scored, `${power} ${azimuth}`).toBe(false);
+      return verdict(sim, aim, tooSlow, call).join(': ');
+    };
+    expect(say(-0.08)).toBe('Krátké: Prodluž tah');
+    expect(say(0.15)).toBe('Dlouhé: Zkrať tah');
+    expect(say(0, 0.1)).toBe('Vpravo: Miř víc doleva');
+    expect(say(0, -0.1)).toBe('Vlevo: Miř víc doprava');
+    // těsně pod značkou odrazu od desky se má tah prodloužit, kdo má dát čistý koš, ten ho zkrátí
+    expect(say(0.042)).toBe('Krátké na desku: Prodluž tah');
+    expect(say(0.042, 0, false, 'clean')).toBe('Dlouhé: Zkrať tah');
+    expect(say(-0.05, 0, false, 'bank')).toBe('Krátké na desku: Prodluž tah');
+    // dvě chyby najednou, větší první
+    expect(say(0.15, 0.05)).toBe('Dlouhé: Zkrať tah a miř víc doleva');
+    expect(say(-0.02, -0.12)).toBe('Vlevo: Miř víc doprava a prodluž tah');
+    // pomalost vadí, jen když tah nestihl dojet ke značce
+    expect(say(-0.08, 0, true)).toBe('Moc pomalu: Táhni rychleji');
+    expect(say(0.15, 0, true)).toBe('Dlouhé: Zkrať tah');
   });
 });

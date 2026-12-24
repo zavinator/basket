@@ -1,20 +1,36 @@
 import { Vector3 } from 'three';
 import './style.css';
 import { loadDetail, wantsDetail } from './detail';
+import { Clip } from './clip';
 import { Game } from './game';
 import { Guide } from './guide';
-import { listenForSwipes, RELEASE } from './input';
+import { CORKBOARD, JERSEY } from './hall';
+import { chargePower, KICK_FROM, kickLaunch, MIN_HOLD } from './kick';
+import { listenForSwipes, RELEASE, type Sample } from './input';
 import { BALL, DT, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
+import { Replay } from './replay';
 import { ASSETS, CAMERA_VIEWS, CameraRig, createRenderer, createScene, View, type CameraName } from './scene';
 import { BALL_IDLE, Shooter } from './shooter';
 import { loadTakes, Sound } from './sound';
 import { load, save } from './storage';
 
 const SHOT_LIMIT = 7;
+/** Nakopnutý míč se vrátí po třetím dopadu, nebo když zapadne na tribunu, po této době [s]. */
+const KICK_LIMIT = 6;
+/** Jak dlouho po ráně zůstane kamera u hráče, než se pustí za míčem [s]. */
+const KICK_WATCH = 0.18;
 /** Jak dlouho po posledním hodu kola se ukáže výsledek a kdy se vrátí míč, který se nikde neodráží [s]. */
 const RESULT_DELAY = 1.6;
 const PASS_LIMIT = 3.5;
+/** Kdy po proměnění hodu začne případný zpomalený záběr [s]. */
+const REPLAY_DELAY = 0.8;
+/** Za jak dlouho kamera dojede k nástěnce [s] a co se na ní přehraje: video a jeho úsek [s]. */
+const ZOOM_TIME = 1.5;
+const CLIP = ['Vrp-eLFmErI', 14, 25] as const;
+const KICK_LABEL = 'Nakopnout balon';
+/** O kolik se smí prst na tlačítku posunout nahoru [px]. */
+const SLIP = 30;
 const CAMERA_KEY = 'basket.camera';
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 
@@ -30,25 +46,68 @@ async function start(): Promise<void> {
   const view = new View(renderer, world, rig.camera);
   const sim = new Simulation();
   let sound: Sound | null = null;
-  sim.onImpact = (kind, speed) => sound?.impact(kind, speed);
+  const replay = new Replay();
+  sim.onImpact = (kind, speed) => {
+    sound?.impact(kind, speed);
+    if (flying && !route) replay.impact(kind, sim.time);
+  };
   sim.onNet = (speed) => sound?.net(speed);
   const previous = new Vector3();
   let launch: Launch | null = null;
+  /** Hod přesně podle tahu; `launch` je u falše natočený tak, aby dopadl na stejné místo. */
+  let aim: Launch | null = null;
   let tooSlow = false;
+  /** Síla kopu 0–1, pokud se míč nakopává místo hodu. */
+  let kick: number | null = null;
+  /** Jak dlouho se drží tlačítko nakopnutí [s]; null, když se nedrží. */
+  let charge: number | null = null;
   let flying = false;
   let accumulator = 0;
   /** Čas od vyhodnocení hodu; null, dokud není vyhodnocen. */
   let judged: number | null = null;
+  let replayOffered = false;
   /** Body, přes které se míč vrací do rukou střelce; null, dokud se nevrací. */
   let route: Vector3[] | null = null;
+
+  const kickButton = document.getElementById('kick')!;
+  kickButton.textContent = KICK_LABEL;
+  const slow = document.getElementById('slow')!;
+  const showReplay = (on: boolean) => {
+    slow.hidden = !on;
+    document.getElementById('hud')!.classList.toggle('replay', on);
+  };
+  const endReplay = () => {
+    if (!replay.playing && slow.hidden) return;
+    replay.playing = null;
+    showReplay(false);
+    rig.reset();
+  };
+  /** Zpomalený záběr: hra stojí, míč, obruč a síťka se berou ze záznamu. */
+  const updateReplay = (dt: number) => {
+    replay.advance(dt);
+    const frame = replay.playing;
+    if (!frame) return endReplay();
+    ball.position.copy(frame.pos);
+    ball.quaternion.copy(frame.quat);
+    rim.rotation.x = frame.rim;
+    net.update({ pos: frame.net, links: sim.net.links });
+    floor.blockers[0].copy(frame.pos);
+    rig.replay(replay);
+  };
 
   /** Připraví další hod; chycený míč si nechá natočení. */
   const prepare = (caught = false) => {
     view.catchUp();
     launch = null;
+    kick = charge = null;
+    rig.film = null;
     flying = false;
     judged = null;
     route = null;
+    replayOffered = false;
+    endReplay();
+    replay.reset();
+    replay.enabled = game.replays && !game.hurry;
     accumulator = 0;
     sim.resetShot();
     shooter.reset(caught ? sim.ball.quat : undefined);
@@ -59,39 +118,127 @@ async function start(): Promise<void> {
     const { pos } = sim.ball;
     const side = pos.x < BALL_IDLE.x ? -1 : 1;
     route = pos.z > 3.4 ? [new Vector3(side * 1.4, BALL.radius, 2.7), BALL_IDLE] : [BALL_IDLE];
+    rig.film = null;
     sim.pass(route[0]);
     shooter.prepareCatch();
   };
   const game = new Game(() => {
     // prohlížeč povolí zvuk až po kliknutí
     if (takes) sound ??= new Sound(new AudioContext(), takes);
+    world.setTime(new Date());
     prepare();
     rig.reset();
+  }, () => {
+    cancelSwipe();
+    endCharge(true);
+    endClip();
   }, () => {
     prepare();
     guide.hide();
   }, (state) => scoreboard.show(state));
-  const guide = new Guide(document.querySelector<HTMLCanvasElement>('#guide')!, game.difficulty);
+  const guide = new Guide(document.querySelector<HTMLCanvasElement>('#guide')!, kickButton, game.difficulty);
 
+  /** Čas od klepnutí na nástěnku [s]; null, když se na ni kamera nedívá. */
+  let zoomed: number | null = null;
+  let clip: Clip | null = null;
+  const closeUp = (on: boolean) => {
+    zoomed = on ? 0 : null;
+    rig.closeUp(on ? CORKBOARD : null);
+    document.body.classList.toggle('closeup', on);
+  };
+  /** Ukončí ukázku na nástěnce; kamera se vrátí ke hře. */
+  const endClip = () => {
+    clip?.close();
+    if (zoomed !== null) closeUp(false);
+  };
+  const updateClip = (dt: number) => {
+    if (zoomed === null) return;
+    zoomed += dt;
+    if (zoomed > ZOOM_TIME) {
+      clip ??= new Clip(...CLIP, () => {
+        clip = null;
+        closeUp(false);
+      });
+    }
+    const rect = rig.rect(CORKBOARD);
+    if (rect) clip?.place(rect);
+  };
+  const busy = () => shooter.saluting || shooter.kicking || zoomed !== null;
+  let pressed: Sample[] = [];
   const shoot = (l: Launch, timedOut = false) => {
-    if (!game.playing || launch) return;
+    if (!game.playing || launch || busy()) return;
+    aim = l;
     launch = bend(RELEASE, l);
     tooSlow = timedOut;
     shooter.shoot(launch);
     guide.release();
     game.hideHint();
   };
-  listenForSwipes(canvas, () => game.difficulty, {
+  let grabbed = 0;
+  const startCharge = () => {
+    if (!game.active || launch || busy()) return;
+    charge = 0;
+    kickButton.textContent = KICK_LABEL;
+    shooter.startKick();
+  };
+  /** Pustí tlačítko: čím déle se drželo, tím větší rána. Pouhé klepnutí nekopne, jen poradí. */
+  const endCharge = (cancelled = false) => {
+    if (charge === null) return;
+    const held = charge;
+    charge = null;
+    kickButton.style.removeProperty('--power');
+    if (cancelled || held < MIN_HOLD) {
+      if (!cancelled) kickButton.textContent = 'Podrž a pusť';
+      shooter.cancelKick();
+      rig.film = null;
+      guide.ready(game.difficulty);
+      return;
+    }
+    kick = chargePower(held);
+    launch = kickLaunch(kick, Math.random() * 2 - 1);
+    shooter.releaseKick();
+    game.kicked();
+  };
+  kickButton.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    kickButton.setPointerCapture(e.pointerId);
+    grabbed = e.clientY;
+    startCharge();
+  });
+  // tah, který omylem začal na tlačítku, není kop
+  kickButton.addEventListener('pointermove', (e) => grabbed - e.clientY > SLIP && endCharge(true));
+  kickButton.addEventListener('pointerup', () => endCharge());
+  kickButton.addEventListener('pointercancel', () => endCharge(true));
+  kickButton.addEventListener('blur', () => endCharge(true));
+  kickButton.addEventListener('contextmenu', (e) => e.preventDefault());
+  for (const [type, act] of [['keydown', startCharge], ['keyup', endCharge]] as const) {
+    kickButton.addEventListener(type, (e) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && act());
+  }
+  const cancelSwipe = listenForSwipes(canvas, () => game.difficulty, {
     onPress: (samples) => {
-      if (!game.playing || launch) return;
-      shooter.press();
+      if (replay.playing) endReplay();
+      if (zoomed !== null) return endClip();
+      if (!game.active || launch || busy()) return;
+      pressed = samples;
+      // na dres a nástěnku se klepe; hráč se tam začne chystat až ve chvíli, kdy je jasné, že jde o tah
+      if (game.hurry || !(rig.hits(JERSEY, samples[0]) || rig.hits(CORKBOARD, samples[0]))) shooter.press();
       guide.track(samples, null);
     },
-    onMove: (samples, l) => game.playing && !launch && guide.track(samples, l),
+    onMove: (samples, l) => {
+      if (!game.active || launch || busy()) return;
+      if (l) shooter.press();
+      guide.track(samples, l);
+    },
     onCancel: () => {
-      if (!game.playing || launch) return;
+      if (!game.playing || launch || busy()) return;
       shooter.cancel();
       guide.ready(game.difficulty);
+      // klepnutí na dres legendy: hráč mu zasalutuje, na čas na to není čas
+      const [from, to] = [pressed[0], pressed[pressed.length - 1]];
+      if (game.hurry || !from || Math.hypot(to.x - from.x, to.y - from.y) > 12) return;
+      if (rig.hits(JERSEY, from)) shooter.startSalute(new Vector3(JERSEY.x, JERSEY.y, JERSEY.z));
+      // nástěnka s plakátem kapely: kamera k ní najede a na jejím místě se přehraje ukázka
+      if (rig.hits(CORKBOARD, from)) closeUp(true);
     },
     onShoot: shoot,
   });
@@ -108,7 +255,7 @@ async function start(): Promise<void> {
     showCamera();
   };
   document.getElementById('camera')!.addEventListener('click', nextCamera);
-  addEventListener('keydown', (e) => e.key.toLowerCase() === 'c' && !e.repeat && game.playing && nextCamera());
+  addEventListener('keydown', (e) => e.key.toLowerCase() === 'c' && !e.repeat && game.active && nextCamera());
   showCamera();
 
   const resize = () => {
@@ -120,10 +267,20 @@ async function start(): Promise<void> {
   resize();
 
   const update = (dt: number) => {
+    if (replay.playing) return updateReplay(dt);
+    if (charge !== null) {
+      charge += dt;
+      kickButton.style.setProperty('--power', `${chargePower(charge) * 100}%`);
+      if (charge > MIN_HOLD) {
+        rig.film = 'kick';
+        guide.hide();
+      }
+    }
     shooter.watched = flying ? sim.ball.pos : null;
     const sinceRelease = shooter.update(dt);
     if (sinceRelease !== null && launch) {
-      sim.launch(RELEASE, launch);
+      sim.launch(kick === null ? RELEASE : KICK_FROM, launch);
+      if (kick !== null) sound?.kick(kick);
       sim.ball.quat.copy(shooter.ballQuat);
       previous.copy(sim.ball.pos);
       flying = true;
@@ -153,10 +310,14 @@ async function start(): Promise<void> {
           sim.pass(route[0]);
         } else {
           sound?.impact('wall', 1.5);
+          const kicked = kick !== null;
           prepare(true);
-          if (!game.next()) guide.hide();
+          if (kicked) game.resume();
+          else if (!game.next()) guide.hide();
           break;
         }
+      } else if (kick !== null) {
+        if (sim.time > KICK_LIMIT || (sim.floorHits > hits && sim.floorHits >= 3 && sim.ball.pos.x < TRIBUNE.x)) passBack();
       } else if (judged !== null && game.playing && !game.over) {
         const bounced = sim.floorHits > hits && sim.floorHits >= (game.hurry ? 1 : 2) && sim.ball.pos.x < TRIBUNE.x;
         if (bounced || judged > PASS_LIMIT) passBack();
@@ -170,16 +331,26 @@ async function start(): Promise<void> {
       ball.quaternion.copy(shooter.ballQuat);
     }
     rim.rotation.x = sim.rim.angle;
-    net.update(sim.net);
+    const nodes = sim.net.pos;
+    net.update({ pos: nodes, links: sim.net.links });
+    if (flying && !route) replay.record(sim, nodes);
     floor.blockers[0].copy(ball.position);
     shooter.feet(floor.blockers[1], floor.blockers[2]);
     guide.draw();
 
-    if (flying && judged === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
-      game.record(sim, tooSlow, !!launch?.sidespin);
+    if (kick !== null && flying && !route) {
+      if (sim.time > KICK_WATCH) rig.film = 'flight';
+      if (sim.scored) game.praiseKick();
+    }
+    if (kick === null && flying && judged === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
+      game.record(sim, aim!, tooSlow);
       judged = 0;
     }
     if (judged !== null) judged += dt;
+    if (judged !== null && judged > REPLAY_DELAY && !route && !replayOffered) {
+      replayOffered = true;
+      if (game.playing && replay.start(sim, !!launch?.sidespin)) return showReplay(true);
+    }
     // výsledek kola se ukáže, míč zatím doskáče; kolo na čas může skončit i s míčem v ruce
     if (game.playing && game.over && (judged === null ? !launch : judged > RESULT_DELAY && !route)) {
       game.next();
@@ -188,6 +359,7 @@ async function start(): Promise<void> {
     // čas a tabule stojí, dokud míč letí
     if (!flying || game.hurry) game.tick(dt);
     rig.update(dt, flying && !route && game.playing ? ball.position : null);
+    updateClip(dt);
   };
 
   if (wantsDetail) {
@@ -203,7 +375,7 @@ async function start(): Promise<void> {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     if (!game.playing) view.catchUp();
-    if (!paused) update(dt);
+    if (!paused && !game.paused) update(dt);
     view.render(dt);
   });
   game.ready();
@@ -211,7 +383,7 @@ async function start(): Promise<void> {
   // ruční krokování pro kontrolu animace (jen při vývoji)
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      basket: { sim, shooter, shoot, rig, renderer, view, world, ball, pause: (p: boolean) => (paused = p), step: update },
+      basket: { sim, game, replay, shooter, shoot, rig, renderer, view, world, ball, pause: (p: boolean) => (paused = p), step: update },
     });
   }
 }

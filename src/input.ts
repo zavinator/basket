@@ -101,7 +101,8 @@ export interface SwipeHandlers {
   onCancel(): void;
 }
 
-export function listenForSwipes(element: HTMLElement, difficulty: () => Difficulty, handlers: SwipeHandlers): void {
+/** Vrací funkci, která rozdělaný tah zruší. */
+export function listenForSwipes(element: HTMLElement, difficulty: () => Difficulty, handlers: SwipeHandlers): () => void {
   let pointer: number | null = null;
   let samples: Sample[] = [];
   let limit = 0;
@@ -139,11 +140,15 @@ export function listenForSwipes(element: HTMLElement, difficulty: () => Difficul
     add(e);
     finish(false);
   });
-  element.addEventListener('pointercancel', (e) => {
-    if (e.pointerId !== pointer) return;
+  const cancel = () => {
+    if (pointer === null) return;
     pointer = null;
     clearTimeout(limit);
     limit = 0;
     handlers.onCancel();
+  };
+  element.addEventListener('pointercancel', (e) => {
+    if (e.pointerId === pointer) cancel();
   });
+  return cancel;
 }

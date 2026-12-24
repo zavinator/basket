@@ -95,8 +95,8 @@ export class Floor {
           irradiance = vLight * ${bakedScale.toFixed(3)} * open * clamp(1.0 - dot(slope, vec2(0.25, 0.35)), 0.6, 1.3);
           vec4 mirrored = reflectionMatrix * vec4(vPlace, 1.0);
           vec2 at = mirrored.xy / mirrored.w;
-          // každé prkno leží nepatrně jinak, odraz se na spárách láme
-          at += vec2(plank.g - 0.5, 0.0) * 0.003 + slope * vec2(0.006, 0.012);
+          // každé prkno leží nepatrně jinak, odraz se na spárách sotva znatelně láme
+          at += vec2(plank.g - 0.5, 0.0) * 0.0005 + slope * vec2(0.003, 0.012);
           vec3 seen = vec3(0.0);
           float total = 0.0;
           for (int i = -${blurSteps}; i <= ${blurSteps}; i++) {
@@ -107,7 +107,9 @@ export class Floor {
             total += w;
           }
           // silná vrstva laku odráží víc než holé dřevo
-          radiance = seen / total * 2.4;`)
+          // pod ostrým úhlem by zrcadlení přebilo barvu parket, na fotkách haly zůstává sytá
+          float graze = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+          radiance = seen / total * mix(2.4, 1.2, smoothstep(0.6, 0.95, graze));`)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = vec3(0.0);');
     };
     this.mesh = new Mesh(geometry, material);

@@ -25,7 +25,9 @@
           </button>
         </div>
       </div>
+      <button id="kick" hidden></button>
       <div id="message" role="status"><span id="verdict"></span><small id="advice"></small></div>
+      <div id="slow" hidden>Zpomalený záběr · klepnutím přeskočíš</div>
       <div id="hint">Rychlým tahem dojeď k zelené značce.</div>
     </div>
     <div id="toast" role="status"></div>
@@ -36,10 +38,17 @@
         <fieldset id="levels"><legend>Obtížnost</legend></fieldset>
         <fieldset id="rounds"><legend>Hra</legend></fieldset>
         <p id="mode-text"></p>
+        <label id="replays"><input type="checkbox" /> Zpomalené záběry povedených košů</label>
         <div id="loading">Načítám…</div>
         <button id="start" hidden>Začít</button>
         <button id="medals-open" class="quiet"></button>
         <button id="news-open" class="link"></button>
+      </div>
+      <div id="pause" hidden>
+        <h1>Pauza</h1>
+        <p id="pause-text"></p>
+        <button id="resume">Pokračovat</button>
+        <button id="quit" class="quiet">Ukončit kolo</button>
       </div>
       <div id="medals" hidden>
         <h1>Medaile</h1>

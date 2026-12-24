@@ -10,35 +10,129 @@ function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRender
   return [c, c.getContext('2d')!];
 }
 
-/** Barva a výškový reliéf míče v ekvirektangulární projekci. */
-export function ballTextures(): { map: Texture; bump: Texture } {
-  const w = 1024;
-  const h = 512;
+/** Nápis molten; jednotkou je výška písmene bez dříku, počátek vlevo na účaří, y míří dolů. */
+function wordmark(ctx: CanvasRenderingContext2D): void {
+  const line = (d: string) => ctx.stroke(new Path2D(d));
+  const fill = (d: string) => ctx.fill(new Path2D(d));
+  ctx.lineWidth = 0.29;
+  line('M.15 0V-.55A.29 .3 0 0 1 .73 -.55V0M.73 -.55A.29 .3 0 0 1 1.32 -.55V0');
+  // o: plamen nad miskou
+  fill('M1.86 -.2C1.4 -.36 1.5 -1.04 2.16 -1.03C2.3 -.9 1.86 -.76 1.8 -.5C1.78 -.36 1.8 -.28 1.86 -.2Z');
+  fill('M2.24 -1.02C2.66 -.94 2.78 -.52 2.6 -.22H2.06C2 -.4 2.36 -.4 2.42 -.6C2.46 -.76 2.36 -.88 2.24 -1.02Z');
+  fill('M1.68 -.13H2.54C2.36 .1 1.86 .1 1.68 -.13Z');
+  line('M2.93 0V-1.26M3.36 -1.26V-.38Q3.36 -.145 3.6 -.145H3.74M3.36 -.86H3.74');
+  line('M3.92 -.46H4.71A.395 .38 0 1 0 4.6 -.24');
+  line('M5.08 0V-.55A.29 .3 0 0 1 5.66 -.55V0');
+}
+
+/** Potisk míče v ekvirektangulární projekci: krytí 0–255. */
+function ballPrint(w: number, h: number): Uint8ClampedArray {
+  const [, ctx] = canvas(w, h);
+  const radian = w / (Math.PI * 2);
+  // počátek ve středu dílu, měřítko v radiánech; k pólům se projekce vodorovně roztahuje
+  const at = (side: number, latitude: number, draw: () => void) => {
+    ctx.save();
+    ctx.translate(w * side, h / 2);
+    if (side > 0.5) ctx.rotate(Math.PI);
+    ctx.scale(radian, radian);
+    ctx.translate(0, -latitude);
+    ctx.scale(1 / Math.cos(latitude), 1);
+    draw();
+    ctx.restore();
+  };
+  const text = (label: string, width: number, height: number) => () => {
+    ctx.font = 'bold 100px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.scale(width / ctx.measureText(label).width, height / 72);
+    ctx.fillText(label, 0, 36);
+  };
+  for (const side of [0.25, 0.75]) {
+    at(side, 0.26, () => {
+      ctx.scale(0.168, 0.168);
+      ctx.translate(-2.9, 0);
+      wordmark(ctx);
+    });
+    at(side, -0.27, text('FIBA', 0.44, 0.19));
+    at(side, -0.44, text('APPROVED', 0.44, 0.075));
+    at(side, -Math.PI / 4, text('BG4500', 0.4, 0.085));
+  }
+  return ctx.getImageData(0, 0, w, h).data.filter((_, i) => i % 4 === 3);
+}
+
+/** Kožený dezén: výška 0–1 podle vzdálenosti od hranice nepravidelných buněk na kouli. */
+function pebbles(w: number, h: number): Float32Array {
+  const spacing = 0.026;
+  const count = Math.round((4 * Math.PI) / (spacing * spacing));
+  const reach = spacing * 1.7;
+  const first = new Float32Array(w * h).fill(9);
+  const second = new Float32Array(w * h).fill(9);
+  const cos = Float32Array.from({ length: w }, (_, i) => Math.cos(((i + 0.5) / w) * Math.PI * 2));
+  const sin = Float32Array.from({ length: w }, (_, i) => Math.sin(((i + 0.5) / w) * Math.PI * 2));
+  const jitter = () => (Math.random() - 0.5) * spacing * 0.7;
+  for (let n = 0; n < count; n++) {
+    // rovnoměrná spirála s náhodným posunem
+    const polar = Math.acos(1 - (2 * n + 1) / count);
+    const theta = Math.min(Math.PI - 0.001, Math.max(0.001, polar + jitter()));
+    const phi = n * Math.PI * (3 - Math.sqrt(5)) + jitter() / Math.sin(theta);
+    const [x, y, z] = [Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi)];
+    const middle = Math.floor((phi / (Math.PI * 2)) * w);
+    const top = Math.max(0, Math.floor(((theta - reach) / Math.PI) * h));
+    const bottom = Math.min(h - 1, Math.ceil(((theta + reach) / Math.PI) * h));
+    for (let j = top; j <= bottom; j++) {
+      const rowTheta = ((j + 0.5) / h) * Math.PI;
+      const [ring, height] = [Math.sin(rowTheta), Math.cos(rowTheta)];
+      const half = Math.min(w / 2, Math.ceil((reach / ring / (Math.PI * 2)) * w));
+      for (let i = middle - half; i < middle + half; i++) {
+        const column = ((i % w) + w) % w;
+        const d = (ring * cos[column] - x) ** 2 + (height - y) ** 2 + (ring * sin[column] - z) ** 2;
+        const k = j * w + column;
+        if (d < first[k]) {
+          second[k] = first[k];
+          first[k] = d;
+        } else if (d < second[k]) second[k] = d;
+      }
+    }
+  }
+  return first.map((d, k) => smooth(0, 0.32, (Math.sqrt(second[k]) - Math.sqrt(d)) / spacing));
+}
+
+/** Úhlová vzdálenost od švu kolem oválného dílu se středem na ose `u`; uvnitř dílu je kladná. */
+function ovalSeam(u: number, v: number): number {
+  // hyperbola odměřená z fotografie míče Molten BG4500
+  const root = Math.sqrt(0.16 + 1.18 * v * v);
+  const slope = (1.18 * v) / root;
+  return (u - root) / Math.sqrt(1 + slope * slope - (u - slope * v) ** 2);
+}
+
+/** Barva a výškový reliéf míče Molten BG4500 (12 dílů) v ekvirektangulární projekci. */
+export function ballTextures(w: number): { map: Texture; bump: Texture } {
+  const h = w / 2;
   const [colorCanvas, colorCtx] = canvas(w, h);
   const [bumpCanvas, bumpCtx] = canvas(w, h);
   const color = colorCtx.createImageData(w, h);
   const bump = bumpCtx.createImageData(w, h);
-  const arcCenter = Math.cos(0.82);
+  const print = ballPrint(w, h);
+  const grain = pebbles(w, h);
   for (let j = 0; j < h; j++) {
     const theta = ((j + 0.5) / h) * Math.PI;
+    const y = Math.abs(Math.cos(theta));
     for (let i = 0; i < w; i++) {
-      const phi = ((i + 0.5) / w) * Math.PI * 2;
-      const x = Math.sin(theta) * Math.cos(phi);
-      const y = Math.cos(theta);
-      const z = Math.sin(theta) * Math.sin(phi);
-      // dvě hlavní kružnice a dva boční oblouky
-      const seam = Math.min(Math.abs(x), Math.abs(y), Math.abs(Math.abs(x) - arcCenter) / 0.73);
-      const groove = smooth(0.034, 0.018, seam);
-      const pebble = Math.sin(x * 95 + y * 40) * Math.sin(y * 95 - z * 40) * Math.sin(z * 95 + x * 40);
-      const blotch = Math.sin(x * 7 + 1) * Math.sin(y * 9 + z * 5) * 0.05;
-      const shade = (1 + blotch + pebble * 0.1) * (1 - groove);
+      const z = Math.abs(Math.sin(theta) * Math.sin(((i + 0.5) / w) * Math.PI * 2));
+      // dvě hlavní kružnice a čtyři ovály; mezi ovály zbývá světlý pás
+      const [front, top] = [ovalSeam(z, y), ovalSeam(y, z)];
+      const seam = Math.min(y, z, Math.abs(front), Math.abs(top));
+      const groove = smooth(0.026, 0.017, seam);
+      const ink = (print[j * w + i] / 255) * (1 - groove);
+      const pebble = grain[j * w + i];
+      const shade = (0.9 + 0.1 * pebble) * (1 - ink) * (1 - groove);
+      const [red, green, blue] = front < 0 && top < 0 ? [226, 218, 196] : [190, 62, 36];
       const k = (j * w + i) * 4;
-      // boční panely jsou střídavě krémové
-      const [red, green, blue] = Math.abs(x) > arcCenter && x * y > 0 ? [226, 196, 146] : [196, 78, 30];
-      color.data[k] = red * shade + 22 * groove;
-      color.data[k + 1] = green * shade + 18 * groove;
-      color.data[k + 2] = blue * shade + 16 * groove;
-      const height = 170 + pebble * 60 * (1 - groove) - groove * 150;
+      const dark = 24 * ink + 44 * groove;
+      color.data[k] = red * shade + dark;
+      color.data[k + 1] = green * shade + dark;
+      color.data[k + 2] = blue * shade + dark * 0.9;
+      // díly se ke švům oblí
+      const height = 130 + 70 * smooth(0.02, 0.07, seam) + pebble * 45 * (1 - groove) - ink * 18;
       bump.data[k] = bump.data[k + 1] = bump.data[k + 2] = height;
       color.data[k + 3] = bump.data[k + 3] = 255;
     }
@@ -84,26 +178,25 @@ export function courtPaint(size: number): Texture {
   fill(teal, -2.45, ENDLINE_Z, 2.45, top);
 
   ctx.lineWidth = 0.04;
-  // badminton, házená a volejbal
+  // badminton: na každé polovině jedno hřiště napříč halou, 13,4 x 6,1 m
   ctx.strokeStyle = '#1f3f78';
-  for (const x of [-3.05, -2.59, 2.59, 3.05]) path([x, middle - 6.7], [x, far]);
-  path([-3.05, middle - 6.7], [3.05, middle - 6.7]);
-  path([-3.05, middle - 5.94], [3.05, middle - 5.94]);
-  path([-3.05, middle - 1.98], [3.05, middle - 1.98]);
+  const badminton = middle - 6.1;
+  for (const z of [-3.05, -2.59, 2.59, 3.05]) path([-6.7, badminton + z], [6.7, badminton + z]);
   for (const s of [-1, 1]) {
-    path([s * 4.9, 1.2], [s * 6.6, 1.2], [s * 6.6, 5.4], [s * 4.9, 5.4]);
-    path([s * 5.7, 1.2], [s * 5.7, 5.4]);
+    for (const x of [1.98, 5.94, 6.7]) path([s * x, badminton - 3.05], [s * x, badminton + 3.05]);
+    path([s * 1.98, badminton], [s * 6.7, badminton]);
   }
+  // tenis
   ctx.strokeStyle = '#a3211f';
   path([-5.49, far], [-5.49, middle - 11.89], [5.49, middle - 11.89], [5.49, far]);
   path([-4.11, middle - 11.89], [-4.11, far]);
   path([4.11, middle - 11.89], [4.11, far]);
-  path([-4.11, middle - 6.4], [4.11, middle - 6.4]);
+  // volejbal a podélná čára, která vede i přes znak
   ctx.strokeStyle = '#d9b640';
   ctx.lineWidth = line;
   path([-4.5, far], [-4.5, middle - 9], [4.5, middle - 9], [4.5, far]);
-  path([-4.5, middle - 3], [4.5, middle - 3]);
-  path([0, middle - 6.2], [0, middle]);
+  for (const z of [3, 6.3]) path([-4.5, middle - z], [4.5, middle - z]);
+  path([0, middle - 6.3], [0, middle]);
 
   // basketbal
   ctx.strokeStyle = '#e9e7de';
@@ -287,13 +380,35 @@ export function sign(kind: SignKind): Texture {
   } else if (kind === 'plant') {
     let seed = 7;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 520; i++) {
+    // fíkus: převislé větvičky se špičatými listy, vzadu tmavší, mezi nimi prosvítá zeď
+    ctx.lineCap = 'round';
+    const twigs = 150;
+    for (let i = 0; i < twigs; i++) {
       const [a, r] = [random() * Math.PI * 2, Math.sqrt(random())];
-      const shade = 0.5 + random() * 0.9;
-      ctx.fillStyle = `rgb(${34 * shade},${62 * shade},${30 * shade})`;
-      ctx.beginPath();
-      ctx.ellipse(w / 2 + Math.cos(a) * r * w * 0.43, h * 0.5 + Math.sin(a * 3) * 14 + Math.sin(a) * r * h * 0.4, 12, 6, random() * 3, 0, Math.PI * 2);
-      ctx.fill();
+      let x = w / 2 + Math.cos(a) * r * w * 0.36;
+      let y = h * 0.5 + Math.sin(a) * r * h * 0.36;
+      let angle = random() * Math.PI * 2;
+      const light = 0.45 + (i / twigs) * 0.75;
+      for (let n = 0; n < 9; n++) {
+        const [x0, y0] = [x, y];
+        x += Math.cos(angle) * 9;
+        y += Math.sin(angle) * 9;
+        // větvička se vahou ohýbá dolů
+        angle += Math.cos(angle) * 0.2;
+        ctx.strokeStyle = '#2c2a1c';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        const shade = light * (0.7 + random() * 0.6);
+        ctx.fillStyle = `rgb(${30 * shade},${60 * shade},${28 * shade})`;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle + (n % 2 ? 0.8 : -0.8) + (random() - 0.5) * 0.5);
+        ctx.fill(new Path2D('M0 0Q9 -7 23 0Q9 7 0 0Z'));
+        ctx.restore();
+      }
     }
   } else if (kind === 'anniversary') {
     fill('#f3f3f1', 0, 0, w, h);
@@ -323,18 +438,42 @@ export function sign(kind: SignKind): Texture {
     ctx.fillStyle = '#eeeef2';
     ctx.fill(new Path2D(DRAGONS.white), 'evenodd');
   } else {
+    ctx.scale(2, 2);
     ctx.fillStyle = '#5f7c98';
-    ctx.fill(new Path2D(SILHOUETTES[kind].path), 'evenodd');
+    ctx.fill(smoothed(SILHOUETTES[kind].path), 'evenodd');
   }
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   return t;
 }
+
+/** Vyhladí schodky obkresleného obrysu; dlouhé rovné hrany a jejich rohy zůstanou. */
+function smoothed(path: string): Path2D {
+  const out = new Path2D();
+  for (const part of path.split('Z')) {
+    const points = [...part.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    if (points.length < 3) continue;
+    const at = (i: number) => points[(i + points.length) % points.length];
+    const gap = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const soft = points.map((p, i) => (Math.max(gap(p, at(i - 1)), gap(p, at(i + 1))) < 14 ? [0, 1].map((k) => (at(i - 1)[k] + 2 * p[k] + at(i + 1)[k]) / 4) : p));
+    soft.forEach((p, i) => {
+      const towards = (q: number[]) => {
+        const t = Math.min(0.5, 4 / gap(p, q));
+        return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t] as const;
+      };
+      out.lineTo(...towards(soft[(i + soft.length - 1) % soft.length]));
+      out.quadraticCurveTo(p[0], p[1], ...towards(soft[(i + 1) % soft.length]));
+    });
+    out.closePath();
+  }
+  return out;
+}
+
 const SIGN_SIZE: Record<SignKind, [number, number]> = {
-  exit: [256, 171], notice: [256, 358], jersey: [512, 687], tactics: [512, 307], speaker: [96, 512], fan: [256, 256], vent: [512, 64], reach: [SILHOUETTES.reach.width, 512],
-  spike: [SILHOUETTES.spike.width, 512], badminton: [SILHOUETTES.badminton.width, 512],
-  plant: [384, 282], anniversary: [512, 546], dragons: [512, 512],
+  exit: [256, 171], notice: [256, 358], jersey: [512, 687], tactics: [512, 307], speaker: [96, 512], fan: [256, 256], vent: [512, 64], reach: [SILHOUETTES.reach.width * 2, 1024],
+  spike: [SILHOUETTES.spike.width * 2, 1024], badminton: [SILHOUETTES.badminton.width * 2, 1024],
+  plant: [512, 460], anniversary: [512, 546], dragons: [512, 512],
   corkboard: [1024, 731], radiator: [1024, 323], waste: [496, 128], fire: [128, 128], label: [128, 361],
 };
 
@@ -342,7 +481,7 @@ const SIGN_SIZE: Record<SignKind, [number, number]> = {
 export function centreEmblem(): Texture {
   const [c, ctx] = canvas(1024, 1024);
   const white = '#e4e4dc';
-  const [navy, red, gold, black] = ['#1d3a70', '#a5281f', '#d9b95c', '#14161a'];
+  const [navy, red, gold, black] = ['#1c4074', '#b0301f', '#d9b95c', '#14161a'];
   ctx.translate(512, 512);
   ctx.fillStyle = white;
   ctx.font = 'bold 138px Rockwell, "Roboto Slab", Georgia, serif';
@@ -368,48 +507,97 @@ export function centreEmblem(): Texture {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   };
-  // městský znak: věž s červenou střechou mezi dvěma štíty nad hradbou s bránou
-  const shield = new Path2D('M-170 -270 H170 V60 Q170 230 0 290 Q-170 230 -170 60 Z');
+  const draw = (color: string, d: string, width = 0) => {
+    if (width) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke(new Path2D(d));
+    } else {
+      ctx.fillStyle = color;
+      ctx.fill(new Path2D(d));
+    }
+  };
+  /** Spáry zdiva s vazbou na půl cihly. */
+  const bricks = (x0: number, y0: number, x1: number, y1: number, w: number, h: number) => {
+    for (let y = y0, row = 0; y < y1; y += h, row++) {
+      draw(black, `M${x0} ${y}H${x1}`, 1.6);
+      for (let x = x0 + (row % 2 ? w / 2 : w); x < x1; x += w) draw('#a9a9ae', `M${x} ${y}V${Math.min(y + h, y1)}`, 1.6);
+    }
+  };
+  // městský znak podle podlahy v hale: věž s hodinami mezi dvěma štíty nad hradbou s otevřenou bránou
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const shield = new Path2D('M-170 -229H170V30C170 130 100 201 0 201C-100 201 -170 130 -170 30Z');
   ctx.save();
   ctx.clip(shield);
-  rect(navy, -170, -270, 340, 560);
-  rect(white, -170, 52, 340, 240);
-  for (let x = -170; x < 170; x += 34) rect(white, x, 30, 20, 24);
-  rect(red, -170, 14, 340, 10);
-  rect(white, -34, -150, 68, 210);
-  ctx.fillStyle = red;
-  ctx.fill(new Path2D('M-46 -150 L-20 -205 V-240 H20 V-205 L46 -150 Z'));
-  ctx.strokeStyle = '#8b8d8c';
-  ctx.lineWidth = 3;
-  for (let y = 80; y < 290; y += 28) {
-    ctx.strokeRect(-180, y, 360, 28);
-    for (let x = -170 + ((y / 28) % 2 ? 0 : 24); x < 170; x += 48) ctx.strokeRect(x, y, 48, 28);
+  rect(navy, -170, -229, 340, 430);
+  for (const x of [-22, 22]) draw(white, `M${x} -208h.1`, 13);
+  draw(red, 'M-23 -197H23L31 -170H-31Z');
+  for (const y of [-190, -183.5, -177]) draw(black, `M${-24 - (y + 197) * 0.3} ${y}H${24 + (y + 197) * 0.3}`, 1.8);
+  rect(red, -43, -170, 86, 39);
+  draw(black, 'M-23 -197H23L31 -170H43V-131H-43V-170H-31Z', 2);
+  for (const x of [-26, 0, 26]) for (const y of [-160, -154, -148]) draw(black, `M${x - 3} ${y}h6`, 2.4);
+  rect(white, -37, -131, 74, 166);
+  bricks(-37, -118, 37, 34, 26, 13);
+  draw(black, 'M-37 -131V34M37 -131V34', 2);
+  rect(white, -20, -100, 40, 58);
+  draw(black, 'M-20 -100H20V-42H-20Z', 2);
+  for (const x of [-15, 2]) for (const y of [-95, -69]) rect(black, x, y, 13, 22);
+  draw(white, 'M-21 -12a21 21 0 1 0 42 0a21 21 0 1 0 -42 0Z');
+  draw('#6d6f72', 'M-21 -12a21 21 0 1 0 42 0a21 21 0 1 0 -42 0Z', 3);
+  // hradba s cimbuřím
+  rect(white, -170, 55, 340, 150);
+  for (let x = -161; x < 170; x += 37) {
+    rect(white, x, 34, 25, 24);
+    rect(red, x, 34, 25, 8);
   }
-  for (let y = -140; y < 40; y += 26) ctx.strokeRect(-34, y, 68, 26);
-  ctx.fillStyle = gold;
-  ctx.fill(new Path2D('M-52 300 V150 Q-52 96 0 92 Q52 96 52 150 V300 Z'));
-  ctx.fillStyle = black;
-  ctx.fill(new Path2D('M-36 300 V156 Q-36 112 0 110 Q36 112 36 156 V300 Z'));
-  ctx.strokeStyle = gold;
-  ctx.lineWidth = 5;
-  for (const x of [-18, 0, 18]) ctx.strokeRect(x, 100, 0.1, 200);
-  for (const [x, color] of [[-100, gold], [100, red]] as const) {
+  bricks(-170, 80, 170, 201, 34, 15);
+  draw(black, 'M-170 66H170M-170 71H170', 1.8);
+  draw(black, 'M-36 205V112Q-32 84 0 69Q32 84 36 112V205Z');
+  draw(white, 'M-18 84V128M0 72V128M18 84V128M-32 92H32M-35 106H35M-35 120H35', 4.5);
+  for (const s of [-1, 1]) {
     ctx.save();
-    ctx.translate(x, -70);
-    ctx.fillStyle = color;
-    const small = new Path2D('M-52 -62 H52 V14 Q52 58 0 74 Q-52 58 -52 14 Z');
-    ctx.fill(small);
-    ctx.strokeStyle = black;
-    ctx.lineWidth = 4;
-    ctx.stroke(small);
+    ctx.scale(s, 1);
+    const leaf = 'M36 120Q50 92 76 74L72 190L33 199Z';
+    draw('#c3a257', leaf);
+    draw(black, `${leaf}M38 128L64 117M36 180L63 168`, 2);
+    draw(black, 'M39 128L62 118M37 180L61 169', 5);
+    ctx.restore();
+  }
+  for (const [x, color] of [[-107, gold], [107, red]] as const) {
+    ctx.save();
+    ctx.translate(x, -52);
+    const small = 'M-58 -73H58V14C58 48 32 73 0 73C-32 73 -58 48 -58 14Z';
+    draw(color, small);
+    draw(black, small, 3);
     if (color === gold) {
-      // orlice
-      ctx.fillStyle = black;
-      ctx.fill(new Path2D('M0 -50 L10 -38 L8 -24 Q30 -46 44 -40 L38 -28 L44 -20 L34 -14 L38 -4 L26 0 L26 12 L12 10 L18 30 L6 34 L0 54 L-6 34 L-18 30 L-12 10 L-26 12 L-26 0 L-38 -4 L-34 -14 L-44 -20 L-38 -28 L-44 -40 Q-30 -46 -8 -24 L-10 -38 Z'));
+      // dvouhlavá orlice: pera křídel, ocas, tělo a hlavy se zlatými zobáky
+      for (const s of [-1, 1]) {
+        ctx.save();
+        ctx.scale(s, 1);
+        for (const [tx, ty] of [[51, -62], [53, -45], [52, -29], [50, -12], [45, 4], [31, 12]]) draw(black, `M13 -26Q${tx * 0.55} ${ty * 0.45 - 14} ${tx} ${ty}`, 7.5);
+        draw(black, 'M6 -30Q8 -48 15 -54', 9);
+        draw(black, 'M15 -54h.1', 13);
+        draw(gold, 'M20 -56h.1', 3);
+        draw('#c3a257', 'M23 -51Q27 -46 23 -41', 4);
+        draw(black, 'M7 6Q18 16 14 26', 7);
+        draw(white, 'M14 28L30 32M14 28L26 38M14 28L12 38', 2.6);
+        draw(black, 'M3 26Q10 42 20 54M1 26L6 62', 7);
+        ctx.restore();
+      }
+      draw(black, 'M0 -42C20 -40 20 -8 0 18C-20 -8 -20 -40 0 -42Z');
     } else {
-      // lev ve skoku
-      ctx.fillStyle = white;
-      ctx.fill(new Path2D('M-24 -48 L-8 -52 L2 -40 L-4 -28 Q14 -20 14 2 L30 20 L24 44 L14 42 L18 26 L2 14 L-10 28 L-6 46 L-18 46 L-22 22 L-10 4 L-14 -8 L-32 2 L-36 -6 L-16 -20 L-36 -22 L-34 -30 L-18 -30 Z M16 6 Q40 0 32 -22 Q24 -40 40 -46 Q28 -58 20 -38 Q14 -22 24 -12 Z'));
+      // český lev ve skoku
+      draw(white, 'M12 22C46 24 42 -6 29 -12C18 -22 24 -52 40 -50Q50 -44 40 -38', 6);
+      draw(white, 'M-4 -18Q-22 -28 -30 -42L-36 -54M-4 -6Q-20 4 -40 0', 9);
+      draw(white, 'M-40 -56L-34 -60M-30 -58L-36 -54M-46 -4L-40 0L-46 6', 4);
+      draw(white, 'M2 -22C-6 -4 4 6 9 22', 21);
+      draw(white, 'M4 24Q-14 26 -14 38L-28 50M14 24Q24 38 8 48L-2 60', 9);
+      draw(white, 'M-34 48L-26 54M-8 60L4 62', 5);
+      draw(white, 'M2 -38h.1', 24);
+      draw(white, 'M-10 -38L-16 -34', 6);
+      draw(gold, 'M-8 -50L-6 -58L0 -52L4 -60L8 -52L14 -57L13 -49Z');
+      draw(red, 'M-3 -41h.1', 3.5);
+      draw(red, 'M8 -30Q14 -20 10 -10M-2 -22Q4 -14 2 -4', 1.6);
     }
     ctx.restore();
   }
@@ -592,6 +780,77 @@ function drawJersey(ctx: CanvasRenderingContext2D, w: number, h: number): void {
 }
 
 /** Jemná zrnitost laků, textilu a plastu pro bump mapu. */
+/** Normálová mapa z výšky v bodě (u, v od 0 do 1); obrázek se opakuje bez švu, pokud se opakuje i `height`. */
+function normals(width: number, rows: number, depth: number, height: (u: number, v: number) => number): Texture {
+  const [c, ctx] = canvas(width, rows);
+  const image = ctx.createImageData(width, rows);
+  const heights = Float32Array.from({ length: width * rows }, (_, i) => height((i % width) / width, Math.floor(i / width) / rows));
+  const at = (x: number, y: number) => heights[((y + rows) % rows) * width + ((x + width) % width)];
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < width; x++) {
+      const nx = (at(x - 1, y) - at(x + 1, y)) * depth;
+      // řádky plátna jdou shora dolů, souřadnice v zdola nahoru
+      const ny = (at(x, y + 1) - at(x, y - 1)) * depth;
+      const length = Math.hypot(nx, ny, 1);
+      const i = (y * width + x) * 4;
+      image.data[i] = (nx / length / 2 + 0.5) * 255;
+      image.data[i + 1] = (ny / length / 2 + 0.5) * 255;
+      image.data[i + 2] = (1 / length / 2 + 0.5) * 255;
+      image.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Pletený provázek síťky: dva prameny se střídavě kříží kolem dokola. */
+export function twine(): Texture {
+  const strands = 3;
+  return normals(96, 96, 5, (u, v) => {
+    const [a, b] = [(u * strands + v * 2) % 1, (u * strands - v * 2 + 2) % 1];
+    const [one, two] = [a, b].map((s) => Math.sqrt(Math.max(0, 1 - (2 * s - 1) ** 2)));
+    // pramen je nahoře vždy v každém druhém křížení
+    const over = Math.sin((u * strands + v * 2) * Math.PI * 2) > 0;
+    return Math.max(one * (over ? 1 : 0.55), two * (over ? 0.55 : 1)) + 0.08 * Math.sin((u * 24 + v * 40) * Math.PI * 2);
+  });
+}
+
+/** Mikrostruktura laku (pomerančová kůra): vyhlazený šum ve dvou měřítkách, opakuje se bez švu. */
+export function lacquer(): Texture {
+  const size = 256;
+  const noise = (radius: number) => {
+    let field = Float32Array.from({ length: size * size }, () => Math.random() - 0.5);
+    // dvojí průměr po řádcích i sloupcích se blíží Gaussovu rozmazání
+    for (const step of [1, size, 1, size]) {
+      const from = field;
+      field = from.map((_, i) => {
+        let sum = 0;
+        for (let k = -radius; k <= radius; k++) {
+          sum += step === 1 ? from[i - (i % size) + ((i + k + size) % size)] : from[(i + k * size + size * size) % (size * size)];
+        }
+        return sum / (2 * radius + 1);
+      });
+    }
+    return field.map((v) => v * (2 * radius + 1));
+  };
+  const [fine, coarse] = [noise(2), noise(6)];
+  return normals(size, size, 1, (u, v) => {
+    const i = Math.round(v * size) * size + Math.round(u * size);
+    return fine[i] * 0.45 + coarse[i] * 0.9;
+  });
+}
+
+/** Plátno závěsů: osnova a útek. */
+export function weave(): Texture {
+  return normals(64, 64, 1.6, (u, v) => {
+    const [a, b] = [u * 8, v * 8].map((x) => Math.abs(Math.sin(x * Math.PI)));
+    return (Math.floor(u * 8) + Math.floor(v * 8)) % 2 ? a : b;
+  });
+}
+
 export function speckle(): Texture {
   const [c, ctx] = canvas(256, 256);
   const image = ctx.createImageData(256, 256);
@@ -737,14 +996,15 @@ const GLYPHS: Record<string, number[]> = {
 const GLYPH_WIDTH = (char: string) => (':|'.includes(char) ? 1 : 5);
 
 export interface BoardState {
-  made: number;
-  missed: number;
+  /** Levé a pravé číslo: koše a chyby, v souboji koše domácích a hostů. */
+  home: number;
+  away: number;
   /** Zelené pole: hodiny, nebo odpočet. */
   time: string;
 }
 
 /**
- * Tabule Nisasport ze skutečné haly, číslice ze svítících bodů: vlevo koše, vpravo chyby (nejvýš 999), dole hodiny.
+ * Tabule Nisasport ze skutečné haly, číslice ze svítících bodů: po stranách skóre (nejvýš 999), dole hodiny.
  * Pole čtvrtiny a faulů hra nepoužívá, zůstávají zhasnutá.
  */
 export class Scoreboard {
@@ -757,16 +1017,16 @@ export class Scoreboard {
     this.texture = new CanvasTexture(c);
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.anisotropy = 8;
-    this.show({ made: 0, missed: 0, time: '0:00' });
+    this.show({ home: 0, away: 0, time: '0:00' });
   }
 
-  show({ made, missed, time }: BoardState): void {
+  show({ home, away, time }: BoardState): void {
     const { ctx } = this;
     ctx.fillStyle = '#0b0c0e';
     ctx.fillRect(0, 0, 832, 512);
     const [pink, green] = ['#ff2f6d', '#3df03a'];
-    this.dots(String(Math.min(made, 999)).padStart(3), 24, 24, 17, pink);
-    this.dots(String(Math.min(missed, 999)).padStart(3), 519, 24, 17, pink);
+    this.dots(String(Math.min(home, 999)).padStart(3), 24, 24, 17, pink);
+    this.dots(String(Math.min(away, 999)).padStart(3), 519, 24, 17, pink);
     for (let i = 0; i < 4; i++) this.dots('|', 357.5 + i * 34, 32, 15, null);
     ctx.fillStyle = '#f0f0ec';
     ctx.font = 'bold 50px "Arial Narrow", Arial, sans-serif';

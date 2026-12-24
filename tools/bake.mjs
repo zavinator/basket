@@ -24,7 +24,9 @@ if (isMainThread) {
   const count = parts.reduce((n, [, g]) => n + g.getAttribute('position').count, 0);
   const probe = new Float32Array(new SharedArrayBuffer(count * 12));
   const normal = new Float32Array(new SharedArrayBuffer(count * 12));
+  // odražené světlo lamp a zvlášť světlo z oken, které se ve hře mění podle denní doby
   const light = new Float32Array(new SharedArrayBuffer(count * 12));
+  const windows = new Float32Array(new SharedArrayBuffer(count * 12));
   let offset = 0;
   for (const [, g] of parts) {
     probe.set(g.getAttribute('probe').array, offset);
@@ -36,7 +38,7 @@ if (isMainThread) {
   const albedo = Float32Array.from(occluders.flatMap((o) => MATERIALS[o.material].albedo));
   const emission = Float32Array.from(occluders.flatMap((o) => MATERIALS[o.material].emission ?? [0, 0, 0]));
   const next = new Int32Array(new SharedArrayBuffer(4));
-  const data = { probe, normal, light, lamp, boxes, albedo, emission, lamps: LAMPS, next, count, samples: +(process.argv[2] ?? 384) };
+  const data = { probe, normal, light, windows, lamp, boxes, albedo, emission, lamps: LAMPS, next, count, samples: +(process.argv[2] ?? 384) };
   const started = performance.now();
   // dvě jádra zůstanou volná pro ostatní práci
   const threads = Math.max(1, availableParallelism() - 2);
@@ -46,8 +48,10 @@ if (isMainThread) {
     w.on('exit', resolve);
   })));
 
-  smoothBounced();
-  for (let i = 0; i < light.length; i++) if (light[i] >= 0) light[i] += lamp[i];
+  const visible = Array.from({ length: count }, (_, i) => light[i * 3] >= 0);
+  smoothBounced(light);
+  smoothBounced(windows);
+  for (let i = 0; i < light.length; i++) light[i] += lamp[i];
 
   // body schované uvnitř jiných kvádrů převezmou světlo od nejbližšího platného souseda
   offset = 0;
@@ -57,9 +61,9 @@ if (isMainThread) {
     const p = g.getAttribute('position').array;
     const m = g.getAttribute('normal').array;
     const valid = [];
-    for (let i = 0; i < n; i++) if (light[(offset + i) * 3] >= 0) valid.push(i);
+    for (let i = 0; i < n; i++) if (visible[offset + i]) valid.push(i);
     for (let i = 0; i < n; i++) {
-      if (light[(offset + i) * 3] >= 0) continue;
+      if (visible[offset + i]) continue;
       hidden++;
       let best = -1;
       let distance = Infinity;
@@ -68,22 +72,27 @@ if (isMainThread) {
         const d = (p[i * 3] - p[j * 3]) ** 2 + (p[i * 3 + 1] - p[j * 3 + 1]) ** 2 + (p[i * 3 + 2] - p[j * 3 + 2]) ** 2;
         if (d < distance) [distance, best] = [d, j];
       }
-      for (let c = 0; c < 3; c++) light[(offset + i) * 3 + c] = best < 0 ? 0 : light[(offset + best) * 3 + c];
+      for (const l of [light, windows]) for (let c = 0; c < 3; c++) l[(offset + i) * 3 + c] = best < 0 ? 0 : l[(offset + best) * 3 + c];
     }
     offset += n;
   }
-  const scale = light.reduce((a, b) => Math.max(a, b), 0);
-  const out = new ArrayBuffer(4 + count * 6);
-  new Float32Array(out, 0, 1)[0] = scale;
-  const packed = new Uint16Array(out, 4);
-  for (let i = 0; i < packed.length; i++) packed[i] = Math.round(Math.sqrt(light[i] / scale) * 65535);
+  // odmocniny: lampy v 16 bitech, slabší a hladké světlo z oken v 8 bitech
+  const [scale, windowScale] = [light, windows].map((l) => l.reduce((a, b) => Math.max(a, b), 0));
+  const out = new ArrayBuffer(8 + count * 9);
+  new Float32Array(out, 0, 2).set([scale, windowScale]);
+  const packed = new Uint16Array(out, 8, count * 3);
+  const packedWindows = new Uint8Array(out, 8 + count * 6);
+  for (let i = 0; i < packed.length; i++) {
+    packed[i] = Math.round(Math.sqrt(light[i] / scale) * 65535);
+    packedWindows[i] = Math.round(Math.sqrt(windows[i] / windowScale) * 255);
+  }
   writeFileSync('src/hall_light.bin', Buffer.from(out));
 
   offset = 0;
   const averages = parts.map(([name, g]) => {
     const n = g.getAttribute('position').count;
     const sum = [0, 0, 0];
-    for (let i = 0; i < n * 3; i++) sum[i % 3] += light[offset * 3 + i] / n;
+    for (let i = 0; i < n * 3; i++) sum[i % 3] += (light[offset * 3 + i] + windows[offset * 3 + i]) / n;
     offset += n;
     return `${name} ${n}: ${sum.map((v) => v.toFixed(2)).join('/')}`;
   });
@@ -91,19 +100,19 @@ if (isMainThread) {
   console.log(averages.join('\n'));
 
   /** Průměr odraženého světla ze sousedů na stejně natočené ploše ve stejné rovině. */
-  function smoothBounced() {
+  function smoothBounced(light) {
     const cells = new Map();
     const key = (x, y, z) => `${x},${y},${z}`;
     const cell = (i, c) => Math.floor(probe[i * 3 + c] / SMOOTH);
     for (let i = 0; i < count; i++) {
-      if (light[i * 3] < 0) continue;
+      if (!visible[i]) continue;
       const id = key(cell(i, 0), cell(i, 1), cell(i, 2));
       if (!cells.has(id)) cells.set(id, []);
       cells.get(id).push(i);
     }
     const raw = light.slice();
     for (let i = 0; i < count; i++) {
-      if (raw[i * 3] < 0) continue;
+      if (!visible[i]) continue;
       const sum = [0, 0, 0];
       let total = 0;
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
@@ -127,7 +136,7 @@ if (isMainThread) {
     }
   }
 } else {
-  const { probe, normal, light, lamp, boxes, albedo, emission, lamps, next, count, samples } = workerData;
+  const { probe, normal, light, windows, lamp, boxes, albedo, emission, lamps, next, count, samples } = workerData;
   const boxCount = boxes.length / 6;
   let seed = 1;
   const random = () => {
@@ -173,6 +182,7 @@ if (isMainThread) {
     return nearest;
   };
   const out = [0, 0, 0];
+  const outside = [0, 0, 0];
   /**
    * Přímé světlo jedné trubice, vynásobené jejich počtem (stejný jas na všechny strany kolmo k ose).
    * `closest` omezuje jas míst těsně u trubice, která by jinak v odrazech dělala světlé skvrny.
@@ -191,7 +201,8 @@ if (isMainThread) {
   };
   const LAMP_COLOR = [1, 0.97, 0.9];
   const irradiance = (px, py, pz, nx0, ny0, nz0) => {
-    out[0] = out[1] = out[2] = 0;
+    out.fill(0);
+    outside.fill(0);
     for (let s = 0; s < samples; s++) {
       let [x, y, z, nx, ny, nz] = [px, py, pz, nx0, ny0, nz0];
       let r = 1;
@@ -218,9 +229,9 @@ if (isMainThread) {
         const t = trace(x, y, z, dx, dy, dz, 1e9, false);
         if (hitBox < 0 || t < 1e-4) break;
         const m = hitBox * 3;
-        out[0] += r * emission[m] * Math.PI;
-        out[1] += g * emission[m + 1] * Math.PI;
-        out[2] += b * emission[m + 2] * Math.PI;
+        outside[0] += r * emission[m] * Math.PI;
+        outside[1] += g * emission[m + 1] * Math.PI;
+        outside[2] += b * emission[m + 2] * Math.PI;
         r *= albedo[m];
         g *= albedo[m + 1];
         b *= albedo[m + 2];
@@ -259,6 +270,7 @@ if (isMainThread) {
       }
       for (let c = 0; c < 3; c++) {
         light[k + c] = out[c] / samples;
+        windows[k + c] = outside[c] / samples;
         lamp[k + c] = (e / (LAMP_POINTS * lamps.length)) * LAMP_COLOR[c];
       }
     }

@@ -9,14 +9,16 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { skyLight, type Sky } from './daylight';
 import { Floor } from './floor';
-import { applyLight, buildHall, LAMPS, PANEL, SCOREBOARDS, SIGNS, WINDOW, WIRES, type HallMaterial } from './hall';
+import { applyLight, buildHall, LAMPS, PANEL, metric, SCOREBOARDS, SIGNS, WINDOW, WIRES, type HallMaterial } from './hall';
 import lightUrl from './hall_light.bin?url';
 import { BALL, BOARD_Z, BOXES, HALL, MIDDLE, NET, RIM, SCOREBOARD, SHELVES, SIDE_BOARD } from './physics/constants';
 import { Net } from './physics/net';
+import type { Replay } from './replay';
 import { SILHOUETTES } from './silhouettes';
 import {
-  ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, sign, speckle, wireCell,
+  ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, lacquer, sign, speckle, twine, weave, wireCell,
 } from './textures';
 
 export const ASSETS = `${import.meta.env.BASE_URL}assets/`;
@@ -54,6 +56,8 @@ export interface World {
   net: NetView;
   floor: Floor;
   scoreboard: Scoreboard;
+  /** Nastaví světlo za okny podle času; sám pozná, že se nic podstatného nezměnilo. */
+  setTime(date: Date): void;
   /** Textury, které mají i jemnější verzi. */
   textures: Map<string, Texture>;
 }
@@ -70,8 +74,10 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const scene = new Scene();
   scene.background = new Color('#0b0c0e');
   const hall = buildHall();
-  applyLight(hall.parts, light);
+  let sky: Sky = skyLight(new Date());
+  applyLight(hall.parts, light, sky);
   const materials = hallMaterials(plywood, plaster);
+  lightWindows(materials.window, sky);
   let floor!: Floor;
   for (const [name, geometry] of hall.parts) {
     if (name === 'floor') {
@@ -98,15 +104,34 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const scoreboard = addScoreboards(scene);
 
   // okolí pro odlesky a rozptýlené světlo na hráči, míči a koši je hala sama
-  const pmrem = new PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(scene, 0, 0.1, 50, { position: new Vector3(0, 1.8, 2.5) }).texture;
+  const hallOnly = [...scene.children];
+  let surroundings: WebGLRenderTarget | null = null;
+  const reflectHall = () => {
+    const others = scene.children.filter((o) => o.visible && !hallOnly.includes(o));
+    for (const o of others) o.visible = false;
+    const pmrem = new PMREMGenerator(renderer);
+    const next = pmrem.fromScene(scene, 0, 0.1, 50, { position: new Vector3(0, 1.8, 2.5) });
+    pmrem.dispose();
+    for (const o of others) o.visible = true;
+    surroundings?.dispose();
+    surroundings = next;
+    scene.environment = next.texture;
+  };
+  reflectHall();
   scene.environmentIntensity = 0.75;
-  pmrem.dispose();
+  const setTime = (date: Date) => {
+    const next = skyLight(date);
+    if (next.every((v, i) => Math.abs(v - sky[i]) < 0.03)) return;
+    sky = next;
+    applyLight(hall.parts, light, sky);
+    lightWindows(materials.window, sky);
+    reflectHall();
+  };
 
   const rim = addHoop(scene);
   addSideHoops(scene);
 
-  const { map, bump } = ballTextures();
+  const { map, bump } = ballTextures(isPhone ? 1024 : 2048);
   const ball = new Mesh(
     new SphereGeometry(BALL.radius, 48, 32),
     new MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 2, roughness: 0.5 }),
@@ -115,7 +140,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   scene.add(ball);
   // odložené míče u lavic
   const [near, far] = SHELVES;
-  const spare = [[0.2, near.height, near.z0 + 0.4], [0.3, 0, near.z1 - 0.5], [0.24, far.height, far.z1 - 1.8], [0.32, 0, far.z0 + 1.7]];
+  const spare = [[0.2, near.height, near.z0 + 0.4], [0.3, 0, near.z1 - 0.5], [0.24, far.height, far.z1 - 1.1], [0.32, 0, far.z0 + 1.7]];
   const spares = new InstancedMesh(new SphereGeometry(BALL.radius, 24, 16), ball.material, spare.length);
   spare.forEach(([x, y, z], i) => {
     const turn = new Quaternion().setFromAxisAngle(new Vector3(0.5, 0.7, 0.5).normalize(), 1 + i * 1.9);
@@ -126,7 +151,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const net = new NetView();
   scene.add(net.mesh);
   const textures = new Map([['floor_wood.webp', planks], ['plywood.webp', plywood], ['plaster_nor.webp', plaster]]);
-  return { scene, ball, rim, net, floor, scoreboard, textures };
+  return { scene, ball, rim, net, floor, scoreboard, textures, setTime };
 }
 
 /** Rozdělí geometrii půlicí čárou; polovinu haly za kamerou pak karta vůbec nekreslí. */
@@ -188,6 +213,7 @@ function hallMaterials(plywood: Texture, plaster: Texture): Record<HallMaterial,
   tile(plywood, PANEL, 1.6).colorSpace = SRGBColorSpace;
   tile(plaster, 1.6, 1.6);
   const grain = tile(speckle(), 0.25, 0.25);
+  const paint = { normalMap: tile(lacquer(), 0.1, 0.1) };
   const boards = tile(ceilingBoards(), 1, 1);
   const laminate = tile(seatLaminate(), 0.5, 0.5);
   const slats = tile(blinds(), 1, WINDOW.height);
@@ -199,17 +225,22 @@ function hallMaterials(plywood: Texture, plaster: Texture): Record<HallMaterial,
     ceiling: baked({ map: boards, color: new Color(1.42, 1.48, 1.52), bumpMap: boards, bumpScale: 1.5, roughness: 0.34 }),
     louver: baked({ map: tile(louverGrid(), 0.25, 0.25), roughness: 0.5 }),
     dark: baked({ color: '#26282a', roughness: 0.6 }),
-    blue: baked({ color: '#1d4596', roughness: 0.32, bumpMap: grain, bumpScale: 0.15 }),
-    curtain: baked({ color: '#4a5650', roughness: 0.95, bumpMap: grain, bumpScale: 0.8, side: DoubleSide }),
+    blue: baked({ ...paint, color: '#1d4596', roughness: 0.32 }),
+    curtain: baked({ color: '#4a5650', roughness: 0.95, normalMap: tile(weave(), 0.04, 0.04), side: DoubleSide }),
     door: baked({ map: plywood, color: '#d39a62', roughness: 0.5, bumpMap: plywood, bumpScale: 0.6 }),
     sliding: baked({ color: '#9aa8b2', roughness: 0.45, bumpMap: grain, bumpScale: 0.2 }),
-    deck: baked({ color: '#b24a1f', roughness: 0.4, bumpMap: grain, bumpScale: 0.4 }),
+    deck: baked({ ...paint, color: '#b24a1f', roughness: 0.4 }),
     seat: baked({ map: laminate, bumpMap: laminate, bumpScale: 1, roughness: 0.55 }),
     board: baked({ color: '#e4e4e0', roughness: 0.4 }),
     steel: baked({ color: '#c9ccce', roughness: 0.28, metalness: 0.9 }),
     red: baked({ color: '#c01c14', roughness: 0.3 }),
-    window: new MeshBasicMaterial({ map: slats, color: new Color(1.25, 1.4, 1.55) }),
+    window: new MeshBasicMaterial({ map: slats }),
   };
+}
+
+/** Žaluzie prosvítají denním světlem; v noci je jen slabě osvětlují lampy zevnitř. */
+function lightWindows(material: Material, [r, g, b]: Sky): void {
+  (material as MeshBasicMaterial).color.setRGB(0.17 + 1.08 * r, 0.17 + 1.23 * g, 0.16 + 1.39 * b);
 }
 
 /** Každá řada zářivek vrhá vlastní slabý stín, jejich součet dává měkké stíny jako v hale. */
@@ -267,20 +298,36 @@ function addScoreboards(scene: Scene): Scoreboard {
   return board;
 }
 
+let paintedRim: MeshStandardMaterial | null = null;
 function rimMaterial(): MeshStandardMaterial {
-  return new MeshStandardMaterial({ color: '#d8380c', roughness: 0.3, metalness: 0.15 });
+  if (paintedRim) return paintedRim;
+  const normalMap = lacquer();
+  // jeden díl vzoru měří 10 cm
+  normalMap.repeat.set(10, 10);
+  return (paintedRim = new MeshStandardMaterial({ color: '#d8380c', normalMap, normalScale: new Vector2(0.55, 0.55), roughness: 0.34, metalness: 0.15 }));
 }
+
+/** Trubka obroučky; vzor laku obíhá obvod právě jednou, aby na něm nebyl šev. */
+const rimTube = (sides: number, segments: number) => metric(new TorusGeometry(RIM.radius, RIM.tube, sides, segments), 2.4, 0.1);
 
 /** Vrátí skupinu s obručí, která se naklání kolem uchycení k desce. */
 function addHoop(scene: Scene): Group {
   const hoop = new Group();
   const orange = rimMaterial();
-  const blue = new MeshPhysicalMaterial({ color: '#1a4394', roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.15 });
-  const padding = new MeshPhysicalMaterial({ color: '#1660b0', roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35 });
-  const black = new MeshStandardMaterial({ color: '#17181a', roughness: 0.45 });
+  // strukturu má i vrchní lak, jinak by ji jeho hladký odlesk překryl
+  const { normalMap } = orange;
+  const soft = new Vector2(0.55, 0.55);
+  const grain = { normalMap, normalScale: soft, clearcoatNormalMap: normalMap, clearcoatNormalScale: soft };
+  const blue = new MeshPhysicalMaterial({ ...grain, color: '#1a4394', roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.15 });
+  const padding = new MeshPhysicalMaterial({ ...grain, color: '#1660b0', roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35 });
+  const black = new MeshStandardMaterial({ normalMap, color: '#17181a', roughness: 0.45 });
   const steel = new MeshStandardMaterial({ color: '#a9adb0', roughness: 0.3, metalness: 0.9 });
-  const rim = new Mesh(new TorusGeometry(RIM.radius, RIM.tube, 16, 72), orange);
-  rim.rotation.x = Math.PI / 2;
+  // pod trubkou jsou přivařená očka, na kterých visí síťka
+  const eyes = Array.from({ length: NET.strings }, (_, i) => {
+    const angle = (i / NET.strings) * Math.PI * 2;
+    return metric(new TorusGeometry(0.0095, 0.0022, 8, 18), 0.06, 0.014).rotateY(Math.PI / 2 - angle).translate(Math.cos(angle) * NET.radii[0], -RIM.tube - 0.005, Math.sin(angle) * NET.radii[0]);
+  });
+  const rim = new Mesh(mergeGeometries([rimTube(20, 96).rotateX(Math.PI / 2), ...eyes]), orange);
   rim.position.z = -BOARD_Z;
   const flexible = new Group();
   flexible.position.set(0, RIM.y, BOARD_Z);
@@ -289,7 +336,15 @@ function addHoop(scene: Scene): Group {
 
   const block = (material: Material, min: number[], max: number[]) => {
     const [w, h, d] = [0, 1, 2].map((i) => max[i] - min[i]);
-    const mesh = new Mesh(new BoxGeometry(w, h, d), material);
+    const box = new BoxGeometry(w, h, d);
+    // souřadnice textury v metrech; stěny jdou po dvojicích x, y, z po čtyřech vrcholech
+    const uv = box.getAttribute('uv');
+    const faces = [[d, h], [w, d], [w, h]];
+    for (let i = 0; i < uv.count; i++) {
+      const [u, v] = faces[Math.floor(i / 8)];
+      uv.setXY(i, uv.getX(i) * u, uv.getY(i) * v);
+    }
+    const mesh = new Mesh(box, material);
     mesh.position.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
     hoop.add(mesh);
     return mesh;
@@ -297,7 +352,8 @@ function addHoop(scene: Scene): Group {
   const rod = (material: Material, radius: number, a: number[], b: number[]) => {
     const from = new Vector3(...a);
     const to = new Vector3(...b);
-    const mesh = new Mesh(new CylinderGeometry(radius, radius, from.distanceTo(to), 10), material);
+    const length = from.distanceTo(to);
+    const mesh = new Mesh(metric(new CylinderGeometry(radius, radius, length, 10), 2 * Math.PI * radius, length), material);
     mesh.position.addVectors(from, to).multiplyScalar(0.5);
     mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), to.sub(from).normalize());
     hoop.add(mesh);
@@ -386,7 +442,7 @@ function addSideHoops(scene: Scene): void {
   for (const x of [-SIDE_BOARD.x, SIDE_BOARD.x]) {
     const y = SIDE_BOARD.bottom + 0.15;
     const z = SIDE_BOARD.front - BOARD_Z;
-    const rim = new Mesh(new TorusGeometry(RIM.radius, RIM.tube, 10, 40), rimMaterial());
+    const rim = new Mesh(rimTube(10, 40), rimMaterial());
     rim.rotation.x = Math.PI / 2;
     rim.position.set(x, y, z);
     const bracket = new Mesh(new BoxGeometry(0.14, 0.04, 0.14), rim.material);
@@ -425,7 +481,7 @@ export class View {
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.composer.setPixelRatio(ratio);
     this.composer.setSize(innerWidth, innerHeight);
-    const mirror = ratio * (isPhone ? 0.4 : 0.5);
+    const mirror = ratio * (isPhone ? 0.4 : 0.75);
     this.world.floor.resize(innerWidth * mirror, innerHeight * mirror);
   }
 
@@ -462,9 +518,12 @@ export class View {
   }
 }
 
+let twineNormals: Texture | null = null;
 /** Provázky síťky vykreslené jako válečky mezi uzly simulace. */
 export class NetView {
   readonly mesh: InstancedMesh;
+  /** Uzly, ve kterých se provázky vážou. */
+  private readonly knots: InstancedMesh;
   private readonly m = new Matrix4();
   private readonly mid = new Vector3();
   private readonly dir = new Vector3();
@@ -474,16 +533,17 @@ export class NetView {
 
   constructor() {
     const count = (NET.radii.length - 1) * NET.strings * 2;
-    this.mesh = new InstancedMesh(
-      new CylinderGeometry(NET.twine * 1.3, NET.twine * 1.3, 1, 6, 1, true),
-      new MeshStandardMaterial({ color: '#eceae2', roughness: 0.9 }),
-      count,
-    );
+    twineNormals ??= twine();
+    const material = new MeshStandardMaterial({ color: '#eceae2', roughness: 0.9, normalMap: twineNormals });
+    this.mesh = new InstancedMesh(new CylinderGeometry(NET.twine * 1.3, NET.twine * 1.3, 1, 6, 1, true), material, count);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false;
+    this.knots = new InstancedMesh(new SphereGeometry(NET.twine * 2.1, 6, 4), material, NET.radii.length * NET.strings);
+    this.knots.frustumCulled = false;
+    this.mesh.add(this.knots);
   }
 
-  update(net: Net): void {
+  update(net: Pick<Net, 'pos' | 'links'>): void {
     const { pos } = net;
     net.links.forEach((l, i) => {
       const a = pos[l.a];
@@ -495,6 +555,9 @@ export class NetView {
       this.mesh.setMatrixAt(i, this.m.compose(this.mid, this.q, this.s.set(1, length, 1)));
     });
     this.mesh.instanceMatrix.needsUpdate = true;
+    this.q.identity();
+    pos.forEach((p, i) => this.knots.setMatrixAt(i, this.m.compose(p, this.q, this.s.setScalar(1))));
+    this.knots.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -545,17 +608,78 @@ export const CAMERA_VIEWS = {
 } satisfies Record<string, CameraView>;
 export type CameraName = keyof typeof CAMERA_VIEWS;
 
+/** Obdélník na podélné stěně: střed a rozměr. */
+interface Mounted {
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+}
+
 /** Kamera zvoleného pohledu; po vypuštění se přiblíží ke koši a sleduje míč. */
+const KICK_SHOTS: Record<'kick' | 'flight', Record<'landscape' | 'portrait', Shot>> = {
+  kick: {
+    landscape: { at: [3.1, 0.75, 2.8], look: [-0.1, 0.95, 3.85], fov: 38 },
+    portrait: { at: [3.3, 0.8, 2.6], look: [-0.1, 0.95, 3.8], fov: 51 },
+  },
+  flight: {
+    landscape: { at: [1.5, 1.5, 9], look: [0, 2.8, 0], fov: 52 },
+    portrait: { at: [0.9, 1.5, 9.4], look: [0, 2.8, 0], fov: 66 },
+  },
+};
+
 export class CameraRig {
   readonly camera = new PerspectiveCamera(45, 1, 0.1, 60);
   private readonly look = new Vector3();
   private readonly goalLook = new Vector3();
   private readonly goal = new Vector3();
   private name: CameraName = 'behind';
+  /** Záběry na nakopnutí míče: zboku na hráče, pak zezadu za letícím míčem; null, když se nekope. */
+  film: 'kick' | 'flight' | null = null;
+  /** Předmět na zdi za tribunou, na který kamera najela. */
+  private subject: Mounted | null = null;
 
   setView(name: CameraName): void {
     this.name = name;
     this.reset();
+  }
+
+  /** Záběr zpomaleného koše. */
+  replay(replay: Replay): void {
+    replay.camera(this.camera.position, this.look);
+    this.camera.fov = this.camera.aspect < 1 ? 68 : 46;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.look);
+  }
+
+  /** Je bod obrazovky [px] na předmětu zavěšeném na podélné stěně? */
+  hits(subject: Mounted, at: { x: number; y: number }): boolean {
+    const rect = this.rect(subject);
+    if (!rect) return false;
+    const { left, top, width, height } = rect;
+    return at.x > left - 6 && at.x < left + width + 6 && at.y > top - 6 && at.y < top + height + 6;
+  }
+
+  /** Obrys předmětu na obrazovce [px]; null, když je za kamerou. */
+  rect({ x, y, z, width, height }: Mounted): { left: number; top: number; width: number; height: number } | null {
+    const [a, b] = [-0.5, 0.5].map((e) => new Vector3(x, y + e * height, z + e * width).project(this.camera));
+    if (a.z > 1 || b.z > 1) return null;
+    const [left, right] = [a.x, b.x].map((v) => ((v + 1) / 2) * innerWidth).sort((p, q) => p - q);
+    const [top, bottom] = [a.y, b.y].map((v) => ((1 - v) / 2) * innerHeight).sort((p, q) => p - q);
+    return { left, top, width: right - left, height: bottom - top };
+  }
+
+  /** Najede zblízka na předmět na pravé stěně, s null se vrátí ke hře. */
+  closeUp(subject: Mounted | null): void {
+    this.subject = subject;
+  }
+
+  /** Kamera míří kolmo na předmět, který zabírá většinu obrazu. */
+  private frame({ x, y, z, width, height }: Mounted): Shot {
+    const fov = 45;
+    const size = Math.max(height / 0.7, width / 0.85 / this.camera.aspect);
+    return { at: [x - size / (2 * Math.tan((fov * Math.PI) / 360)), y, z], look: [x, y, z], fov };
   }
 
   resize(width: number, height: number): void {
@@ -577,14 +701,19 @@ export class CameraRig {
 
   update(dt: number, followedBall: Vector3 | null): void {
     const { camera } = this;
-    const shot = this.shots[followedBall ? 1 : 0];
+    const shot = this.film ? KICK_SHOTS[this.film][camera.aspect < 1 ? 'portrait' : 'landscape']
+      : this.subject ? this.frame(this.subject) : this.shots[followedBall ? 1 : 0];
     this.goalLook.set(...shot.look);
-    if (followedBall) this.goalLook.lerp(followedBall, CAMERA_VIEWS[this.name].track);
-    const ease = 1 - Math.exp(-1.4 * dt);
+    if (followedBall) this.goalLook.lerp(followedBall, this.film === 'kick' ? 0.3 : this.film ? 0.85 : CAMERA_VIEWS[this.name].track);
+    // za míčem, který proletí zpátky kolem kamery, se neotáčí
+    if (this.film) this.goalLook.z = Math.min(this.goalLook.z, 5);
+    const quick = this.film || this.subject;
+    // kamera se dostane za hráče dřív, než se otočí za míčem, jinak by hráč vypadl ze záběru
+    const ease = 1 - Math.exp((this.film === 'flight' ? -5 : quick ? -3.5 : -1.4) * dt);
     camera.position.lerp(this.goal.set(...shot.at), ease);
     camera.fov += (shot.fov - camera.fov) * ease;
     camera.updateProjectionMatrix();
-    this.look.lerp(this.goalLook, 1 - Math.exp(-2.5 * dt));
+    this.look.lerp(this.goalLook, 1 - Math.exp((quick && this.film !== 'flight' ? -5 : -2.5) * dt));
     camera.lookAt(this.look);
   }
 }
