@@ -102,16 +102,25 @@ const HOTTEST: Line[] = [
 /** Všechny nahrávky, aby se každá vystřihla jen jednou. */
 export const LINES = [...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...LONG, ...CLOSE, ...STREAK_LOST, DAMN, ...BEER_TALK, ...MESSY, ...GREETINGS, ...FED_UP, ...UNLUCKY, ...RELIEF, ...HOT, ...HOTTER, ...HOTTEST];
 
-/** Jak často hráč hlášku řekne nahlas; jindy udělá jen gesto. Vzácné chvíle okomentuje vždy. */
-const ALOUD_CHANCE = 0.5;
-const ALWAYS = [CORNER, ...HOTTER, ...HOTTEST];
-export const isAloud = (line: Line) => ALWAYS.includes(line) || Math.random() < ALOUD_CHANCE;
+/** Jak často hráč hlášku řekne i s gestem a jak často udělá jen gesto; jinak hod nechá být. */
+const ALWAYS = [1, 0];
+const STRONG = [0.5, 0.35];
+const COMMON = [0.5, 0.2];
+const BOUNCE = [0.25, 0.15];
+const chances = new Map([
+  ...[CORNER, ...HOTTER, ...HOTTEST].map((line) => [line, ALWAYS] as const),
+  ...[...HOT, ...RELIEF, ...STREAK_LOST, DAMN, ...CLOSE].map((line) => [line, STRONG] as const),
+]);
+/** `bounced`: míč se jen odrazil od obruče ven. */
+export function reaction(line: Line, bounced: boolean): 'aloud' | 'gesture' | null {
+  const [aloud, gesture] = bounced ? BOUNCE : (chances.get(line) ?? COMMON);
+  const roll = Math.random();
+  return roll < aloud ? 'aloud' : roll < aloud + gesture ? 'gesture' : null;
+}
 
-/** Jak často hráč okomentuje hod, který skončil na obroučce. */
-const RIM_CHANCE = 0.35;
-/** Míč se odrazil od obruče ven, od přední obroučky byl krátký. Ozve se jen občas, ale vždy, když na obruči zatancoval (`spatOut`). */
+/** Míč se odrazil od obruče ven, od přední obroučky byl krátký. `spatOut`: předtím na obruči zatancoval. */
 export function offRim({ scored, touchedRim, touchedFront }: Pick<Simulation, 'scored' | 'touchedRim' | 'touchedFront'>, length: Reach, spatOut: boolean, last: Line | null): Line | null {
-  if (scored || !touchedRim || (!spatOut && Math.random() >= RIM_CHANCE)) return null;
+  if (scored || !touchedRim) return null;
   const next = spatOut ? nextSpatOut : touchedFront ? nextShort : length === 'long' ? nextLong : nextClose;
   const line = next();
   return line === last ? next() : line;

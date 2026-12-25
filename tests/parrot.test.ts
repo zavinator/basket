@@ -4,6 +4,8 @@ import { Parrot } from '../src/parrot';
 import { GALLERY, HALL } from '../src/physics/constants';
 
 const player = new Vector3(0, 1, 4);
+/** Ve tmě za dveřmi nebo dole na schodech. */
+const hidden = ({ y, z }: Vector3) => (z < HALL.backZ && y < 2) || (z < HALL.backZ - GALLERY.depth && y < GALLERY.sill);
 
 it('papoušek občas přiletí dveřmi, posedí na ochozu a zase odletí', () => {
   const parrot = new Parrot(new Texture(), new Texture());
@@ -18,11 +20,10 @@ it('papoušek občas přiletí dveřmi, posedí na ochozu a zase odletí', () =>
     parrot.update(1 / 30, player, true);
     if (t % 3 < 1 / 30) parrot.tease();
     const { position } = parrot.root;
-    const behindDoor = position.z < HALL.backZ && position.y < 2 || position.z < HALL.backZ - GALLERY.depth && position.y < GALLERY.sill;
     if (parrot.here !== last) {
       if (parrot.here) visits++;
       // objeví se i zmizí jedině ve tmě za dveřmi nebo dole na schodech
-      expect(behindDoor, `${position.toArray()}`).toBe(true);
+      expect(hidden(position), `${position.toArray()}`).toBe(true);
       // hráč ho pak volá tam, kudy odletěl
       if (!parrot.here) {
         expect(parrot.whereabouts.distanceTo(position)).toBeLessThan(2);
@@ -131,11 +132,10 @@ it('hlášku dořekne stejně rychle i ve zpomaleném záběru a když mezitím 
   while (!parrot.seated) fly();
   const usual = duration(fly);
   expect(duration(() => parrot.update(0.3 / 20, player, false, 1 / 20))).toBeCloseTo(usual);
-  // promluví až na poslední chvíli před dveřmi
+  // promluví až na poslední chvíli, než zmizí
   for (let last = false; parrot.here;) {
     fly();
-    const { position } = parrot.root;
-    if (!parrot.seated && !last && (position.z < HALL.backZ - 0.8 || (position.z < HALL.backZ && position.y < 2))) {
+    if (!parrot.seated && !last && hidden(parrot.root.position)) {
       parrot.talk();
       last = true;
     }

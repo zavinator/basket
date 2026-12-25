@@ -2,6 +2,14 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 26. 12. 2026 0:32
+
+- Hráč má nová gesta: vrtí hlavou, plácne se do stehen, vyčítavě rozhodí ruce, nechá střeleckou ruku nahoře nebo pokrčí rameny jako Michael Jordan
+- Správci při pozdravu zamává
+- Nakopnutí míče vypadá jako výkop brankáře a kamera při něm zůstává ve zvoleném pohledu
+- Hráč už nekomentuje skoro každý hod, někdy udělá jen gesto a obyčejný odraz od obruče často nechá být
+- V souboji se hráči vystřídají, až když ten první dokončí gesto
+
 ## 25. 12. 2026 23:25
 
 - 10 nových hlášek: k sérii košů i jejímu konci, ke krátkým a dlouhým hodům a k míčům, které vyskočí z obruče

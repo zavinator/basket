@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { reach } from '../src/game';
 import { DIFFICULTIES, RELEASE, swipeToLaunch } from '../src/input';
-import { isAloud, LINES, Mood, offRim, remark, type Line } from '../src/lines';
+import { LINES, Mood, offRim, reaction, remark, type Line } from '../src/lines';
 import { Simulation } from '../src/physics/simulation';
 
 /** Všechny hlášky, které po takovém hodu můžou zaznít; `length` je délka tahu vůči ideální. */
@@ -39,16 +39,23 @@ it('minutou obruč hráč okomentuje podle toho, jak hod dopadl', () => {
   expect([...all].sort()).toEqual(['Cihla!', 'Haluz!', 'Ježišmarja!']);
 });
 
-it('vzácné chvíle hráč okomentuje nahlas vždy, ostatní asi v polovině případů', () => {
-  const share = (text: string) => {
+it('jak často hráč promluví nebo udělá jen gesto, závisí na tom, jak silný zážitek to byl', () => {
+  const shares = (text: string, bounced = false) => {
     const line = LINES.find((l) => l.text === text)!;
-    return Array.from({ length: 1000 }, () => isAloud(line)).filter(Boolean).length / 1000;
+    const all = Array.from({ length: 4000 }, () => reaction(line, bounced));
+    return ['aloud', 'gesture'].map((kind) => all.filter((r) => r === kind).length / all.length);
   };
-  for (const text of ['Do prdele, na roh desky!', 'To jsme si je dali!', 'Hotovej Michael Jordan!']) expect(share(text)).toBe(1);
-  for (const text of ['Airball!', 'Jó!', 'Padá to tam samo!', 'Doprčic!']) expect(Math.abs(share(text) - 0.5)).toBeLessThan(0.1);
+  const expectShares = ([aloud, gesture]: number[], a: number, g: number) => {
+    expect(Math.abs(aloud - a)).toBeLessThan(0.05);
+    expect(Math.abs(gesture - g)).toBeLessThan(0.05);
+  };
+  for (const text of ['Do prdele, na roh desky!', 'To jsme si je dali!', 'Hotovej Michael Jordan!']) expect(shares(text)).toEqual([1, 0]);
+  for (const text of ['Padá to tam samo!', 'Jó!', 'To je škoda!', 'Doprčic!', 'Né!']) expectShares(shares(text), 0.5, 0.35);
+  for (const text of ['Airball!', 'Já se na to…', 'To je tím míčem!', 'Tak jsem to chtěl!']) expectShares(shares(text), 0.5, 0.2);
+  for (const text of ['Málo!', 'Doprčic!']) expectShares(shares(text, true), 0.25, 0.15);
 });
 
-it('odraz od obruče ven hráč občas okomentuje, krátký hod jinak než dlouhý', () => {
+it('odraz od obruče ven má hlášku podle toho, jestli byl krátký, nebo dlouhý', () => {
   const lines = (length: number) => {
     const aim = swipeToLaunch({ x: 0, y: 0 }, { x: 0, y: -length * 340 }, 1000, DIFFICULTIES.medium)!;
     const sim = new Simulation();
@@ -58,19 +65,16 @@ it('odraz od obruče ven hráč občas okomentuje, krátký hod jinak než dlouh
   };
   const short = lines(0.9);
   expect([short.front, short.scored]).toEqual([true, false]);
-  expect([...new Set(short.said)].sort()).toEqual(['', 'Das ist wenig!', 'Málo!', 'To je málo!']);
-  const spoken = short.said.filter(Boolean).length / 300;
-  expect(spoken).toBeGreaterThan(0.2);
-  expect(spoken).toBeLessThan(0.5);
+  expect([...new Set(short.said)].sort()).toEqual(['Das ist wenig!', 'Málo!', 'To je málo!']);
   expect(lines(1).said.some(Boolean)).toBe(false);
   for (const length of [1.14, 1.16, 1.2]) {
     const long = lines(length);
     expect([long.front, long.rim, long.scored]).toEqual([false, true, false]);
-    expect([...new Set(long.said)].sort()).toEqual(['', 'Doprčic!', 'Moc!', 'Né!', 'To je moc!', 'To snad není pravda!']);
+    expect([...new Set(long.said)].sort()).toEqual(['Doprčic!', 'Moc!', 'Né!', 'To je moc!', 'To snad není pravda!']);
   }
 });
 
-it('míč, který na obruči zatancoval a vypadl, hráč okomentuje vždy a pokaždé jinak', () => {
+it('míč, který na obruči zatancoval a vypadl, hráč okomentuje pokaždé jinak', () => {
   const sim = { scored: false, touchedRim: true, touchedFront: true };
   const all = new Set<string>();
   let last: Line | null = null;

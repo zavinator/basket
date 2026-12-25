@@ -16,7 +16,7 @@ Jak je postavený hráč, čím se jeho pohyb řídí, jak ho upravit a zkontrol
 | --- | --- | --- |
 | Hod, spuštění rukou, chycení míče | `src/shooter.ts` | fáze `STAGE`, trvání `DURATION`, tělo `BODY`, dlaně `RIGHT_HAND` a `LEFT_HAND`, prsty `*_CURL`, míč `BALL_*` |
 | Čekání na míč | `src/shooter.ts` | `DURATION.ready` (kolik před doletem se ruce zvednou), `REACH` (jak daleko jdou naproti) |
-| Gesta po hodu | `src/moves.ts` | klíčové pózy v `MOVES`; která gesta se k hlášce hodí, určuje `moves` v `src/lines.ts`, hra z nich jedno vybere. Asi polovinu hlášek hráč neřekne a udělá jen gesto; když některé beze slov nedává smysl, uvádí se náhradní v `quiet` |
+| Gesta po hodu | `src/moves.ts` | klíčové pózy v `MOVES`; která gesta se k hlášce hodí, určuje `moves` v `src/lines.ts`, hra z nich jedno vybere. Někdy hráč hlášku neřekne a udělá jen gesto, jak často, určuje `reaction`; když některé beze slov nedává smysl, uvádí se náhradní v `quiet` |
 | Zamávání na pozdrav | `src/moves.ts` | gesto `hello`; míč jde do podpaží jako při salutování (`tuck` v `src/shooter.ts`) a před hodem, kopem i salutem se nejdřív za 0,25 s vrátí do rukou |
 | Nakopnutí | `src/kick.ts` | tabulka `KEYS`; čas a místo nárazu (`KICK_HIT`, `KICK_FROM`) neměnit, určují let míče |
 | Zasalutování | `src/shooter.ts` | `SALUTE` a okolní konstanty |

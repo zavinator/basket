@@ -8,7 +8,7 @@ import { vibrateBasket, vibrateImpact } from './haptics';
 import { BEER, CORKBOARD, JERSEY } from './hall';
 import { aimKick, chargePower, KICK_FROM, MIN_HOLD } from './kick';
 import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
-import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, isAloud, offRim, remark, type Line } from './lines';
+import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, offRim, reaction, remark, type Line } from './lines';
 import { BALL, DT, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
 import type { Move } from './moves';
@@ -487,8 +487,8 @@ async function start(): Promise<void> {
       } else if (judged !== null && game.playing && !game.over) {
         const late = judged > PASS_LIMIT;
         if (game.duel) {
-          // střih počká, až hráč domluví
-          if (!late && (sim.floorHits < 2 || speaking())) continue;
+          // střih počká, až hráč domluví a dokončí gesto
+          if (!late && (sim.floorHits < 2 || speaking() || shooter.gesturing)) continue;
           changePlayer();
           break;
         }
@@ -529,12 +529,11 @@ async function start(): Promise<void> {
       const quiet = speaking() && !sim.touchedCorner;
       const special = quiet ? null : remark(sim, length, remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : null);
       const line = special ?? (quiet ? null : offRim(sim, length, replay.spatOut, remarked));
-      // obyčejný odraz od obruče je občasný už sám o sobě
-      const aloud = !!line && ((!special && !replay.spatOut) || isAloud(line));
+      const reacts = line && reaction(line, !special && !replay.spatOut);
       // přeruší-li volání na správce, světlo se rozsvítí po ní
-      if (line && aloud) say((remarked = line), !!call?.light);
+      if (line && reacts === 'aloud') say((remarked = line), !!call?.light);
       // na čas není na gesta čas, míč se vrací hned
-      if (line && !game.hurry) gesticulate(aloud ? line.moves : line.quiet ?? line.moves);
+      if (line && reacts && !game.hurry) gesticulate(reacts === 'aloud' ? line.moves : line.quiet ?? line.moves);
     }
     if (judged !== null) judged += dt;
     if (judged !== null && judged > REPLAY_DELAY && !route && !replayOffered) {

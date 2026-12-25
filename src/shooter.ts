@@ -358,6 +358,10 @@ export class Shooter {
     return this.stage === STAGE.idle && this.target === STAGE.idle;
   }
 
+  get gesturing(): boolean {
+    return this.move !== null;
+  }
+
   /** Mává na pozdrav a míč drží v podpaží. */
   get waving(): boolean {
     return this.move?.name === 'hello';
