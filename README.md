@@ -27,10 +27,14 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/input.ts` | převod tahu na hod |
 | `src/guide.ts` | ukazatel tahu |
 | `src/sound.ts` | přehrávání nahrávek podle nárazů a pohybu síťky, ozvěna haly |
+| `src/music.ts` | hudba na pozadí v náhodném pořadí |
 | `src/replay.ts` | zpomalený záběr zajímavého koše (`isSpecial`) |
 | `src/kick.ts` | nakopnutí míče: pohyb hráče, síla, dráha a kdy se nabídne |
+| `src/parrot.ts` | papoušek na ochozu: model, let, chování |
 | `src/clip.ts` | ukázka z YouTube, která se po klepnutí přehraje na nástěnce |
 | `src/daylight.ts` | světlo za okny podle skutečné polohy slunce |
+| `src/lines.ts` | co hráč volá a utrousí a kdy |
+| `src/lamps.ts` | zářivky: okruh, který se dá zhasnout, a blikání při rozsvícení |
 | `src/shooter.ts`, `src/skeleton.ts` | pohyb střelce, inverzní kinematika |
 | `src/skin.ts` | kůže, úplet a oči hráče |
 | `src/hall.ts` | tvar nehybné haly, zářivky, odrazivost ploch |
@@ -42,13 +46,14 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/floor.ts` | lakovaná palubovka se zrcadlovým odrazem |
 | `src/scene.ts`, `src/textures.ts` | materiály, koš, světla, kamera, výsledný obraz |
 | `src/detail.ts` | jemnější textury pro výkonné stroje |
+| `tools/voices.py`, `docs/hlasy.md` | tvorba hlasů a smíchu a návod, jak přidat další |
 | `tools/bake.mjs` | výpočet osvětlení haly sledováním paprsků |
 | `src/game.ts`, `src/main.ts` | menu, herní režimy (`MODES`) a skóre, hlavní smyčka |
 | `src/medals.ts`, `src/storage.ts` | medaile a ukládání postupu v prohlížeči |
 
 ## Kde se co ladí
 
-- **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Za čistý se bere i koš, při kterém míč obruč jen lízne (`GRAZE` v `src/physics/simulation.ts`). Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Tah obloukem mimo kužel dává boční rotaci (`swipeSpin`, `MAX_SIDESPIN`). Po vypuštění míče už hra do letu nezasahuje; až odskákaný míč vrátí střelci (`Simulation.pass`).
+- **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Za čistý se bere i koš, při kterém míč obruč jen lízne (`GRAZE` v `src/physics/simulation.ts`). Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Tah obloukem mimo kužel dává boční rotaci (`swipeSpin`, `MAX_SIDESPIN`); jako točený se koš počítá až od poloviny největší rotace (`isSpun`). Po vypuštění míče už hra do letu nezasahuje; až odskákaný míč vrátí střelci (`Simulation.pass`).
 - **Vydání:** těsně před pushem přidejte nahoru do `CHANGELOG.md` nadpis `## D. M. RRRR H:MM` a stručné změny od minula; menu z něj bere označení verze. Sestavení mimo GitHub se označí jako náhled.
 - **Aktualizace a hraní bez internetu:** platí jen pro sestavení z GitHubu. S internetem se stránka vždy ptá serveru, uložená se použije, jen když neodpoví do 3 s. Soubory mají v adrese otisk obsahu, takže se po vydání stáhnou jen změněné a nic se nemusí číslovat ručně. Hra otevřená na pozadí po návratu novou verzi nabídne v menu.
 - **Kamera:** pohledy `CAMERA_VIEWS` v `src/scene.ts`, za hry je přepíná tlačítko nebo klávesa C. Esc hru pozastaví.

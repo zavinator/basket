@@ -10,6 +10,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: non
   padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 }
 .row { display: grid; justify-items: start; gap: 8px; }
+/* pro leváky je ukazatel tahu vlevo, skóre a tlačítka vpravo */
+body.lefty .row { justify-items: end; }
 #tally { display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 12px; background: var(--ink); border: 1px solid var(--edge); border-radius: 16px; }
 #score {
   min-width: 58px; padding: 6px 10px; border-radius: 10px; background: var(--orange); color: #1b1206; text-align: center;
@@ -28,7 +30,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: non
   font-size: 15px; color: #fff; background: var(--ink); border: 1px solid var(--edge); border-radius: 12px;
 }
 #controls button:hover { background: #262d38; }
-#camera svg { width: 21px; fill: none; stroke: var(--orange); stroke-width: 2; }
+#controls svg { width: 21px; fill: none; stroke: var(--orange); stroke-width: 2; }
+#controls button[hidden] { display: none; }
+#light { border-color: var(--orange); }
 /* kolem tlačítka přibývá prstenec síly od zelené po červenou */
 #kick {
   position: absolute; pointer-events: auto; touch-action: none; -webkit-touch-callout: none; height: 46px; padding: 0 12px; border: 6px solid transparent; border-radius: 16px;
@@ -45,10 +49,17 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: non
   position: absolute; left: 0; right: 0; bottom: max(22px, env(safe-area-inset-bottom)); margin: auto; width: fit-content; padding: 8px 18px;
   border-radius: 99px; background: var(--ink); font-weight: 600; white-space: nowrap;
 }
-body:has(#hud.replay) #guide, #hud.replay #hint, #hud.replay #message { visibility: hidden; }
+body:has(#hud.replay) #guide, #hud.replay #hint, #hud.replay #message, #hud.replay #speech { visibility: hidden; }
+/* bublina papouška nebo hráče: špička míří na hlavu, kam ji posouvá `translate` */
+#speech {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, calc(-100% - 26px)); padding: 6px 14px; border-radius: 16px;
+  background: #fffffff2; color: #14181f; font-weight: 800; white-space: nowrap;
+}
+#speech::after { content: ''; position: absolute; left: calc(50% + var(--tip, 0px)); top: 100%; border: 8px solid transparent; border-top-color: #fffffff2; border-bottom: 0; transform: translateX(-50%); }
 #clip { position: fixed; z-index: 2; opacity: 0; transition: opacity .3s; }
 #clip.ready { opacity: 1; }
 #clip iframe { width: 100%; height: 100%; border: 0; background: #000; }
+#clip a { display: grid; place-items: center; height: 100%; background: #000; color: #fff; font-size: 20px; font-weight: 700; text-align: center; }
 #clip button { position: absolute; top: -20px; right: -20px; width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 26px; line-height: 1; }
 body.closeup #hud, body.closeup #guide { visibility: hidden; }
 #guide { pointer-events: none; }
@@ -76,8 +87,8 @@ button.quiet:hover { background: #ffffff33; }
 #rounds { display: grid; grid-template-columns: repeat(3, 1fr); }
 #rounds legend { padding: 0; }
 #more { display: flex; justify-content: center; gap: 10px; margin: 12px 0; }
-#options { display: flex; justify-content: center; gap: 18px; font-size: 15px; color: #dfe3e8; }
-#options label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#options { display: grid; width: max-content; margin: 0 auto 20px; font-size: 17px; }
+#options label { display: flex; align-items: center; gap: 12px; padding: 9px 0; cursor: pointer; }
 #quit { display: block; margin: 12px auto 0; }
 #help-list { margin: 14px 0 18px; padding: 0; list-style: none; text-align: left; color: #dfe3e8; }
 #help-list li { margin-top: 10px; }
@@ -91,7 +102,10 @@ button.quiet:hover { background: #ffffff33; }
 }
 @keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 #panel #loading-text { margin-bottom: 0; }
-#options input { width: 18px; height: 18px; accent-color: var(--orange); }
+#options input { width: 22px; height: 22px; accent-color: var(--orange); }
+#options #volume { padding-left: 34px; font-size: 15px; color: #dfe3e8; }
+#options #volume input { width: 110px; }
+#options #volume:has(:disabled) { opacity: .45; }
 #panel #mode-text { margin: 8px auto 12px; font-size: 15px; }
 
 .medal {
@@ -132,6 +146,7 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
 
 @media (max-width: 480px) {
   #hud:has(#kick:not([hidden])) #hint { margin-left: max(14px, env(safe-area-inset-left)); }
+  body.lefty #hud:has(#kick:not([hidden])) #hint { margin: 0 max(14px, env(safe-area-inset-right)) 0 auto; }
 }
 @media (max-width: 420px) {
   #tally { gap: 10px; padding: 8px 12px 8px 8px; }
@@ -139,11 +154,14 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   fieldset label { padding: 9px 6px; font-size: 15px; }
   #panel > div { padding: 12px 14px 14px; }
   #levels label { padding: 9px 14px; }
+  #more { gap: 6px; }
+  #more button { padding: 10px clamp(6px, 2.4vw, 20px); font-size: clamp(13px, 4vw, 16px); white-space: nowrap; }
   button.link { padding: 6px 0; font-size: 12px; white-space: nowrap; }
 }
 /* telefon na šířku: málo výšky, hláška vlevo pod tlačítky, mimo koš */
 @media (max-height: 480px) and (min-width: 560px) {
   #message { left: max(14px, env(safe-area-inset-left)); right: auto; top: 148px; }
+  body.lefty #message { left: auto; right: max(14px, env(safe-area-inset-right)); }
   #panel { padding: 6px; }
   #panel > div { max-width: 640px; padding: 8px 14px; }
   #panel h1 { font-size: 26px; }
@@ -159,5 +177,7 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #start { padding: 10px 40px; }
   button.quiet { padding: 7px 18px; }
   fieldset legend { margin-bottom: 4px; }
-  #options, button.link { display: inline-flex; margin: 2px 8px; padding: 2px 0; }
+  #options { grid-template-columns: auto auto; column-gap: 28px; margin-bottom: 10px; grid-auto-flow: dense; }
+  #options #volume { grid-column: 2; }
+  button.link { display: inline-flex; margin: 2px 8px; padding: 2px 0; }
 }

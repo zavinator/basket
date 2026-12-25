@@ -957,6 +957,70 @@ export function weave(): Texture {
   });
 }
 
+/** Reflexní vesta správce rozvinutá do roviny. */
+export function vest(): Texture {
+  const [w, h] = [1024, 384];
+  const [c, ctx] = canvas(w, h);
+  ctx.fillStyle = '#ff6a00';
+  ctx.fillRect(0, 0, w, h);
+  // zvlnění látky a olemované okraje
+  for (let i = 0; i < 26; i++) {
+    const x = ((i + 0.6 * Math.random()) / 26) * w;
+    const fold = ctx.createLinearGradient(x - 16, 0, x + 16, 0);
+    for (const [at, tone] of [[0, 'rgba(120, 30, 0, 0)'], [0.45, 'rgba(120, 30, 0, 0.2)'], [0.6, 'rgba(255, 190, 110, 0.2)'], [1, 'rgba(255, 190, 110, 0)']] as const) fold.addColorStop(at, tone);
+    ctx.fillStyle = fold;
+    ctx.fillRect(x - 16, 0, 32, h);
+  }
+  ctx.fillStyle = '#ffd400';
+  ctx.fillRect(0, 0, w, 11);
+  ctx.fillRect(0, h - 11, w, 11);
+  // reflexní pruhy
+  for (const y of [186, 280]) {
+    ctx.fillStyle = '#ffd400';
+    ctx.fillRect(0, y - 7, w, 52);
+    ctx.fillStyle = '#e9eef0';
+    ctx.fillRect(0, y, w, 38);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Kresba pera: světlý brk, od něj šikmé větvičky a tmavší okraj; konec pera je nahoře. */
+export function featherVane(): Texture {
+  const [w, h] = [128, 256];
+  const [c, ctx] = canvas(w, h);
+  const middle = w / 2;
+  const edge = ctx.createLinearGradient(0, 0, w, 0);
+  for (const [at, tone] of [[0, 165], [0.12, 225], [0.5, 245], [0.88, 225], [1, 165]]) edge.addColorStop(at, `rgb(${tone}, ${tone}, ${tone})`);
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, w, h);
+  for (const side of [-1, 1]) {
+    for (let y = -10; y < h + 60; y += 3) {
+      const dark = Math.random() < 0.05;
+      ctx.strokeStyle = `rgba(0, 0, 0, ${dark ? 0.4 : 0.07 + Math.random() * 0.14})`;
+      ctx.lineWidth = dark ? 1.8 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(middle, y);
+      ctx.quadraticCurveTo(middle + side * w * 0.25, y - 14, middle + side * middle, y - 48);
+      ctx.stroke();
+    }
+  }
+  // k brku je peří ve stínu sousedních per
+  const base = ctx.createLinearGradient(0, h, 0, h * 0.5);
+  base.addColorStop(0, 'rgba(0, 0, 0, 0.35)');
+  base.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.fillRect(middle - 1, h * 0.08, 2, h);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 export function speckle(): Texture {
   const [c, ctx] = canvas(256, 256);
   const image = ctx.createImageData(256, 256);

@@ -58,6 +58,9 @@ export function acceleration(vel: Vector3, omega: Vector3, out: Vector3): Vector
   return out;
 }
 
+/** Jak daleko od obou hran desky má střed míče být, aby šlo o zásah do rohu [m]. */
+const CORNER = 0.28;
+
 export class Simulation {
   readonly ball: Ball = { pos: new Vector3(), vel: new Vector3(), omega: new Vector3(), quat: new Quaternion() };
   readonly rim = new Rim();
@@ -67,6 +70,9 @@ export class Simulation {
   floorHits = 0;
   touchedHoop = false;
   touchedBoard = false;
+  touchedRim = false;
+  /** Míč trefil desku u některého z rohů. */
+  touchedCorner = false;
   /** Součet rychlostí nárazů do koše [m/s]. */
   private knocks = 0;
   /** Míč šel rovnou dovnitř: desky se nedotkl a obruč nanejvýš líznul, takže se od ní viditelně neodrazil. */
@@ -96,7 +102,7 @@ export class Simulation {
     this.time = 0;
     this.floorHits = 0;
     this.passLeft = this.knocks = 0;
-    this.scored = this.throughNet = this.touchedHoop = this.touchedBoard = this.inHoop = this.fromBelow = false;
+    this.scored = this.throughNet = this.touchedHoop = this.touchedBoard = this.touchedRim = this.touchedCorner = this.inHoop = this.fromBelow = false;
   }
 
   step(): void {
@@ -161,7 +167,7 @@ export class Simulation {
     const dist = n.length();
     const depth = BALL.radius + RIM.tube - dist;
     if (depth <= 0) return;
-    this.touchedHoop = true;
+    this.touchedHoop = this.touchedRim = true;
     this.contact(this.rim.rotate(n.divideScalar(dist), 1, true), depth, STEEL, 'rim', this.rim);
   }
 
@@ -175,7 +181,12 @@ export class Simulation {
     const dist = n.length();
     if (dist >= BALL.radius || dist === 0) return;
     this.touchedHoop = true;
-    if (name === 'board') this.touchedBoard = true;
+    if (name === 'board') {
+      this.touchedBoard = true;
+      const nearSide = Math.min(pos.x - min[0], max[0] - pos.x) < CORNER;
+      if (nearSide && Math.min(pos.y - min[1], max[1] - pos.y) < CORNER) this.touchedCorner = true;
+    }
+    if (name === 'bracket') this.touchedRim = true;
     this.contact(n.divideScalar(dist), BALL.radius - dist, surface, name === 'board' ? 'board' : name === 'bracket' ? 'rim' : 'wall');
   }
 

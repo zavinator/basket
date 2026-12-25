@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { BALL, BOARD_Z, GRAVITY } from './physics/constants';
+import type { Difficulty } from './input';
 import type { Launch } from './physics/simulation';
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -79,7 +80,7 @@ export function kickPose(time: number, part: Exclude<keyof KickKey, 'time'>): Ve
 
 /** Míč před nohama: v rukou jde s tělem, po puštění padá a letí dál dopředu, až ho potká nárt. */
 export function kickBall(time: number): Vector3 {
-  const held = v(KICK_FROM.x, 1, 3.92);
+  const held = v(KICK_FROM.x, 1, 3.98);
   const fall = Math.min(Math.max(time - KICK_DROP, 0), KICK_HIT - KICK_DROP);
   held.z += kickPose(Math.min(time, KICK_DROP), 'hips').z;
   held.lerp(KICK_FROM.clone().setY(1), fall / (KICK_HIT - KICK_DROP));
@@ -113,16 +114,30 @@ export function kickLaunch(power: number, wobble = 0): Launch {
   };
 }
 
-/** Počítá minuté hody jednoho hráče a po třech za sebou nabídne kop. */
+/** Síla, při které se míč od desky odrazí do koše, a o kolik se smí minout. */
+const SWEET = 0.255;
+const SWEET_SPREAD = 0.013;
+
+/** Kop podle obtížnosti: síla kolem té, která dává koš, se k ní přitáhne a nepřesnost do strany zmenší. */
+export function aimKick(power: number, wobble: number, { kickWindow, kickWobble }: Difficulty): Launch {
+  const off = power - SWEET;
+  const near = Math.abs(off) < kickWindow;
+  return kickLaunch(near ? SWEET + (off / kickWindow) * SWEET_SPREAD : power, wobble * kickWobble);
+}
+
+/** Nabízí kop od třetího minutého hodu za sebou, dokud ho hráč nevyužije nebo nedá koš; pak se počítá znovu. */
 export class KickOffer {
   private misses = 0;
-  open = false;
+
+  get open(): boolean {
+    return this.misses >= MISSES;
+  }
 
   record(scored: boolean): void {
-    this.open = false;
     this.misses = scored ? 0 : this.misses + 1;
-    if (this.misses < MISSES) return;
+  }
+
+  use(): void {
     this.misses = 0;
-    this.open = true;
   }
 }

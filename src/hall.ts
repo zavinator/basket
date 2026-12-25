@@ -42,6 +42,12 @@ for (const x of [-4.62, 4.62]) {
   for (let z = HALL.backZ + 1.2; z < HALL.frontZ; z += LAMP_STEP) LAMPS.push({ x, y: HALL.height - 0.22, z, length: 1.5 });
 }
 
+/** Okruh zářivek, který Papoušek při odchodu zhasne [z]: svítit zůstane řada nad košem a konec haly. */
+export const CIRCUIT = [HALL.backZ + 1.2 + LAMP_STEP / 2, HALL.frontZ - 3 * LAMP_STEP];
+export const SWITCHED = ({ z }: Lamp) => z > CIRCUIT[0] && z < CIRCUIT[1];
+/** Váha světla odraženého od stěn proti přímému. */
+const BOUNCED = 0.35;
+
 export const PLYWOOD_TOP = 2.75;
 export const WINDOW = { bottom: 4.5, height: 1.8 };
 /** Šířka desky překližky v textuře [m]; spáry kreslí materiál na celých násobcích. */
@@ -70,6 +76,8 @@ const RECESS = 0.2;
 const NICHE = { z0: 17.3, z1: 19.3, y0: 4.5, y1: 6.15, depth: 1.1 };
 /** Dveře pod schodištěm tribuny. */
 const STAIR_DOOR = { x0: 8.7, x1: 9.7, y0: 0.2, y1: 2.25 };
+/** Láhev na polici za lavicí a místo kolem ní, kam se dá klepnout. */
+export const BEER = { x: HALL.left - 0.08, y: 1.14, z: SHELVES[0].z0 + 3.12, width: 0.3, height: 0.4, facing: '+x' as const };
 // Stěna za tribunou podle fotky: nástěnka nad topením a koši, za pilířem hasicí přístroj a klimatizace.
 export const CORKBOARD = { x: HALL.right, y: 3.32, z: -0.15, width: 1.26, height: 0.9, facing: '-x' as const };
 const RADIATOR = { x: HALL.right - 0.035, y: 2.22, z: 0, width: 1.9, height: 0.6, facing: '-x' as const };
@@ -863,26 +871,69 @@ export function buildHall(): Hall {
   return { parts, occluders };
 }
 
+export interface LightTotals {
+  /** Měřítka světla zářivek a oken. */
+  scales: [lamps: number, windows: number];
+  /** Průměrné světlo zářivek a oken na hřišti pod košem a podíl zářivek, který zbude po zhasnutí. */
+  lamps: number;
+  windows: number;
+  share: number;
+}
+
 /**
- * Sečte předpočítané světlo lamp a oken; `sky` je světlo za okny jako násobek jasného dne.
+ * Připraví předpočítané světlo vrcholů; samotné sečtení nechává na grafické kartě (viz lamps.ts).
  * Data: dvě měřítka (float32), lampy 3 × uint16 a okna 3 × uint8 na vrchol, uložené jsou odmocniny.
  */
-export function applyLight(parts: Hall['parts'], data: ArrayBuffer, sky: number[] = [1, 1, 1]): void {
-  const [scale, windowScale] = new Float32Array(data, 0, 2);
+export function applyLight(parts: Hall['parts'], data: ArrayBuffer): LightTotals {
+  const scales = [...new Float32Array(data, 0, 2)] as LightTotals['scales'];
   const total = parts.reduce((n, [, g]) => n + g.getAttribute('position').count, 0);
   if (data.byteLength !== 8 + total * 9) throw new Error('Osvětlení neodpovídá geometrii haly, spusťte `npm run bake`.');
   const lamps = new Uint16Array(data, 8, total * 3);
   const windows = new Uint8Array(data, 8 + total * 6);
+  const totals = { scales, lamps: 0, windows: 0, share: 0 };
   let offset = 0;
-  for (const [, g] of parts) {
-    const count = g.getAttribute('position').count * 3;
-    if (!g.getAttribute('light')) g.setAttribute('light', new BufferAttribute(new Float32Array(count), 3));
-    const light = g.getAttribute('light') as BufferAttribute;
+  for (const [name, g] of parts) {
+    const { count } = g.getAttribute('position');
+    const probe = g.getAttribute('probe').array;
+    const normal = g.getAttribute('normal').array;
+    // čtvrtá složka zářivek je podíl světla, který zbude po zhasnutí okruhu
+    const lampLight = new Uint16Array(count * 4);
+    const windowLight = new Uint8Array(count * 4);
+    let court = 0;
+    const mean = [0, 0, 0];
     for (let i = 0; i < count; i++) {
-      light.array[i] = (lamps[offset + i] / 65535) ** 2 * scale + (windows[offset + i] / 255) ** 2 * windowScale * sky[i % 3];
+      for (let c = 0; c < 3; c++) {
+        lampLight[i * 4 + c] = lamps[(offset + i) * 3 + c];
+        windowLight[i * 4 + c] = windows[(offset + i) * 3 + c];
+      }
+      const share = remaining(probe, normal, i * 3);
+      lampLight[i * 4 + 3] = share * 65535;
+      if (name !== 'floor' || probe[i * 3 + 2] > 6 || Math.abs(probe[i * 3]) > 4) continue;
+      court++;
+      mean[0] += (lamps[(offset + i) * 3 + 1] / 65535) ** 2 * scales[0];
+      mean[1] += (windows[(offset + i) * 3 + 1] / 255) ** 2 * scales[1];
+      mean[2] += share;
     }
-    light.needsUpdate = true;
+    if (court) [totals.lamps, totals.windows, totals.share] = mean.map((v) => v / court);
+    g.setAttribute('lamps', new BufferAttribute(lampLight, 4, true));
+    g.setAttribute('windows', new BufferAttribute(windowLight, 4, true));
     offset += count;
     g.deleteAttribute('probe');
   }
+  return totals;
+}
+
+/** Odhad podílu světla zářivek, které zbude po zhasnutí okruhu: přímé světlo podle vzdálenosti a sklonu plochy, k tomu odražené. */
+function remaining(probe: ArrayLike<number>, normal: ArrayLike<number>, i: number): number {
+  let all = 0;
+  let left = 0;
+  for (const l of LAMPS) {
+    const [x, y, z] = [l.x - probe[i], l.y - probe[i + 1], l.z - probe[i + 2]];
+    const square = x * x + y * y + z * z + 0.3;
+    const facing = Math.max(0, x * normal[i] + y * normal[i + 1] + z * normal[i + 2]) / Math.sqrt(square);
+    const light = (facing + BOUNCED) / square;
+    all += light;
+    if (!SWITCHED(l)) left += light;
+  }
+  return left / all;
 }

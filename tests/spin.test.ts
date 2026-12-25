@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { BACKSPIN, DIFFICULTIES, ELEVATION, NOMINAL_SPEED, RELEASE, swipeSpin } from '../src/input';
+import { BACKSPIN, DIFFICULTIES, ELEVATION, isSpun, NOMINAL_SPEED, RELEASE, swipeSpin } from '../src/input';
 import { bend, Simulation } from '../src/physics/simulation';
 
 const nominal = { speed: NOMINAL_SPEED, elevation: ELEVATION, azimuth: 0, backspin: BACKSPIN };
@@ -13,6 +13,14 @@ it('rovný tah rotaci nedá, oblouk ano a na správnou stranu', () => {
     expect(swipeSpin(arc(0.01), d)).toBeCloseTo(0);
     expect(swipeSpin(arc(0.2), d)).toBeGreaterThan(3);
     expect(swipeSpin(arc(-0.2), d)).toBeCloseTo(-swipeSpin(arc(0.2), d));
+  }
+});
+
+it('jako točený se počítá jen hod s výrazným obloukem, ne běžné prohnutí tahu', () => {
+  for (const d of Object.values(DIFFICULTIES)) {
+    const spun = (bow: number) => isSpun({ ...nominal, sidespin: swipeSpin(arc(bow), d) });
+    expect([0, 0.05, 0.1, 0.13].map(spun)).toEqual([false, false, false, false]);
+    expect([0.17, 0.25, -0.17].map(spun)).toEqual([true, true, true]);
   }
 });
 

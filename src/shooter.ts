@@ -1,5 +1,5 @@
 import {
-  Bone, Group, LoadingManager, Quaternion, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, type Texture,
+  Bone, Group, LoadingManager, Quaternion, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, type MeshStandardMaterial, type Texture,
 } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { RELEASE } from './input';
@@ -89,8 +89,13 @@ const BALL_AROUND = v(-0.5, 1.12, 4.12);
 const TUCK_HAND = hand(v(0.72, 0.6, 0.35), v(0.3, 0.1, -0.95));
 const SALUTE_HAND = hand(v(-0.35, -0.44, -0.82), v(-0.78, 0.62, 0));
 
+/** Před výkopem drží míč jako brankář: ze stran a zespodu, dlaněmi k sobě a prsty dopředu. */
+const KICK_HANDS = [-1, 1].map((x) => hand(v(x * 0.78, 0.6, -0.18), v(x * 0.12, 0.1, -1)));
+
 const PALM_GAP = BALL.radius + 0.022;
 const PALM_LENGTH = 0.085;
+/** Temeno v souřadnicích kosti hlavy [cm]. */
+const CROWN = v(24, 0, 0);
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -159,6 +164,8 @@ export class Shooter {
 
   /** Míč, který střelec sleduje očima; null, když míří na koš. */
   watched: Vector3 | null = null;
+  /** Jak moc má při volání otevřená ústa 0–1. */
+  mouth = 0;
   /** Pootočení hlavy za míčem: do strany a nahoru [rad]. */
   private readonly gaze = { yaw: 0, pitch: 0 };
 
@@ -169,6 +176,8 @@ export class Shooter {
   private kick: number | null = null;
   /** Kam pohyb právě směřuje: do předpažení, do konce, nebo zpátky do postoje. */
   private kickGoal = 0;
+  /** Skutečný stav hráče po dobu zpomaleného záběru kopu. */
+  private present: { kick: number | null; stage: number; holding: boolean } | null = null;
 
   private stage = STAGE.idle;
   private target = STAGE.idle;
@@ -184,6 +193,7 @@ export class Shooter {
 
   /** Textury, které mají i jemnější verzi. */
   readonly textures = new Map<string, Texture>();
+  private body!: MeshStandardMaterial;
 
   async load(): Promise<void> {
     const loader = new TextureLoader();
@@ -196,7 +206,7 @@ export class Shooter {
     };
     const [data, bodyColor, bodyNormal, headColor, headNormal] = await Promise.all([
       track('Stahuji hráče', 540, fetchAsset(assetUrl('player.fbx'))),
-      load('body_color', true), load('body_normal'), load('head_color', true), load('head_normal'),
+      load('body_color', true), load('body_normal'), load('head_color', true), load('head_normal'), load('away_color', true),
     ]);
     // model odkazuje na původní textury TGA; nahrazují je naše, proto se nestahují
     const manager = new LoadingManager();
@@ -206,7 +216,7 @@ export class Shooter {
     model.rotation.y = Math.PI;
     this.root.add(model);
     this.root.position.copy(STAND);
-    const body = playerMaterial(bodyColor, bodyNormal, 'body');
+    const body = (this.body = playerMaterial(bodyColor, bodyNormal, 'body'));
     const head = playerMaterial(headColor, headNormal, 'head');
     const meshes: SkinnedMesh[] = [];
     model.traverse((o) => {
@@ -242,10 +252,20 @@ export class Shooter {
     this.pose();
   }
 
+  /** Domácí hrají v bílém dresu, hosté v tmavém. */
+  dress(away: boolean): void {
+    this.body.map = this.textures.get(`player_${away ? 'away' : 'body'}_color.webp`)!;
+  }
+
   /** Středy obou chodidel, podle nichž podlaha počítá stín při dotyku. */
   feet(right: Vector3, left: Vector3): void {
     worldPos(this.bone('R_Foot'), right);
     worldPos(this.bone('L_Foot'), left);
+  }
+
+  /** Temeno hlavy, nad ním se drží bublina; kost hlavy začíná až u krku. */
+  get crown(): Vector3 {
+    return this.bone('Head').localToWorld(CROWN.clone());
   }
 
   private bone(name: string): Bone {
@@ -312,6 +332,25 @@ export class Shooter {
 
   get kicking(): boolean {
     return this.kick !== null;
+  }
+
+  /** Čas od nárazu nohy do míče [s], před ním záporný. */
+  get sinceKick(): number {
+    return (this.kick ?? 0) - KICK_HIT;
+  }
+
+  /** Pro zpomalený záběr ukáže hráče v okamžiku `sinceKick`; s null ho vrátí tam, kde byl. */
+  showKick(sinceKick: number | null): void {
+    if (sinceKick === null) {
+      if (this.present) Object.assign(this, this.present);
+      this.present = null;
+    } else {
+      this.present ??= { kick: this.kick, stage: this.stage, holding: this.holding };
+      this.kick = Math.min(KICK_HIT + sinceKick, KICK_END);
+      this.holding = sinceKick < 0;
+      this.stage = this.holding ? STAGE.idle : STAGE.relaxed;
+    }
+    this.pose();
   }
 
   /** Posune animaci. Po vypuštění míče vrátí čas [s], který od něj ve snímku uplynul, jinak null. */
@@ -439,6 +478,7 @@ export class Shooter {
       rotateWorld(this.bone(bone), X, nod * share);
       rotateWorld(this.bone(bone), Y, look * 0.8 * share);
     }
+    this.bone('MJaw').rotateZ(0.3 * this.mouth);
     const shoulder = mix('shoulder');
     rotateWorld(this.bone('R_Clavicle'), Z, shoulder);
     rotateWorld(this.bone('L_Clavicle'), Z, -shoulder * 0.5);
@@ -569,6 +609,8 @@ export class Shooter {
       if (this.holding) {
         this.ballPos.lerpVectors(BALL_IDLE, kickBall(kick), reach);
         const hands = kick < KICK_DROP ? this.ballPos : held;
+        rightQuat.slerp(KICK_HANDS[0], reach);
+        leftQuat.slerp(KICK_HANDS[1], reach);
         rightWrist = wristOnBall(hands, rightQuat);
         leftWrist = wristOnBall(hands, leftQuat);
       }

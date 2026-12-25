@@ -1,4 +1,4 @@
-import { AIM_ZONE, BANK_ZONE, DIFFICULTIES, NOMINAL_SPEED, POWER_ZONE, RELEASE, type Difficulty, type Level } from './input';
+import { AIM_ZONE, BANK_ZONE, DIFFICULTIES, isSpun, NOMINAL_SPEED, POWER_ZONE, RELEASE, type Difficulty, type Level } from './input';
 import { canVibrate } from './haptics';
 import { KickOffer } from './kick';
 import { RELEASES } from './changelog';
@@ -37,12 +37,19 @@ const RECENT = 10;
 const BEST_KEY = 'basket.best.';
 const LEVEL_KEY = 'basket.level';
 const ROUND_KEY = 'basket.round';
+const SOUND_KEY = 'basket.sound';
+const MUSIC_KEY = 'basket.music';
+const VOLUME_KEY = 'basket.volume';
+/** Hudba hraje potichu na pozadí [%]. */
+const QUIET = 40;
 const REPLAY_KEY = 'basket.replay';
 const VIBRATION_KEY = 'basket.vibration';
+const LEFTY_KEY = 'basket.lefty';
+const PARROT_KEY = 'basket.parrot';
 const SIDES = ['Domácí', 'Hosté'];
 const HINT = 'Rychlým tahem dojeď k zelené značce.';
 /** Stránky, které se otevírají z menu. */
-const PAGES = ['help', 'medals', 'news'];
+const PAGES = ['help', 'medals', 'settings', 'news'];
 
 const byId = (id: string) => document.getElementById(id)!;
 
@@ -77,10 +84,20 @@ export class Game {
   /** Přehrávat zpomalené záběry. */
   replays = load(REPLAY_KEY) !== 'off';
   vibrations = canVibrate && load(VIBRATION_KEY) !== 'off';
+  sounds = load(SOUND_KEY) !== 'off';
+  music = load(MUSIC_KEY) !== 'off';
+  /** Hlasitost hudby 0–1. */
+  volume = Number(load(VOLUME_KEY) ?? QUIET) / 100;
+  /** Ovládání pro levou ruku. */
+  lefty = load(LEFTY_KEY) === 'on';
+  /** Do haly může přiletět Papoušek. */
+  parrot = load(PARROT_KEY) !== 'off';
   /** Nabídka nakopnutí míče po minutých hodech; v souboji ji má každý hráč svou. */
   private offers = [new KickOffer(), new KickOffer()];
   /** Kdo je v souboji na řadě: 0 domácí, 1 hosté. */
   private side = 0;
+  /** Z právě nakopnutého míče už padl koš. */
+  private kickScored = false;
   private level: Level = 'medium';
   private modeName: ModeName = '10';
   private clock = 0;
@@ -90,8 +107,8 @@ export class Game {
   private readonly toasts: Award[] = [];
   private toasting = false;
 
-  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli. */
-  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void) {
+  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli, `onMusic` při změně nastavení hudby. */
+  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void, onMusic: () => void) {
     const level = load(LEVEL_KEY);
     if (level && level in DIFFICULTIES) this.level = level as Level;
     const mode = load(ROUND_KEY);
@@ -120,13 +137,25 @@ export class Game {
       this.render();
       onStart();
     });
-    const replays = byId('replays').querySelector('input')!;
-    replays.checked = this.replays;
-    replays.addEventListener('change', () => save(REPLAY_KEY, (this.replays = replays.checked) ? 'on' : 'off'));
     byId('vibrations').hidden = !canVibrate;
-    const vibrations = byId('vibrations').querySelector('input')!;
-    vibrations.checked = this.vibrations;
-    vibrations.addEventListener('change', () => save(VIBRATION_KEY, (this.vibrations = vibrations.checked) ? 'on' : 'off'));
+    renderSwitch('sounds', SOUND_KEY, this.sounds, (on) => (this.sounds = on));
+    const volume = byId('volume').querySelector('input')!;
+    volume.value = String(this.volume * 100);
+    volume.disabled = !this.music;
+    volume.addEventListener('input', () => {
+      save(VOLUME_KEY, volume.value);
+      this.volume = Number(volume.value) / 100;
+      onMusic();
+    });
+    renderSwitch('music', MUSIC_KEY, this.music, (on) => {
+      this.music = on;
+      volume.disabled = !on;
+      onMusic();
+    });
+    renderSwitch('replays', REPLAY_KEY, this.replays, (on) => (this.replays = on));
+    renderSwitch('vibrations', VIBRATION_KEY, this.vibrations, (on) => (this.vibrations = on));
+    renderSwitch('lefty', LEFTY_KEY, this.lefty, (on) => (this.lefty = on));
+    renderSwitch('parrot', PARROT_KEY, this.parrot, (on) => (this.parrot = on));
     byId('menu').addEventListener('click', () => this.pause(true));
     byId('resume').addEventListener('click', () => this.pause(false));
     addEventListener('keydown', (e) => {
@@ -207,6 +236,16 @@ export class Game {
     this.updateBoard();
   }
 
+  /** Na řadě jsou hosté. */
+  get away(): boolean {
+    return !!this.mode.duel && this.side === 1;
+  }
+
+  /** Souboj dvou hráčů, kteří se po každém hodu střídají. */
+  get duel(): boolean {
+    return !!this.mode.duel;
+  }
+
   /** Hráč hodil nebo nakopl míč. */
   hideHint(): void {
     byId('hint').hidden = true;
@@ -219,25 +258,40 @@ export class Game {
 
   /** Míč se nakopl; do výsledků se to nepočítá, jen případný koš se pochválí. */
   kicked(): void {
-    this.offer.open = false;
+    this.offer.use();
+    this.kickScored = false;
     this.hideHint();
   }
 
   praiseKick(): void {
+    if (this.kickScored) return;
+    this.kickScored = true;
+    if (!this.mode.duel) this.celebrate(this.medals.kick(true, this.level));
     byId('verdict').textContent = 'Koš nohou!';
     byId('advice').textContent = 'Paráda, ale nepočítá se';
     byId('message').className = 'show made';
   }
 
+  /** Papoušek zhasl nebo rozsvítil. */
+  lights(on: boolean): void {
+    if (this.playing && !this.mode.duel) this.celebrate(this.medals.lights(on, this.level));
+  }
+
+  /** Hráč objevil překvapení v hale. */
+  found(id: 'beer' | 'george' | 'board' | 'parrot'): void {
+    if (!this.mode.duel) this.celebrate(this.medals.found(id, this.level));
+  }
+
   /** Míč je po nakopnutí zpátky u střelce, hází se dál. */
   resume(): void {
     byId('message').className = '';
+    if (!this.mode.duel) this.celebrate(this.medals.kick(false, this.level));
     this.showHint();
   }
 
   /** `aim` je hod tak, jak vyšel z tahu. */
   record(sim: Simulation, aim: Launch, tooSlow: boolean): void {
-    const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, spin: !!aim.sidespin };
+    const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, corner: !sim.scored && sim.touchedCorner, airball: !sim.scored && !sim.touchedHoop, spin: isSpun(aim) };
     this.results.push(shot.scored);
     this.offer.record(sim.scored);
     this.render();
@@ -415,6 +469,16 @@ function medalIcon(medal: Medal, earned: boolean): HTMLElement {
   return Object.assign(document.createElement('i'), { className: `medal ${earned ? medal.tier : 'none'}`, textContent: medal.mark });
 }
 
+/** Zaškrtávací volba v menu. */
+function renderSwitch(id: string, key: string, on: boolean, onChange: (on: boolean) => void): void {
+  const input = byId(id).querySelector('input')!;
+  input.checked = on;
+  input.addEventListener('change', () => {
+    save(key, input.checked ? 'on' : 'off');
+    onChange(input.checked);
+  });
+}
+
 /** Skupina přepínačů v menu. */
 function renderOptions<T extends string>(id: string, options: Record<T, string>, selected: T, onChange: (value: T) => void): void {
   for (const [value, text] of Object.entries(options) as [T, string][]) {
@@ -426,15 +490,27 @@ function renderOptions<T extends string>(id: string, options: Record<T, string>,
   }
 }
 
+/** Zóna, ke které měl tah blíž: přímý koš, nebo o desku. */
+function nearestZone(aim: Launch): { power: number; bank: boolean; low: number; high: number } {
+  const power = aim.speed / NOMINAL_SPEED - 1;
+  const bank = power > (POWER_ZONE[1] + BANK_ZONE[0]) / 2;
+  const [low, high] = bank ? BANK_ZONE : POWER_ZONE;
+  return { power, bank, low, high };
+}
+
+/** Byl tah na svou zónu krátký? */
+export function isShort(aim: Launch): boolean {
+  const { power, low } = nearestZone(aim);
+  return power < low;
+}
+
 /**
  * Hláška a rada po hodu. Rada vychází z tahu `aim`, ne z odrazů míče, takže souhlasí se stopou na ukazateli:
  * porovnává ho se zónou, ke které měl tah blíž.
  */
 export function describe(sim: Simulation, aim: Launch, tooSlow = false): [message: string, advice: string] {
   if (sim.scored) return [sim.touchedBoard ? 'Koš o desku!' : sim.clean ? 'Čistý koš!' : 'Koš!', ''];
-  const power = aim.speed / NOMINAL_SPEED - 1;
-  const bank = power > (POWER_ZONE[1] + BANK_ZONE[0]) / 2;
-  const [low, high] = bank ? BANK_ZONE : POWER_ZONE;
+  const { power, bank, low, high } = nearestZone(aim);
   const short = power < low;
   if (tooSlow && short) return ['Moc pomalu', 'Táhni rychleji'];
   // o kolik hod mine zónu na délku a do strany, zhruba v metrech u koše

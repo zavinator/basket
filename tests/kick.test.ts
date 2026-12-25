@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { BALL, GALLERY, HALL } from '../src/physics/constants';
 import { Simulation } from '../src/physics/simulation';
-import { chargePower, KICK_DROP, KICK_FROM, KICK_HIT, kickBall, kickLaunch, KickOffer, kickPose } from '../src/kick';
+import { DIFFICULTIES } from '../src/input';
+import { aimKick, chargePower, KICK_DROP, KICK_FROM, KICK_HIT, kickBall, kickLaunch, KickOffer, kickPose } from '../src/kick';
 
 function kick(power: number, wobble: number): Simulation {
   const sim = new Simulation();
@@ -58,9 +59,33 @@ it('nárt potká padající míč a stojící noha neklouže', () => {
   expect(kickBall(KICK_DROP + 0.01).y).toBeLessThan(1);
 });
 
-it('kop se nabídne po třech minutých hodech za sebou a počítá se znovu od nuly', () => {
+it('kop se nabízí od třetího minutého hodu za sebou, dokud ho hráč nevyužije nebo nedá koš', () => {
   const offer = new KickOffer();
   const after = (...shots: boolean[]) => shots.map((scored) => (offer.record(scored), offer.open));
   expect(after(false, false, true, false, false, false)).toEqual([false, false, false, false, false, true]);
-  expect(after(false, false, false, true)).toEqual([false, false, true, false]);
+  expect(after(false, false, true)).toEqual([true, true, false]);
+  expect(after(false, false, false, false)).toEqual([false, false, true, true]);
+  offer.use();
+  expect(offer.open).toBe(false);
+  expect(after(false, false, false)).toEqual([false, false, true]);
+});
+
+it('koš nohou je tím snazší, čím lehčí je obtížnost', () => {
+  const chance = (level: keyof typeof DIFFICULTIES) => {
+    let scored = 0;
+    // hráč držel tlačítko přibližně správně dlouho; odchylka do strany je náhodná jako ve hře
+    for (const power of [0.19, 0.22, 0.25, 0.28, 0.31]) for (const wobble of [-0.7, -0.35, -0.1, 0.1, 0.35, 0.7]) {
+      const sim = new Simulation();
+      sim.launch(KICK_FROM, aimKick(power, wobble, DIFFICULTIES[level]));
+      while (!sim.scored && !sim.floorHits) sim.step();
+      if (sim.scored) scored++;
+    }
+    return scored / 30;
+  };
+  const [easy, medium, hard] = [chance('easy'), chance('medium'), chance('hard')];
+  expect(easy).toBeGreaterThan(0.8);
+  expect(medium).toBeGreaterThan(0.25);
+  expect(medium).toBeLessThan(0.6);
+  expect(hard).toBeLessThan(0.2);
+  expect(hard).toBeGreaterThan(0);
 });

@@ -3,6 +3,8 @@ const HOST = 'https://www.youtube.com';
 /** Jak dlouho se čeká, než přehrávač poprvé odpoví, a jak dlouho na konec ukázky [ms]. */
 const NO_ANSWER = 5000;
 const TOO_LONG = 40000;
+/** Jak dlouho zůstane odkaz, když přehrávač na stránce nejde pustit [ms]. */
+const LINK_TIME = 10000;
 
 /** Obdélník na obrazovce [px]. */
 export interface Rect {
@@ -15,19 +17,19 @@ export interface Rect {
 /**
  * Úsek videa [s] v oficiálním přehrávači YouTube, položeném přes zadané místo obrazovky.
  * Nahrávka není součástí hry, z YouTube se načítá až po klepnutí. `onEnd` se volá právě jednou:
- * po dohrání, po zavření, nebo když přehrávač neodpovídá (do první odpovědi není vidět).
+ * po dohrání nebo po zavření. Když přehrávač neodpovídá nebo ho stránka zakazuje, nabídne se místo něj odkaz na YouTube.
  */
 export class Clip {
   private readonly box = Object.assign(document.createElement('div'), { id: 'clip' });
   private readonly frame = document.createElement('iframe');
   private timer: number;
 
-  constructor(video: string, start: number, end: number, private readonly onEnd: () => void) {
+  constructor(private readonly video: string, private readonly start: number, end: number, muted: boolean, private readonly onEnd: () => void) {
     const { box, frame } = this;
     frame.allow = 'autoplay; encrypted-media';
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
     frame.title = 'Ukázka z YouTube';
-    frame.src = `${HOST}/embed/${video}?start=${start}&end=${end}&autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+    frame.src = `${HOST}/embed/${video}?start=${start}&end=${end}&autoplay=1&mute=${muted ? 1 : 0}&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
     // přehrávač hlásí svůj stav, až když se mu někdo ohlásí jako posluchač
     frame.addEventListener('load', () => frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'clip' }), HOST));
     const button = Object.assign(document.createElement('button'), { textContent: '×', ariaLabel: 'Zavřít ukázku' });
@@ -35,7 +37,8 @@ export class Clip {
     box.append(frame, button);
     document.body.append(box);
     addEventListener('message', this.listen);
-    this.timer = window.setTimeout(this.close, NO_ANSWER);
+    document.addEventListener('securitypolicyviolation', this.offerLink);
+    this.timer = window.setTimeout(this.offerLink, NO_ANSWER);
   }
 
   place({ left, top, width, height }: Rect): void {
@@ -44,10 +47,22 @@ export class Clip {
 
   readonly close = (): void => {
     if (!this.box.isConnected) return;
-    clearTimeout(this.timer);
-    removeEventListener('message', this.listen);
+    this.stopWaiting();
     this.box.remove();
     this.onEnd();
+  };
+
+  private stopWaiting(): void {
+    clearTimeout(this.timer);
+    removeEventListener('message', this.listen);
+    document.removeEventListener('securitypolicyviolation', this.offerLink);
+  }
+
+  private readonly offerLink = (): void => {
+    this.stopWaiting();
+    this.frame.replaceWith(Object.assign(document.createElement('a'), { href: `${HOST}/watch?v=${this.video}&t=${this.start}s`, target: '_blank', rel: 'noopener', textContent: 'Pustit na YouTube' }));
+    this.box.classList.add('ready');
+    this.timer = window.setTimeout(this.close, LINK_TIME);
   };
 
   private readonly listen = (e: MessageEvent): void => {

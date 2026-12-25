@@ -34,6 +34,17 @@ export const MEDALS: Medal[] = [
   { id: 'spin1', tier: 'bronze', mark: '1', name: 'Rotace', text: 'Koš s boční rotací míče' },
   ...series('spin', 'Rotace', 'koše s boční rotací za sebou', 'košů s boční rotací za sebou', [[3, 'silver'], [5, 'gold']]),
   ...series('total', 'Dříč', 'koše celkem', 'košů celkem', [[50, 'bronze'], [250, 'silver'], [1000, 'gold']]).map((m) => ({ ...m, anyLevel: true })),
+  { id: 'kick', tier: 'bronze', mark: '⚡', name: 'Nervy', text: 'Nakopni míč, když se nedaří', anyLevel: true },
+  { id: 'kickin', tier: 'silver', mark: '⚽', name: 'Fotbalista', text: 'Dej koš nohou, stačí slabší kop' },
+  { id: 'dark', tier: 'bronze', mark: '☾', name: 'Kdo zhasnul?', text: 'Zažij, jak správce Papoušek zhasne', anyLevel: true },
+  { id: 'light', tier: 'bronze', mark: '☀', name: 'Budiž světlo', text: 'Zavolej na Papouška, ať rozsvítí', anyLevel: true },
+  { id: 'airball', tier: 'bronze', mark: '💨', name: 'Airball', text: 'Netref ani desku, ani obruč', anyLevel: true },
+  { id: 'corner', tier: 'bronze', mark: '◥', name: 'Na roh desky', text: 'Tref míčem roh desky', anyLevel: true },
+  { id: 'beer', tier: 'bronze', mark: '🍺', name: 'Pivo', text: 'Najdi, čím se tu slaví výhra', anyLevel: true },
+  { id: 'george', tier: 'bronze', mark: '4', name: 'George', text: 'Vzdej čest legendě', anyLevel: true },
+  { id: 'board', tier: 'bronze', mark: '📌', name: 'Nástěnkář', text: 'Prohlédni si zblízka, co tu visí', anyLevel: true },
+  { id: 'parrot', tier: 'bronze', mark: '🦜', name: 'Bába', text: 'Hudry, hudry', anyLevel: true },
+  { id: 'single', tier: 'bronze', mark: '🤦', name: 'Trapáro jednoboďáro', text: 'Dej za celé kolo jediný koš', anyLevel: true },
   { id: 'perfect', tier: 'gold', mark: '10', name: 'Bez chyby', text: '10 z 10 v kole deseti hodů' },
   { id: 'hard', tier: 'gold', mark: '5', name: 'Mistr', text: '5 košů za sebou na těžkou obtížnost', anyLevel: true },
   { id: 'time', tier: 'silver', mark: '60', name: 'Rychlá ruka', text: '8 košů v režimu Na čas' },
@@ -45,7 +56,11 @@ export interface ShotResult {
   /** Rovnou dovnitř, obruč nanejvýš líznul. */
   clean: boolean;
   bank: boolean;
-  /** Hod s boční rotací. */
+  /** Míč trefil roh desky a koš nepadl. */
+  corner: boolean;
+  /** Míč minul celý koš i s deskou. */
+  airball: boolean;
+  /** Hod s výraznou boční rotací. */
   spin: boolean;
 }
 
@@ -80,6 +95,8 @@ export class Medals {
     if (shot.scored) this.total++;
     const reached = [
       ...(shot.scored ? ['first'] : []),
+      ...(shot.corner ? ['corner'] : []),
+      ...(shot.airball ? ['airball'] : []),
       ...(level === 'hard' && runs.streak >= 5 ? ['hard'] : []),
       ...MEDALS.filter(({ id }) => {
         const [, kind, count] = /^(streak|clean|bank|spin|total)(\d+)$/.exec(id) ?? [];
@@ -89,9 +106,25 @@ export class Medals {
     return this.award(reached, level);
   }
 
+  /** Medaile za nakopnutí míče a za koš, který z něj padl. */
+  kick(scored: boolean, level: Level): Award[] {
+    return this.award([scored ? 'kickin' : 'kick'], level);
+  }
+
+  /** Medaile za to, že Papoušek zhasl nebo na zavolání rozsvítil. */
+  lights(on: boolean, level: Level): Award[] {
+    return this.award([on ? 'light' : 'dark'], level);
+  }
+
+  /** Medaile za objevené překvapení v hale. */
+  found(id: 'beer' | 'george' | 'board' | 'parrot', level: Level): Award[] {
+    return this.award([id], level);
+  }
+
   /** Medaile za výsledek celého kola. */
   finish(mode: string, ok: number, shots: number, level: Level): Award[] {
     return this.award([
+      ...(mode !== 'unlimited' && ok === 1 ? ['single'] : []),
       ...(mode === '10' && ok === 10 && shots === 10 ? ['perfect'] : []),
       ...(mode === 'time' && ok >= 8 ? ['time'] : []),
       ...(mode === 'survival' && ok >= 15 ? ['survival'] : []),

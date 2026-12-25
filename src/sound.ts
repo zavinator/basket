@@ -1,16 +1,22 @@
+import { LINES, type Line } from './lines';
 import type { ImpactKind } from './physics/simulation';
 import { track } from './progress';
 import { assetUrl, fetchAsset } from './scene';
 
-type Clip = 'floor' | 'rim' | 'board' | 'net';
-/** Jednotlivé údery v nahrávkách: [začátek, délka] v sekundách. */
+type Clip = 'floor' | 'rim' | 'board' | 'net' | 'parrot' | 'shout' | 'laugh';
+/** Jednotlivé údery a hlášky v nahrávkách: [začátek, délka] v sekundách. */
 const TAKES: Record<Clip, [number, number][]> = {
   floor: [[1.78, 0.52], [2.36, 0.42], [7.77, 0.46], [8.27, 0.36]],
   rim: [[0.14, 0.9], [1.7, 0.9], [3.18, 0.8], [4.54, 0.8], [5.91, 0.8]],
   board: [[0.05, 0.5]],
   net: [[1.62, 0.3], [4.14, 0.42]],
+  parrot: [[0, 0.8], [0.9, 0.75], [1.75, 0.9]],
+  shout: LINES.map((line) => line.take),
+  laugh: [[0, 4.4], [4.5, 3.65], [8.25, 4.2]],
 };
-const VOLUME: Record<Clip, number> = { floor: 0.9, rim: 0.6, board: 0.8, net: 0.85 };
+/** Hlasy zní celé i s tichým začátkem, údery se ořezávají a do ztracena. */
+const VOICES = new Set<Clip>(['parrot', 'shout', 'laugh']);
+const VOLUME: Record<Clip, number> = { floor: 0.9, rim: 0.6, board: 0.8, net: 0.85, parrot: 0.6, shout: 0.5, laugh: 0.3 };
 /** Rychlost [m/s], při které zní úder naplno. */
 const LOUDEST = 6;
 /** Nejkratší odstup dvou úderů stejného druhu [s]; drnčení na obruči by se jinak slilo. */
@@ -22,13 +28,13 @@ export async function loadTakes(): Promise<Takes> {
   const decoder = new OfflineAudioContext(1, 1, 44100);
   const load = async (clip: Clip): Promise<[Clip, AudioBuffer[]]> => {
     const buffer = await decoder.decodeAudioData(await track('Stahuji zvuky', 160, fetchAsset(assetUrl(`sound_${clip}.mp3`))));
-    return [clip, TAKES[clip].map(([start, duration]) => cut(buffer, start, duration))];
+    return [clip, TAKES[clip].map(([start, duration]) => cut(buffer, start, duration, VOICES.has(clip)))];
   };
   return Object.fromEntries(await Promise.all((Object.keys(TAKES) as Clip[]).map(load))) as Takes;
 }
 
-/** Vystřihne úder z hlasitějšího kanálu, začne těsně před nárazem a srovná špičku na 1. */
-function cut(source: AudioBuffer, start: number, duration: number): AudioBuffer {
+/** Vystřihne kus nahrávky z hlasitějšího kanálu a srovná špičku na 1; pokud nemá být `whole`, začne těsně před nárazem. */
+function cut(source: AudioBuffer, start: number, duration: number, whole: boolean): AudioBuffer {
   const rate = source.sampleRate;
   let part = new Float32Array();
   let peak = 0;
@@ -37,7 +43,7 @@ function cut(source: AudioBuffer, start: number, duration: number): AudioBuffer 
     const loudest = channel.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
     if (loudest > peak) [part, peak] = [channel, loudest];
   }
-  const onset = part.findIndex((v) => Math.abs(v) > peak * 0.12);
+  const onset = whole ? 0 : part.findIndex((v) => Math.abs(v) > peak * 0.12);
   const samples = part.slice(Math.max(0, onset - Math.floor(0.003 * rate))).map((v) => v / peak);
   const buffer = new AudioBuffer({ length: samples.length, sampleRate: rate });
   buffer.copyToChannel(samples, 0);
@@ -72,6 +78,7 @@ function hallImpulse(rate: number): AudioBuffer {
 /** Přehrává nahrávky podle nárazů v simulaci; hlasitost určuje rychlost nárazu. */
 export class Sound {
   private readonly last = new Map<Clip, number>();
+  private laughed = -1;
 
   private readonly output: AudioNode;
 
@@ -87,7 +94,7 @@ export class Sound {
 
   impact(kind: ImpactKind, speed: number): void {
     // náraz do zdi je tlumenější dopad
-    if (kind === 'wall') this.play('floor', speed * 0.6, 700);
+    if (kind === 'wall') this.play('floor', speed * 0.6, { lowpass: 700 });
     else this.play(kind, speed);
   }
 
@@ -96,10 +103,45 @@ export class Sound {
     this.play('net', ballSpeed * 1.3);
   }
 
+  /** „Hudry, hudry!“ */
+  parrot(take: number): void {
+    this.play('parrot', LOUDEST, { index: take });
+  }
+
+  /** Hráč něco zavolá. */
+  shout(line: Line): void {
+    this.play('shout', LOUDEST, { index: LINES.indexOf(line) });
+  }
+
+  /** Správce se za dveřmi zasměje, pokaždé jinak než minule. */
+  laugh(): void {
+    const others = this.takes.laugh.map((_, i) => i).filter((i) => i !== this.laughed);
+    this.laughed = others[Math.floor(Math.random() * others.length)];
+    this.play('laugh', LOUDEST, { index: this.laughed, delay: 1 });
+  }
+
+  /** Cvaknutí jističe a při rozsvěcení ťukání startérů. */
+  relay(on: boolean): void {
+    this.play('board', 2.2, { lowpass: 1400 });
+    if (!on) return;
+    const { ctx } = this;
+    for (let i = 0; i < 9; i++) {
+      const at = ctx.currentTime + 0.12 + Math.random() * 1.1;
+      const tick = ctx.createOscillator();
+      tick.frequency.value = 2600 + 1500 * Math.random();
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.05, at);
+      gain.gain.exponentialRampToValueAtTime(0.0005, at + 0.035);
+      tick.connect(gain).connect(this.output);
+      tick.start(at);
+      tick.stop(at + 0.04);
+    }
+  }
+
   /** Rána nohou do míče: plesknutí kůže a hluboké dunění. */
   kick(power: number): void {
     const { ctx } = this;
-    this.play('floor', 4 + 4 * power, 1600);
+    this.play('floor', 4 + 4 * power, { lowpass: 1600 });
     const now = ctx.currentTime;
     const thud = ctx.createOscillator();
     thud.frequency.setValueAtTime(150, now);
@@ -112,22 +154,24 @@ export class Sound {
     thud.stop(now + 0.25);
   }
 
-  private play(clip: Clip, speed: number, lowpass?: number): void {
+  private play(clip: Clip, speed: number, { lowpass, index, delay = 0 }: { lowpass?: number; index?: number; delay?: number } = {}): void {
     const { ctx } = this;
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + delay;
     const level = VOLUME[clip] * Math.min(1, speed / LOUDEST) ** 1.2;
     if (level < 0.015 || now - (this.last.get(clip) ?? -1) < GAP) return;
     this.last.set(clip, now);
 
     const options = this.takes[clip];
-    const take = options[Math.floor(Math.random() * options.length)];
+    const take = options[index ?? Math.floor(Math.random() * options.length)];
     const source = ctx.createBufferSource();
     source.buffer = take;
     source.playbackRate.value = 0.96 + Math.random() * 0.08;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(level, now);
-    gain.gain.setValueAtTime(level, now + take.duration * 0.6);
-    gain.gain.linearRampToValueAtTime(0, now + take.duration * 0.92);
+    if (!VOICES.has(clip)) {
+      gain.gain.setValueAtTime(level, now + take.duration * 0.6);
+      gain.gain.linearRampToValueAtTime(0, now + take.duration * 0.92);
+    }
     let tail: AudioNode = source;
     if (lowpass) {
       const filter = ctx.createBiquadFilter();

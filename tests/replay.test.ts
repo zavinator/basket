@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { Simulation } from '../src/physics/simulation';
 import { isSpecial, Replay } from '../src/replay';
 
@@ -41,4 +41,34 @@ test('záznam se přehraje do konce, neopakuje se hned, obyčejný koš přijde 
 
   replay.enabled = false;
   expect(Array.from({ length: 12 }, () => play(replay)).some(Boolean)).toBe(false);
+});
+
+test('nakopnutí se přehraje od nápřahu po náraz do desky: koš vždy, jinak jen někdy', () => {
+  const kick = (scored: boolean, luck: number, touch = true) => {
+    const replay = new Replay();
+    const sim = new Simulation();
+    replay.reset();
+    for (let time = -0.5; time < 1.5; time += 1 / 60) {
+      sim.time = Math.max(0, time);
+      if (touch && Math.abs(time - 0.5) < 0.01) replay.impact('board', sim.time);
+      sim.scored = scored && time > 0.8;
+      replay.record(sim, [new Vector3()], time);
+    }
+    vi.spyOn(Math, 'random').mockReturnValue(luck);
+    const started = replay.startKick();
+    vi.restoreAllMocks();
+    const times: number[] = [];
+    while (replay.playing && times.length < 2000) {
+      times.push(replay.playing.time);
+      replay.advance(1 / 60);
+    }
+    return started ? [times[0], times[times.length - 1]] : null;
+  };
+  const [from, to] = kick(false, 0.1)!;
+  expect(from).toBeCloseTo(-0.3);
+  expect(to).toBeCloseTo(0.85, 1);
+  expect(kick(false, 0.9)).toBeNull();
+  expect(kick(true, 0.9)![1]).toBeCloseTo(1.15, 1);
+  expect(kick(true, 0.9, false)![1]).toBeCloseTo(1.15, 1);
+  expect(kick(false, 0.1, false)).toBeNull();
 });

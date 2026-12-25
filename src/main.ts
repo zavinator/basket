@@ -2,27 +2,29 @@ import { Vector3 } from 'three';
 import './style.css';
 import { loadDetail, wantsDetail } from './detail';
 import { Clip } from './clip';
-import { Game } from './game';
+import { Game, isShort } from './game';
 import { Guide } from './guide';
 import { vibrateBasket, vibrateImpact } from './haptics';
-import { CORKBOARD, JERSEY } from './hall';
-import { chargePower, KICK_FROM, kickLaunch, MIN_HOLD } from './kick';
-import { listenForSwipes, RELEASE, type Sample } from './input';
-import { BALL, DT, TRIBUNE } from './physics/constants';
+import { BEER, CORKBOARD, JERSEY } from './hall';
+import { aimKick, chargePower, KICK_FROM, MIN_HOLD } from './kick';
+import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
+import { BEER_TALK, CALLS, remark, type Line } from './lines';
+import { BALL, DT, HALL, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
+import { Music } from './music';
 import { keepOffline } from './offline';
+import { Parrot } from './parrot';
 import { fail, step } from './progress';
-import { Replay } from './replay';
+import { Replay, SPEED as SLOW } from './replay';
 import { CAMERA_VIEWS, CameraRig, createRenderer, createScene, View, type CameraName } from './scene';
 import { BALL_IDLE, Shooter } from './shooter';
 import { loadTakes, Sound } from './sound';
 import { load, save } from './storage';
+import { featherVane, vest } from './textures';
 
 const SHOT_LIMIT = 7;
 /** Nakopnutý míč se vrátí po třetím dopadu, nebo když zapadne na tribunu, po této době [s]. */
 const KICK_LIMIT = 6;
-/** Jak dlouho po ráně zůstane kamera u hráče, než se pustí za míčem [s]. */
-const KICK_WATCH = 0.18;
 /** Jak dlouho po posledním hodu kola se ukáže výsledek a kdy se vrátí míč, který se nikde neodráží [s]. */
 const RESULT_DELAY = 1.6;
 const PASS_LIMIT = 3.5;
@@ -32,6 +34,12 @@ const REPLAY_DELAY = 0.8;
 const ZOOM_TIME = 1.5;
 const CLIP = ['Vrp-eLFmErI', 14, 25] as const;
 const KICK_LABEL = 'Nakopnout balon';
+/** Za jak dlouho po zavolání se rozsvítí [s]. */
+const REACTION = 0.7;
+/** Odkud správce rozsvěcí; tam se hráč při volání podívá. */
+const GALLERY_DOOR = new Vector3(1.9, 5.3, HALL.backZ);
+/** Za jak dlouho po odletu Papoušek zhasne, nejméně a nejvýš [s]. */
+const SWITCH_OFF = [2, 3.5];
 /** O kolik se smí prst na tlačítku posunout nahoru [px]. */
 const SLIP = 30;
 const CAMERA_KEY = 'basket.camera';
@@ -43,13 +51,18 @@ async function start(): Promise<void> {
   // bez zvuku se dá hrát dál
   const takesOrSilence = () => loadTakes().catch((error) => void console.warn(error));
   const [world, , takes] = await Promise.all([createScene(renderer), shooter.load(), takesOrSilence()]);
-  const { scene, ball, rim, net, floor, scoreboard } = world;
-  scene.add(shooter.root);
+  const { scene, ball, rim, net, floor, scoreboard, lamps } = world;
+  const parrot = new Parrot(featherVane(), vest());
+  scene.add(shooter.root, parrot.root);
   const rig = new CameraRig();
   await step('Rozsvěcím', 0.8);
   await world.prepare(rig.camera);
   const view = new View(renderer, world, rig.camera);
   const sim = new Simulation();
+  let audio: AudioContext | null = null;
+  let music: Music | null = null;
+  let player: Sound | null = null;
+  /** null, dokud se nehraje nebo když jsou zvuky vypnuté. */
   let sound: Sound | null = null;
   const replay = new Replay();
   sim.onImpact = (kind, speed) => {
@@ -89,6 +102,7 @@ async function start(): Promise<void> {
   const endReplay = () => {
     if (!replay.playing && slow.hidden) return;
     replay.playing = null;
+    if (replay.kick) shooter.showKick(null);
     showReplay(false);
     rig.reset();
   };
@@ -102,6 +116,10 @@ async function start(): Promise<void> {
     rim.rotation.x = frame.rim;
     net.update({ pos: frame.net, links: sim.net.links });
     floor.blockers[0].copy(frame.pos);
+    if (replay.kick) {
+      shooter.showKick(frame.time);
+      shooter.feet(floor.blockers[1], floor.blockers[2]);
+    }
     rig.replay(replay);
   };
 
@@ -110,7 +128,7 @@ async function start(): Promise<void> {
     view.catchUp();
     launch = null;
     kick = charge = null;
-    rig.film = null;
+    rig.kicking = false;
     flying = false;
     judged = null;
     route = null;
@@ -128,15 +146,35 @@ async function start(): Promise<void> {
     const { pos } = sim.ball;
     const side = pos.x < BALL_IDLE.x ? -1 : 1;
     route = pos.z > 3.4 ? [new Vector3(side * 1.4, BALL.radius, 2.7), BALL_IDLE] : [BALL_IDLE];
-    rig.film = null;
+    rig.kicking = false;
     sim.pass(route[0]);
     shooter.prepareCatch();
   };
+  /** Od klepnutí na nástěnku do konce ukázky mlčí. */
+  const playMusic = () => {
+    if (game.music) music ??= new Music((audio ??= new AudioContext()));
+    if (!music) return;
+    music.volume = game.volume;
+    music.play(game.music && zoomed === null);
+  };
+  /** V souboji jde po hodu na řadu druhý hráč; vymění se střihem. */
+  const changePlayer = () => {
+    prepare();
+    game.next();
+    shooter.dress(game.away);
+    rig.reset();
+  };
   const game = new Game(() => {
     // prohlížeč povolí zvuk až po kliknutí
-    if (takes) sound ??= new Sound(new AudioContext(), takes);
+    if (takes && game.sounds) player ??= new Sound((audio ??= new AudioContext()), takes);
+    sound = game.sounds ? player : null;
+    playMusic();
     world.updateSky();
+    rig.lefty = guide.lefty = game.lefty;
+    document.body.classList.toggle('lefty', game.lefty);
+    if (!game.parrot) banish();
     prepare();
+    shooter.dress(game.away);
     rig.reset();
   }, () => {
     cancelSwipe();
@@ -144,8 +182,9 @@ async function start(): Promise<void> {
     endClip();
   }, () => {
     prepare();
+    shooter.dress(false);
     guide.hide();
-  }, (state) => scoreboard.show(state));
+  }, (state) => scoreboard.show(state), () => playMusic());
   const guide = new Guide(document.querySelector<HTMLCanvasElement>('#guide')!, kickButton, game.difficulty);
 
   /** Čas od klepnutí na nástěnku [s]; null, když se na ni kamera nedívá. */
@@ -155,6 +194,7 @@ async function start(): Promise<void> {
     zoomed = on ? 0 : null;
     rig.closeUp(on ? CORKBOARD : null);
     document.body.classList.toggle('closeup', on);
+    playMusic();
   };
   /** Ukončí ukázku na nástěnce; kamera se vrátí ke hře. */
   const endClip = () => {
@@ -165,13 +205,86 @@ async function start(): Promise<void> {
     if (zoomed === null) return;
     zoomed += dt;
     if (zoomed > ZOOM_TIME) {
-      clip ??= new Clip(...CLIP, () => {
+      clip ??= new Clip(...CLIP, !game.sounds, () => {
         clip = null;
         closeUp(false);
       });
     }
     const rect = rig.rect(CORKBOARD);
     if (rect) clip?.place(rect);
+  };
+  parrot.onTalk = (take) => sound?.parrot(take);
+  parrot.inView = (place) => {
+    const at = rig.screen(place);
+    return !!at && at.x > 24 && at.x < innerWidth - 24 && at.y > 60 && at.y < innerHeight && !guide.covers(at, 16);
+  };
+  /** Právě vykřikovaná hláška a čas od jejího začátku [s]; volá-li hráč na správce, světlo se po ní rozsvítí. */
+  let call: { line: Line; time: number; light: boolean } | null = null;
+  let remarked: Line | null = null;
+  const say = (line: Line, light: boolean) => {
+    call = { line, time: 0, light };
+    sound?.shout(line);
+  };
+  // hlášky se střídají, první je náhodná
+  let calls = Math.floor(Math.random() * CALLS.length);
+  let beers = Math.floor(Math.random() * BEER_TALK.length);
+  /** Kolik zbývá do zhasnutí [s]; null, když se zhasínat nemá. */
+  let darkIn: number | null = null;
+  const lightButton = document.getElementById('light')!;
+  const setLight = (on: boolean) => {
+    lamps.switch(on);
+    sound?.relay(on);
+    sound?.laugh();
+    lightButton.hidden = on;
+    game.lights(on);
+  };
+  parrot.onLeft = () => {
+    if (!game.parrot || !lamps.on) return;
+    darkIn = SWITCH_OFF[0] + Math.random() * (SWITCH_OFF[1] - SWITCH_OFF[0]);
+  };
+  lightButton.addEventListener('click', () => {
+    if (!game.active) return;
+    say(CALLS[calls++ % CALLS.length], true);
+    lightButton.hidden = true;
+  });
+  /** Bez Papouška není kdo by zhasínal, a kdyby už bylo zhasnuto, ani kdo by rozsvítil. */
+  const banish = () => {
+    parrot.dismiss();
+    if (call?.light) {
+      call = null;
+      shooter.mouth = 0;
+    }
+    darkIn = null;
+    lamps.switch(true);
+    lightButton.hidden = true;
+  };
+  const speaking = () => !!call && call.time < call.line.take[1] + 0.3;
+  const updateCall = (dt: number) => {
+    if (!call) return;
+    call.time += dt;
+    const left = call.line.take[1] - call.time;
+    shooter.mouth = left > 0 ? 0.35 + 0.65 * Math.abs(Math.sin(call.time * 11)) : 0;
+    if (left > -REACTION) return;
+    if (call.light) setLight(true);
+    call = null;
+  };
+  const speech = document.getElementById('speech')!;
+  /** Bublina drží nad hlavou toho, kdo mluví, a nevyjede z obrazu; hráče je vidět vždy, papouška jen v záběru. */
+  const updateSpeech = () => {
+    const shout = speaking() ? call!.line.text : null;
+    const at = shout ? rig.screen(shooter.crown) : parrot.talking ? rig.screen(parrot.head) : null;
+    speech.textContent = shout ?? 'Hudry, hudry!';
+    speech.hidden = !at || (!shout && (at.x < 0 || at.x > innerWidth || at.y < 0 || at.y > innerHeight));
+    if (!at || speech.hidden) return;
+    const half = speech.offsetWidth / 2;
+    const x = Math.min(Math.max(at.x, half + 8), innerWidth - half - 8);
+    speech.style.translate = `${x}px ${Math.max(at.y, 70)}px`;
+    // špička míří na hlavu, i když se bublina zarazila o okraj
+    speech.style.setProperty('--tip', `${Math.min(Math.max(at.x - x, 22 - half), half - 22)}px`);
+  };
+  const onParrot = ({ x, y }: Sample) => {
+    const at = parrot.here ? rig.screen(parrot.head) : null;
+    return !!at && Math.hypot(x - at.x, y - at.y) < Math.max(32, innerHeight * 0.05);
   };
   const busy = () => shooter.saluting || shooter.kicking || zoomed !== null;
   let pressed: Sample[] = [];
@@ -181,6 +294,7 @@ async function start(): Promise<void> {
     launch = bend(RELEASE, l);
     tooSlow = timedOut;
     shooter.shoot(launch);
+    parrot.tease();
     guide.release();
     game.hideHint();
   };
@@ -200,12 +314,12 @@ async function start(): Promise<void> {
     if (cancelled || held < MIN_HOLD) {
       if (!cancelled) kickButton.textContent = 'Podrž a pusť';
       shooter.cancelKick();
-      rig.film = null;
+      rig.kicking = false;
       guide.ready(game.difficulty);
       return;
     }
     kick = chargePower(held);
-    launch = kickLaunch(kick, Math.random() - Math.random());
+    launch = aimKick(kick, Math.random() - Math.random(), game.difficulty);
     shooter.releaseKick();
     game.kicked();
   };
@@ -230,10 +344,14 @@ async function start(): Promise<void> {
       pressed = [];
       if (replay.playing) endReplay();
       if (zoomed !== null) return endClip();
+      if (game.active && onParrot(samples[0])) {
+        game.found('parrot');
+        return parrot.talk();
+      }
       if (!game.active || launch || busy()) return;
       pressed = samples;
       // na dres a nástěnku se klepe; hráč se tam začne chystat až ve chvíli, kdy je jasné, že jde o tah
-      if (game.hurry || !(rig.hits(JERSEY, samples[0]) || rig.hits(CORKBOARD, samples[0]))) shooter.press();
+      if (game.hurry || ![JERSEY, CORKBOARD, BEER].some((it) => rig.hits(it, samples[0]))) shooter.press();
       guide.track(samples, null);
     },
     onMove: (samples, l) => {
@@ -248,9 +366,19 @@ async function start(): Promise<void> {
       // klepnutí na dres legendy: hráč mu zasalutuje, na čas na to není čas
       const [from, to] = [pressed[0], pressed[pressed.length - 1]];
       if (game.hurry || !from || Math.hypot(to.x - from.x, to.y - from.y) > 12) return;
-      if (rig.hits(JERSEY, from)) shooter.startSalute(new Vector3(JERSEY.x, JERSEY.y, JERSEY.z));
+      if (rig.hits(JERSEY, from)) {
+        shooter.startSalute(new Vector3(JERSEY.x, JERSEY.y, JERSEY.z));
+        game.found('george');
+      }
       // nástěnka s plakátem kapely: kamera k ní najede a na jejím místě se přehraje ukázka
-      if (rig.hits(CORKBOARD, from)) closeUp(true);
+      if (rig.hits(CORKBOARD, from)) {
+        closeUp(true);
+        game.found('board');
+      }
+      if (rig.hits(BEER, from) && !call) {
+        say(BEER_TALK[beers++ % BEER_TALK.length], false);
+        game.found('beer');
+      }
     },
     onShoot: shoot,
   });
@@ -279,16 +407,26 @@ async function start(): Promise<void> {
   resize();
 
   const update = (dt: number) => {
-    if (replay.playing) return updateReplay(dt);
+    // volání a světla běží dál i při zpomaleném záběru, Papoušek v něm zpomalí také
+    updateCall(dt);
+    if (darkIn !== null && game.playing && (darkIn -= dt) < 0) {
+      darkIn = null;
+      setLight(false);
+    }
+    lamps.update(dt);
+    if (replay.playing) {
+      parrot.update(dt * SLOW, ball.position, false);
+      return updateReplay(dt);
+    }
     if (charge !== null) {
       charge += dt;
       kickButton.style.setProperty('--power', `${chargePower(charge) * 100}%`);
       if (charge > MIN_HOLD) {
-        rig.film = 'kick';
+        rig.kicking = true;
         guide.hide();
       }
     }
-    shooter.watched = flying ? sim.ball.pos : null;
+    shooter.watched = flying ? sim.ball.pos : call?.light ? GALLERY_DOOR : null;
     const sinceRelease = shooter.update(dt);
     if (sinceRelease !== null && launch) {
       sim.launch(kick === null ? RELEASE : KICK_FROM, launch);
@@ -331,8 +469,15 @@ async function start(): Promise<void> {
       } else if (kick !== null) {
         if (sim.time > KICK_LIMIT || (sim.floorHits > hits && sim.floorHits >= 3 && sim.ball.pos.x < TRIBUNE.x)) passBack();
       } else if (judged !== null && game.playing && !game.over) {
+        const late = judged > PASS_LIMIT;
+        if (game.duel) {
+          // střih počká, až hráč domluví
+          if (!late && (sim.floorHits < 2 || speaking())) continue;
+          changePlayer();
+          break;
+        }
         const bounced = sim.floorHits > hits && sim.floorHits >= (game.hurry ? 1 : 2) && sim.ball.pos.x < TRIBUNE.x;
-        if (bounced || judged > PASS_LIMIT) passBack();
+        if (bounced || late) passBack();
       }
     }
     if (flying) {
@@ -346,22 +491,32 @@ async function start(): Promise<void> {
     const nodes = sim.net.pos;
     net.update({ pos: nodes, links: sim.net.links });
     if (flying && !route) replay.record(sim, nodes);
+    else if (!flying && kick !== null) {
+      sim.ball.quat.copy(shooter.ballQuat);
+      replay.record(sim, nodes, shooter.sinceKick);
+    }
     floor.blockers[0].copy(ball.position);
     shooter.feet(floor.blockers[1], floor.blockers[2]);
     guide.draw();
 
     if (kick !== null && flying && !route) {
-      if (sim.time > KICK_WATCH) rig.film = 'flight';
       if (sim.scored) game.praiseKick();
+      if (!replayOffered && replay.kickOver(sim.time)) {
+        replayOffered = true;
+        if (game.playing && replay.startKick()) return showReplay(true);
+      }
     }
     if (kick === null && flying && judged === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
       game.record(sim, aim!, tooSlow);
       judged = 0;
+      const line = call && !sim.touchedCorner ? null : remark(sim, isShort(aim!), remarked);
+      // přeruší-li volání na správce, světlo se rozsvítí po ní
+      if (line) say((remarked = line), !!call?.light);
     }
     if (judged !== null) judged += dt;
     if (judged !== null && judged > REPLAY_DELAY && !route && !replayOffered) {
       replayOffered = true;
-      if (game.playing && replay.start(sim, !!launch?.sidespin)) return showReplay(true);
+      if (game.playing && replay.start(sim, !!launch && isSpun(launch))) return showReplay(true);
     }
     // výsledek kola se ukáže, míč zatím doskáče; kolo na čas může skončit i s míčem v ruce
     if (game.playing && game.over && (judged === null ? !launch : judged > RESULT_DELAY && !route)) {
@@ -372,6 +527,8 @@ async function start(): Promise<void> {
     if (!flying || game.hurry) game.tick(dt);
     rig.update(dt, flying && !route && game.playing ? ball.position : null);
     updateClip(dt);
+    parrot.update(dt, ball.position, game.playing && game.parrot);
+    updateSpeech();
   };
 
   if (wantsDetail) {
@@ -397,13 +554,21 @@ async function start(): Promise<void> {
     view.render(passed);
   });
   game.ready();
+  // hudba hraje už v menu; prohlížeč ji ale většinou pustí až po prvním klepnutí nebo klávese
+  playMusic();
+  const wake = () => {
+    if (audio?.state === 'running') return;
+    audio?.resume();
+    playMusic();
+  };
+  for (const event of ['pointerup', 'keydown']) addEventListener(event, wake, true);
   // bez uložení se dá hrát dál, jen ne offline
   keepOffline().catch(console.warn);
 
   // ruční krokování pro kontrolu animace (jen při vývoji)
   if (import.meta.env.DEV) {
     Object.assign(window, {
-      basket: { sim, game, replay, shooter, shoot, rig, renderer, view, world, ball, pause: (p: boolean) => (paused = p), step: update },
+      basket: { sim, game, replay, shooter, shoot, rig, renderer, view, world, ball, parrot, pause: (p: boolean) => (paused = p), step: update },
     });
   }
 }

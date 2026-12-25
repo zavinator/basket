@@ -3,6 +3,7 @@ import {
   Vector3, type BufferGeometry, type Camera, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { LIGHT_MAIN, LIGHT_PARS, lighting } from './lamps';
 import { HALL, MIDDLE, TRIBUNE } from './physics/constants';
 
 const PLANK_TILE = 2.4;
@@ -52,10 +53,10 @@ export class Floor {
     }
     const material = new MeshStandardMaterial({ map: paint, roughness: 0.16 });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms);
+      Object.assign(shader.uniforms, this.uniforms, lighting);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 light;\nvarying vec3 vLight;\nvarying vec3 vPlace;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLight = light;\nvPlace = position;');
+        .replace('#include <common>', `#include <common>${LIGHT_PARS}\nvarying vec3 vPlace;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>${LIGHT_MAIN}\nvPlace = position;`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec3 vLight;

@@ -20,11 +20,14 @@ export interface Difficulty {
   aimGain: number;
   /** Hod je jeden rychlý pohyb: po této době od začátku tahu míč odletí sám [ms]. */
   limit: number;
+  /** O kolik se smí minout síla kopu, která dává koš, a jaký podíl nepřesnosti kopu do strany zůstane. */
+  kickWindow: number;
+  kickWobble: number;
 }
 export const DIFFICULTIES: Record<Level, Difficulty> = {
-  easy: { label: 'Lehká', powerGain: 0.12, aimGain: 0.22, limit: 400 },
-  medium: { label: 'Střední', powerGain: 0.16, aimGain: 0.42, limit: 260 },
-  hard: { label: 'Těžká', powerGain: 0.22, aimGain: 0.65, limit: 180 },
+  easy: { label: 'Lehká', powerGain: 0.12, aimGain: 0.22, limit: 400, kickWindow: 0.1, kickWobble: 0.25 },
+  medium: { label: 'Střední', powerGain: 0.16, aimGain: 0.42, limit: 260, kickWindow: 0.04, kickWobble: 0.6 },
+  hard: { label: 'Těžká', powerGain: 0.22, aimGain: 0.65, limit: 180, kickWindow: 0.013, kickWobble: 1 },
 };
 // Zóny ukazatele (odchylka od jmenovité rychlosti a směru); shodu se simulací hlídá test.
 /** Přímý koš; čistý je kolem nuly. */
@@ -70,6 +73,8 @@ export function swipeToLaunch(start: Sample, end: Sample, screenHeight: number, 
 /** Prohnutí tahu (největší odchylka od spojnice konců, podíl délky), které dá největší boční rotaci. */
 const FULL_BEND = 0.25;
 const MAX_SIDESPIN = 6 * 2 * Math.PI;
+/** Jako točený se hod počítá od poloviční rotace, kdy už míč viditelně zatáčí; menší oblouk má v prstu skoro každý tah. */
+export const isSpun = (launch: Launch) => Math.abs(launch.sidespin ?? 0) >= MAX_SIDESPIN / 2;
 
 /** Boční rotace z oblouku tahu [rad/s]: míč pak letí obloukem na stejnou stranu. Uvnitř kužele se tah bere jako rovný. */
 export function swipeSpin(samples: Sample[], d: Difficulty): number {
