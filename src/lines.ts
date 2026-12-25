@@ -85,13 +85,12 @@ export function frontRim({ scored, touchedFront }: Pick<Simulation, 'scored' | '
   return !scored && touchedFront && Math.random() < FRONT_CHANCE ? nextShort() : null;
 }
 
-/** Hlášky se střídají, první je náhodná. */
-export function inTurn(lines: Line[]): () => Line {
-  let next = Math.floor(Math.random() * lines.length);
+/** Hlášky se střídají; není-li dáno, kterou začít, je první náhodná. */
+export function inTurn(lines: Line[], next = Math.floor(Math.random() * lines.length)): () => Line {
   return () => lines[next++ % lines.length];
 }
 const nextShort = inTurn(SHORT);
-const [fedUp, unlucky, relief, hot, hotter, hottest] = [FED_UP, UNLUCKY, RELIEF, HOT, HOTTER, HOTTEST].map(inTurn);
+const [fedUp, unlucky, relief, hot, hotter, hottest] = [FED_UP, UNLUCKY, RELIEF, HOT, HOTTER, HOTTEST].map((lines) => inTurn(lines));
 
 /** Série košů a minutých hodů jednoho hráče a co k nim má na jazyku. */
 export class Mood {

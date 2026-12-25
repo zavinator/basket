@@ -228,7 +228,7 @@ async function start(): Promise<void> {
   };
   const nextCall = inTurn(CALLS);
   const nextBeer = inTurn(BEER_TALK);
-  const nextGreeting = inTurn(GREETINGS);
+  const nextGreeting = inTurn(GREETINGS, 0);
   const nextMessy = inTurn(MESSY);
   /** Poprvé ve hře hráč správce pozdraví vždy, pak jen někdy, a to až má klid; na čas není čas. */
   let greeted = false;
@@ -270,8 +270,9 @@ async function start(): Promise<void> {
     call.time += dt;
     const left = call.line.take[1] - call.time;
     shooter.mouth = left > 0 ? 0.35 + 0.65 * Math.abs(Math.sin(call.time * 11)) : 0;
-    // do zpomaleného záběru se světlo nerozsvítí, počká na jeho konec
-    if (left > -REACTION || (call.light && replay.playing)) return;
+    // hod i jeho záznam mají být celé ve stejném světle: rozsvítí se, až když už záběr nepřijde nebo skončil
+    const filmed = replay.playing || (replay.enabled && launch && !route && !replayOffered);
+    if (left > -REACTION || (call.light && filmed)) return;
     if (call.light) setLight(true);
     call = null;
   };
@@ -349,7 +350,7 @@ async function start(): Promise<void> {
     onPress: (samples) => {
       // stisk, který jen zavře ukázku nebo přijde za letu, se nesmí vyhodnotit jako předchozí klepnutí
       pressed = [];
-      if (replay.playing) endReplay();
+      if (replay.playing) return endReplay();
       if (zoomed !== null) return endClip();
       if (game.active && onParrot(samples[0])) {
         game.found('parrot');
@@ -417,14 +418,13 @@ async function start(): Promise<void> {
     // volání běží dál i při zpomaleném záběru, Papoušek v něm zpomalí také
     updateCall(dt);
     // zhasne se, jen když hráč drží míč, aby byl hod i jeho záznam celý ve stejném světle
-    if (darkIn !== null && game.playing && (darkIn -= dt) < 0 && !launch) {
+    if (darkIn !== null && game.playing && (darkIn -= dt) < 0 && !launch && charge === null) {
       darkIn = null;
       setLight(false);
     }
-    if (replay.playing) {
-      parrot.update(dt * SLOW, ball.position, false);
-      return updateReplay(dt);
-    }
+    // po posledním snímku záznamu se hned pokračuje hrou, aby na obrazovce nezůstal starý míč a bublina
+    if (replay.playing) updateReplay(dt);
+    if (replay.playing) return parrot.update(dt * SLOW, ball.position, false, dt);
     lamps.update(dt);
     if (charge !== null) {
       charge += dt;
@@ -518,7 +518,7 @@ async function start(): Promise<void> {
     if (kick === null && flying && judged === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
       game.record(sim, aim!, tooSlow);
       judged = 0;
-      const line = call && !sim.touchedCorner ? null : remark(sim, isShort(aim!), remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : frontRim(sim));
+      const line = speaking() && !sim.touchedCorner ? null : remark(sim, isShort(aim!), remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : frontRim(sim));
       // přeruší-li volání na správce, světlo se rozsvítí po ní
       if (line) say((remarked = line), !!call?.light);
       // na čas není na gesta čas, míč se vrací hned

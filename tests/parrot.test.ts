@@ -111,3 +111,29 @@ it('sedá na různá místa ochozu, ale jen tam, kde je vidět', () => {
   }
   expect([...seats].sort((a, b) => a - b)).toEqual([-2.6, -1.8, -1.1, -0.7]);
 });
+
+it('hlášku dořekne stejně rychle i ve zpomaleném záběru a když mezitím odletí', () => {
+  const parrot = new Parrot(new Texture(), new Texture());
+  const fly = () => parrot.update(1 / 20, player, true);
+  const duration = (step: () => void) => {
+    parrot.talk();
+    let time = 0;
+    for (; parrot.talking && time < 5; time += 1 / 20) step();
+    return time;
+  };
+  while (!parrot.seated) fly();
+  const usual = duration(fly);
+  expect(duration(() => parrot.update(0.3 / 20, player, false, 1 / 20))).toBeCloseTo(usual);
+  // promluví až na poslední chvíli před dveřmi
+  for (let last = false; parrot.here;) {
+    fly();
+    const { position } = parrot.root;
+    if (!parrot.seated && !last && (position.z < HALL.backZ - 0.8 || (position.z < HALL.backZ && position.y < 2))) {
+      parrot.talk();
+      last = true;
+    }
+  }
+  expect(parrot.talking).toBe(true);
+  for (let t = 0; t < 2; t += 1 / 20) fly();
+  expect(parrot.talking).toBe(false);
+});

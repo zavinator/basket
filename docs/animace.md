@@ -1,0 +1,83 @@
+# Pohyb hráče
+
+Jak je postavený hráč, čím se jeho pohyb řídí, jak ho upravit a zkontrolovat. Licence modelu je v `public/assets/LICENSES.md`.
+
+## Model
+
+- `player.fbx` je Microsoft Rocketbox Sports_Male_04 s kostrou `Bip01_*`. Nemá žádnou hotovou animaci a **veškerý pohyb se počítá v kódu**, Blender ani motion capture se nepoužívá.
+- Každý snímek začíná klidovou pózou ze souboru, na ni se skládá pohyb těla a paže a nohy dopočítá inverzní kinematika (`Limb` v `src/skeleton.ts`).
+- Souřadnice jsou v metrech: +x vpravo, +y nahoru, **koš je směrem k −z**. Hráč stojí v bodě `STAND`. Kosti samotné jsou v centimetrech.
+- Při velkém zvednutí paže by se rameno zaškrtilo, proto má pomocnou kost (`JointHelper`). Část otočení zápěstí přebírá předloktí.
+- Vzhled: textury `player_*.webp`, jemnější jsou v `public/assets/hi/`, materiál kůže a dresu v `src/skin.ts`, dres hostů přepíná `Shooter.dress`.
+
+## Z čeho se pohyb skládá
+
+| Pohyb | Kde | Čím se ladí |
+| --- | --- | --- |
+| Hod, spuštění rukou, chycení míče | `src/shooter.ts` | fáze `STAGE`, trvání `DURATION`, tělo `BODY`, dlaně `RIGHT_HAND` a `LEFT_HAND`, prsty `*_CURL`, míč `BALL_*` |
+| Čekání na míč | `src/shooter.ts` | `DURATION.ready` (kolik před doletem se ruce zvednou), `REACH` (jak daleko jdou naproti) |
+| Gesta po hodu | `src/moves.ts` | klíčové pózy v `MOVES`; která hláška má které gesto, určuje `move` v `src/lines.ts` |
+| Nakopnutí | `src/kick.ts` | tabulka `KEYS` |
+| Zasalutování | `src/shooter.ts` | `SALUTE` a okolní konstanty |
+
+Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění, 5 spuštěné ruce, 6 držení chyceného míče. Mezi nimi se přechází plynule, `stage` je proto desetinné číslo. Přes to se přičítá dýchání, přenášení váhy, pohled za míčem (`watched`) a gesto.
+
+`src/main.ts` hráči jen říká, co se děje: `press`, `shoot`, `prepareCatch`, `react`, `startKick` a každý snímek `incoming` (za kolik sekund míč doletí).
+
+## Co se nesmí rozbít
+
+- **Vypuštění míče.** Dráha ruky končí přesně v bodě `RELEASE` a s rychlostí, se kterou míč přebírá simulace. Změna by změnila obtížnost.
+- **Chycení.** Při něm `reset` skočí do fáze 0. Fáze 6 proto musí být stejná póza jako 0 a všechno přidané navíc se do té chvíle musí vrátit na nulu, jinak ruce cuknou.
+- **Délka gesta.** Od minutého hodu do chycení jsou asi 2 s, gesto smí trvat nejvýš 1,8 s (hlídá test). Přihrávka ho za 0,35 s utlumí.
+- **Zpomalený záběr kopu** ukazuje hráče podle času (`showKick`) a pak ho vrací do původního stavu.
+
+## Co se osvědčilo
+
+- **Pohyb má řídit událost, ne pevný čas.** Čekání působilo strnule, protože hráč zvedl ruce hned po přihrávce a půl vteřiny je držel bez hnutí. Úpravy samotné pózy nepomohly, pomohlo až načasování podle doletu míče.
+- **Dlaně natočené proti míči vypadají nepřirozeně.** Ruce mají být uvolněné, napůl k sobě.
+- **Nesouměrnost.** Levá ruka začíná o chvilku jindy než pravá, svěšené ruce se drobně liší.
+- **Tělo se hýbe s rukama.** Stačí málo: pokles boků o 2 až 5 cm a předklon o 0,06 rad. Po chycení se hráč zhoupne v kolenou.
+- **Klíčovou pózou se prochází, nezastavuje se v ní.** Zastavení uprostřed pohybu je hned vidět. Hladký průchod bez překmitu dělají `through`, `hermite` a `kickPose`.
+- **Ruka jde obloukem před tělem,** přímá cesta mezi pózami vede skrz trup.
+- **Loket určuje `pole`** (u gest `elbow`). Když paže vypadá zlomeně, bývá chyba v něm, ne v poloze zápěstí.
+- **Gesta jsou v délkách paže a poloměrech lebky,** aby seděla i na jinak velkou postavu. Popisuje se pravá paže, levá se zrcadlí.
+
+## Jak pohyb zkontrolovat
+
+Z jednoho snímku se pohyb posoudit nedá. S běžícím `npm run dev`:
+
+```
+node tools/film.mjs cekani          # od přihrávky po chycení
+node tools/film.mjs hod             # podřep, hod a spuštění rukou
+node tools/film.mjs kop
+node tools/film.mjs gesto:punch     # fist | punch | arms | head | shrug | wave
+node tools/poses.mjs                # fáze střely ve větším rozlišení
+```
+
+`film.mjs` uloží `shots/film-*.jpg` s dvanácti snímky za sebou zboku, zepředu a z herní kamery. Hledejte místa, kde se víc snímků po sobě nic neděje, a místa, kde se póza mezi dvěma snímky změní moc. Rozhoduje herní kamera: hráč je v ní malý a zezadu, jemnosti v ní nejsou vidět.
+
+Nástroj také vypíše největší skok a trhnutí kostí za 1/120 s. Hodnoty z 25. 12. 2026 pro porovnání:
+
+| Film | Skok [mm] | Trhnutí [mm] |
+| --- | --- | --- |
+| `cekani` | 15 | 14 (chycení) |
+| `hod` | 67 | 67 (pravý loket při vypuštění) |
+| `kop` | 70 | 44 |
+| `gesto:punch` | 47 | 11 |
+
+### Srovnání se starší verzí
+
+Nová verze nemá být horší než stará, proto je dobré vidět obě vedle sebe. Složka `shots/` není v gitu:
+
+```
+mkdir shots/stara
+git archive <commit> | tar -x -C shots/stara
+cd shots/stara && npx vite --port 5174
+node tools/film.mjs cekani http://localhost:5174 stara
+```
+
+Poslední příkaz se spouští z kořene projektu. Složku po srovnání smažte, jinak její testy spouští i `npm test`.
+
+## S čím se počítá do budoucna
+
+Zatím se nedělá, ale úpravy by tomu neměly bránit: různě velcí a silní hráči, jiné obličeje, střelba levou rukou a hráči s vlastní mechanikou střelby. Nové polohy rukou proto odvozujte od ramen, hlavy nebo míče, ne od pevných bodů v prostoru, a nepředpokládejte, že střílí vždy pravá.

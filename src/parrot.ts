@@ -431,13 +431,14 @@ export class Parrot {
     this.talk();
   }
 
-  /** `watched` je míč; `invited` dovolí nový přílet. */
-  update(dt: number, watched: Vector3, invited: boolean): void {
+  /** `watched` je míč; `invited` dovolí nový přílet. Hlas běží i při zpomaleném záběru normálně, podle `real`. */
+  update(dt: number, watched: Vector3, invited: boolean, real = dt): void {
+    // domluví, i když mezitím zmizel za dveřmi
+    if (this.spoken !== null && (this.spoken += real) > TALK) this.spoken = null;
     if (this.state === 'away') {
       if (!invited || (this.wait -= dt) > 0) return;
       this.arrive();
     }
-    if (this.spoken !== null && (this.spoken += dt) > TALK) this.spoken = null;
     if (this.state === 'watching') {
       this.wait -= dt;
       if (this.wait < (this.chat === null ? 0 : -PATIENCE) && !this.talking) this.leave();
