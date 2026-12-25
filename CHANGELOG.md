@@ -2,6 +2,17 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 25. 12. 2026 10:49
+
+- Hru jde přidat na plochu telefonu a hrát i bez internetu
+- Jako čistý se počítá i koš, při kterém míč obruč jen lízne
+- Plynulejší hra na slabších telefonech, výkonným zařízením kvalita zůstává
+- Vibrace při nárazu do koše a při koši (Android), v menu je jde vypnout
+- Rychlejší načítání s ukazatelem průběhu
+- Menu se vejde na telefon bez posouvání, návod je pod tlačítkem Jak hrát
+- Tlačítka Menu a kamera jsou vlevo, aby nepřekážela při hodu
+- Zrušený režim Na přání a volba světla za okny
+
 ## 25. 12. 2026 0:29
 
 - Souboj dvou hráčů na jednom zařízení
