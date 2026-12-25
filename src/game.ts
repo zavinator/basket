@@ -1,7 +1,7 @@
 import { AIM_ZONE, BANK_ZONE, DIFFICULTIES, isSpun, NOMINAL_SPEED, POWER_ZONE, RELEASE, type Difficulty, type Level } from './input';
 import { canVibrate } from './haptics';
 import { KickOffer } from './kick';
-import { Mood } from './lines';
+import { Mood, type Reach } from './lines';
 import { RELEASES } from './changelog';
 import { Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
 import type { Launch, Simulation } from './physics/simulation';
@@ -507,11 +507,12 @@ function nearestZone(aim: Launch): { power: number; bank: boolean; low: number; 
   return { power, bank, low, high };
 }
 
-/** Byl tah na svou zónu krátký? */
-export function isShort(aim: Launch): boolean {
+/** Byl tah na svou zónu krátký, nebo je na minutém hodu nejhorší, že byl dlouhý? */
+export function reach(sim: Simulation, aim: Launch): Reach {
   const { power, low } = nearestZone(aim);
-  return power < low;
+  return power < low ? 'short' : describe(sim, aim)[0] === LONG ? 'long' : null;
 }
+const LONG = 'Dlouhé';
 
 /**
  * Hláška a rada po hodu. Rada vychází z tahu `aim`, ne z odrazů míče, takže souhlasí se stopou na ukazateli:
@@ -526,7 +527,7 @@ export function describe(sim: Simulation, aim: Launch, tooSlow = false): [messag
   const depth = Math.max(low - power, power - high, 0) * 2 * RELEASE.z;
   const side = Math.max(Math.abs(aim.azimuth) - AIM_ZONE, 0) * RELEASE.z;
   const tips: [miss: number, message: string, advice: string][] = [
-    [depth, short ? (bank ? 'Krátké na desku' : 'Krátké') : 'Dlouhé', short ? 'Prodluž tah' : 'Zkrať tah'],
+    [depth, short ? (bank ? 'Krátké na desku' : 'Krátké') : LONG, short ? 'Prodluž tah' : 'Zkrať tah'],
     [side, aim.azimuth < 0 ? 'Vlevo' : 'Vpravo', aim.azimuth < 0 ? 'Miř víc doprava' : 'Miř víc doleva'],
   ];
   const wrong = tips.filter(([miss]) => miss > 0).sort((a, b) => b[0] - a[0]);

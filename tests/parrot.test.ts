@@ -11,17 +11,23 @@ it('papoušek občas přiletí dveřmi, posedí na ochozu a zase odletí', () =>
   parrot.onTalk = () => said++;
   let left = 0;
   parrot.onLeft = () => left++;
+  const exits = new Set<number>();
   let [visits, seen, flying, last] = [0, 0, 0, false];
   const minutes = 60;
   for (let t = 0; t < minutes * 60; t += 1 / 30) {
     parrot.update(1 / 30, player, true);
     if (t % 3 < 1 / 30) parrot.tease();
     const { position } = parrot.root;
-    const behindDoor = position.z < HALL.backZ && position.y < 2 || position.z < HALL.backZ - GALLERY.depth;
+    const behindDoor = position.z < HALL.backZ && position.y < 2 || position.z < HALL.backZ - GALLERY.depth && position.y < GALLERY.sill;
     if (parrot.here !== last) {
       if (parrot.here) visits++;
-      // objeví se i zmizí jedině ve tmě za dveřmi
+      // objeví se i zmizí jedině ve tmě za dveřmi nebo dole na schodech
       expect(behindDoor, `${position.toArray()}`).toBe(true);
+      // hráč ho pak volá tam, kudy odletěl
+      if (!parrot.here) {
+        expect(parrot.whereabouts.distanceTo(position)).toBeLessThan(2);
+        exits.add(Math.sign(position.x));
+      }
     }
     last = parrot.here;
     expect(parrot.root.visible).toBe(parrot.here);
@@ -30,6 +36,7 @@ it('papoušek občas přiletí dveřmi, posedí na ochozu a zase odletí', () =>
     expect(position.y).toBeLessThan(HALL.height - 1);
     if (Math.abs(position.y - GALLERY.sill) > 0.3) flying++;
   }
+  expect(exits.size).toBe(2);
   expect(visits / minutes).toBeGreaterThan(0.3);
   expect(visits / minutes).toBeLessThan(0.8);
   expect(seen / (minutes * 60 * 30)).toBeLessThan(0.35);

@@ -9,6 +9,9 @@ export interface Line {
   move?: Move;
 }
 
+/** Hod byl krátký, nebo dlouhý. */
+export type Reach = 'short' | 'long' | null;
+
 /** Volání na správce, aby rozsvítil. */
 export const CALLS: Line[] = [
   { text: 'Papoušku, rozsviť!', take: [0, 1.45] },
@@ -28,61 +31,83 @@ const ANY: Line[] = [
 const SHORT: Line[] = [
   { text: 'Das ist wenig!', take: [16.3, 1.25], move: 'wave' },
   { text: 'To je málo!', take: [17.65, 0.95], move: 'wave' },
+  { text: 'Málo!', take: [18.7, 0.95], move: 'wave' },
 ];
+const LONG: Line[] = [
+  { text: 'Moc!', take: [19.75, 0.75], move: 'wave' },
+  { text: 'To je moc!', take: [20.6, 1], move: 'wave' },
+];
+/** Míč se odrazil od obruče ven. */
+const CLOSE: Line[] = [
+  { text: 'Né!', take: [21.7, 0.8], move: 'head' },
+  { text: 'To snad není pravda!', take: [22.6, 1.4], move: 'head' },
+];
+/** Minutý hod po aspoň třech koších v řadě; říká se i míči, který z obruče vypadl. */
+const STREAK_LOST: Line[] = [
+  { text: 'Ale próč, co blbneš?!', take: [24.1, 1.7], move: 'arms' },
+  { text: 'To je škoda!', take: [25.9, 0.7], move: 'shrug' },
+];
+/** Hodí se k odrazu od obruče i ke konci série. */
+const DAMN: Line = { text: 'Doprčic!', take: [26.7, 0.85], move: 'wave' };
 /** Když hráč zavadí o láhev na polici. */
 export const BEER_TALK: Line[] = [
-  { text: 'Jdeme do béčka!', take: [18.7, 1.4] },
-  { text: 'Už se těším do besedy!', take: [20.2, 1.65] },
-  { text: 'Kdo prohraje, platí panáky!', take: [21.95, 1.95] },
+  { text: 'Jdeme do béčka!', take: [27.65, 1.4] },
+  { text: 'Už se těším do besedy!', take: [29.15, 1.65] },
+  { text: 'Kdo prohraje, platí panáky!', take: [30.9, 1.95] },
 ];
 /** Míč do koše dotancoval po obruči. */
 export const MESSY: Line[] = [
-  { text: 'Tak jsem to chtěl!', take: [24, 1.25], move: 'shrug' },
-  { text: 'Pěkně čistej!', take: [25.35, 1.2], move: 'fist' },
-  { text: 'Taková veverka!', take: [26.65, 1.1], move: 'shrug' },
+  { text: 'Tak jsem to chtěl!', take: [32.95, 1.25], move: 'shrug' },
+  { text: 'Pěkně čistej!', take: [34.3, 1.2], move: 'fist' },
+  { text: 'Taková veverka!', take: [35.6, 1.1], move: 'shrug' },
 ];
 /** Pozdrav správci, když si sedne na ochoz. */
 export const GREETINGS: Line[] = [
-  { text: 'Dobrý den, pane správče!', take: [27.85, 1.75] },
-  { text: 'Pane správče, dal bych si uzenku!', take: [29.7, 2.1] },
-  { text: 'Pane správče, jedno pivečko!', take: [31.9, 1.95] },
+  { text: 'Dobrý den, pane správče!', take: [36.8, 1.75] },
+  { text: 'Pane správče, dal bych si uzenku!', take: [38.65, 2.1] },
+  { text: 'Pane správče, jedno pivečko!', take: [40.85, 1.95] },
 ];
 /** Hráč už to chce zkusit nohou. */
 const FED_UP: Line[] = [
-  { text: 'Já se na to…', take: [33.95, 0.85], move: 'wave' },
-  { text: 'To snad není možný!', take: [34.9, 1.35], move: 'head' },
+  { text: 'Já se na to…', take: [42.9, 0.85], move: 'wave' },
+  { text: 'To snad není možný!', take: [43.85, 1.35], move: 'head' },
 ];
 const UNLUCKY: Line[] = [
-  { text: 'Ten koš je nějakej malej!', take: [36.35, 1.75], move: 'shrug' },
-  { text: 'To je tím míčem!', take: [38.2, 1.25], move: 'wave' },
-  { text: 'Teď v tom brouzdám, teď v tom brouzdám!', take: [39.55, 2.45], move: 'head' },
+  { text: 'Ten koš je nějakej malej!', take: [45.3, 1.75], move: 'shrug' },
+  { text: 'To je tím míčem!', take: [47.15, 1.25], move: 'wave' },
+  { text: 'Teď v tom brouzdám, teď v tom brouzdám!', take: [48.5, 2.45], move: 'head' },
 ];
 const RELIEF: Line[] = [
-  { text: 'Jó!', take: [42.1, 0.7], move: 'punch' },
-  { text: 'No konečně!', take: [42.9, 1.05], move: 'arms' },
+  { text: 'Jó!', take: [51.05, 0.7], move: 'punch' },
+  { text: 'No konečně!', take: [51.85, 1.05], move: 'arms' },
 ];
 /** Oslava tří, pěti a deseti košů v řadě. */
 const HOT: Line[] = [
-  { text: 'Jó, to je bomba!', take: [44.05, 1.45], move: 'punch' },
-  { text: 'Padá to tam samo!', take: [45.6, 1.25], move: 'fist' },
-  { text: 'Dneska mi to lepí!', take: [46.95, 1.4], move: 'punch' },
+  { text: 'Jó, to je bomba!', take: [53, 1.45], move: 'punch' },
+  { text: 'Padá to tam samo!', take: [54.55, 1.25], move: 'fist' },
+  { text: 'Dneska mi to lepí!', take: [55.9, 1.4], move: 'punch' },
+  { text: 'Krása střídá nádheru!', take: [57.4, 1.65], move: 'fist' },
 ];
 const HOTTER: Line[] = [
-  { text: 'To může hrát koza s prasetem!', take: [48.45, 2.05], move: 'arms' },
-  { text: 'To bych dal i po pěti pivech!', take: [50.6, 1.95], move: 'arms' },
+  { text: 'To může hrát koza s prasetem!', take: [59.15, 2.05], move: 'arms' },
+  { text: 'To bych dal i po pěti pivech!', take: [61.3, 1.95], move: 'arms' },
+  { text: 'To jsme si je dali!', take: [63.35, 1.1], move: 'arms' },
 ];
 const HOTTEST: Line[] = [
-  { text: 'Říkejte mi Michael Jordan!', take: [52.65, 1.85], move: 'arms' },
-  { text: 'Hotovej Michael Jordan!', take: [54.6, 1.65], move: 'arms' },
+  { text: 'Říkejte mi Michael Jordan!', take: [64.55, 1.85], move: 'arms' },
+  { text: 'Hotovej Michael Jordan!', take: [66.5, 1.65], move: 'arms' },
 ];
 /** Všechny nahrávky, aby se každá vystřihla jen jednou. */
-export const LINES = [...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...BEER_TALK, ...MESSY, ...GREETINGS, ...FED_UP, ...UNLUCKY, ...RELIEF, ...HOT, ...HOTTER, ...HOTTEST];
+export const LINES = [...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...LONG, ...CLOSE, ...STREAK_LOST, DAMN, ...BEER_TALK, ...MESSY, ...GREETINGS, ...FED_UP, ...UNLUCKY, ...RELIEF, ...HOT, ...HOTTER, ...HOTTEST];
 
-/** Jak často hráč okomentuje krátký hod, který skončil na přední obroučce. */
-const FRONT_CHANCE = 0.35;
-/** Krátký hod do přední obroučky; ozve se jen občas a jen když není co důležitějšího říct. */
-export function frontRim({ scored, touchedFront }: Pick<Simulation, 'scored' | 'touchedFront'>): Line | null {
-  return !scored && touchedFront && Math.random() < FRONT_CHANCE ? nextShort() : null;
+/** Jak často hráč okomentuje hod, který skončil na obroučce. */
+const RIM_CHANCE = 0.35;
+/** Míč se odrazil od obruče ven, od přední obroučky byl krátký. Ozve se jen občas, ale vždy, když na obruči zatancoval (`spatOut`). */
+export function offRim({ scored, touchedRim, touchedFront }: Pick<Simulation, 'scored' | 'touchedRim' | 'touchedFront'>, length: Reach, spatOut: boolean, last: Line | null): Line | null {
+  if (scored || !touchedRim || (!spatOut && Math.random() >= RIM_CHANCE)) return null;
+  const next = spatOut ? nextSpatOut : touchedFront ? nextShort : length === 'long' ? nextLong : nextClose;
+  const line = next();
+  return line === last ? next() : line;
 }
 
 /** Hlášky se střídají; není-li dáno, kterou začít, je první náhodná. */
@@ -90,7 +115,10 @@ export function inTurn(lines: Line[], next = Math.floor(Math.random() * lines.le
   return () => lines[next++ % lines.length];
 }
 const nextShort = inTurn(SHORT);
-const [fedUp, unlucky, relief, hot, hotter, hottest] = [FED_UP, UNLUCKY, RELIEF, HOT, HOTTER, HOTTEST].map((lines) => inTurn(lines));
+const nextClose = inTurn([...CLOSE, DAMN]);
+const nextLong = inTurn([...CLOSE, DAMN, ...LONG]);
+const nextSpatOut = inTurn([...CLOSE, DAMN, ...STREAK_LOST]);
+const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN], RELIEF, HOT, HOTTER, HOTTEST].map((lines) => inTurn(lines));
 
 /** Série košů a minutých hodů jednoho hráče a co k nim má na jazyku. */
 export class Mood {
@@ -108,7 +136,8 @@ export class Mood {
       this.made++;
       this.missed = 0;
     } else {
-      if (this.made > 0 || (this.due === fedUp && !offered)) this.due = null;
+      if (this.made > 0 || this.due === streakLost || (this.due === fedUp && !offered)) this.due = null;
+      if (this.made >= 3) this.due = streakLost;
       this.made = 0;
       this.missed++;
       if (this.missed >= 5 && this.missed % 3 === 2) this.due = unlucky;
@@ -126,11 +155,11 @@ export class Mood {
 }
 
 /** Čím hráč okomentuje hod, který minul i obruč nebo trefil roh desky; obecnou hlášku dvakrát po sobě neřekne. */
-export function remark({ scored, touchedRim, touchedBoard, touchedCorner }: Pick<Simulation, 'scored' | 'touchedRim' | 'touchedBoard' | 'touchedCorner'>, short: boolean, last: Line | null): Line | null {
+export function remark({ scored, touchedRim, touchedBoard, touchedCorner }: Pick<Simulation, 'scored' | 'touchedRim' | 'touchedBoard' | 'touchedCorner'>, length: Reach, last: Line | null): Line | null {
   if (scored) return null;
   // roh desky je vzácný a je za něj medaile, ozve se proto vždy
   if (touchedCorner) return CORNER;
   if (touchedRim) return null;
-  const options = [...ANY, touchedBoard ? BRICK : AIRBALL, ...(short ? SHORT : [])].filter((line) => line !== last);
+  const options = [...ANY, touchedBoard ? BRICK : AIRBALL, ...(length === 'short' ? SHORT : length === 'long' ? LONG : [])].filter((line) => line !== last);
   return options[Math.floor(Math.random() * options.length)];
 }

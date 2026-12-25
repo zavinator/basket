@@ -2,14 +2,14 @@ import { Vector3 } from 'three';
 import './style.css';
 import { loadDetail, wantsDetail } from './detail';
 import { Clip } from './clip';
-import { Game, isShort } from './game';
+import { Game, reach } from './game';
 import { Guide } from './guide';
 import { vibrateBasket, vibrateImpact } from './haptics';
 import { BEER, CORKBOARD, JERSEY } from './hall';
 import { aimKick, chargePower, KICK_FROM, MIN_HOLD } from './kick';
 import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
-import { BEER_TALK, CALLS, GREETINGS, MESSY, frontRim, inTurn, remark, type Line } from './lines';
-import { BALL, DT, HALL, TRIBUNE } from './physics/constants';
+import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, offRim, remark, type Line } from './lines';
+import { BALL, DT, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
 import { Music } from './music';
 import { keepOffline } from './offline';
@@ -36,8 +36,6 @@ const CLIP = ['Vrp-eLFmErI', 14, 25] as const;
 const KICK_LABEL = 'Nakopnout balon';
 /** Za jak dlouho po zavolání se rozsvítí [s]. */
 const REACTION = 0.7;
-/** Odkud správce rozsvěcí; tam se hráč při volání podívá. */
-const GALLERY_DOOR = new Vector3(1.9, 5.3, HALL.backZ);
 /** Za jak dlouho po odletu Papoušek zhasne, nejméně a nejvýš [s]. */
 const SWITCH_OFF = [2, 3.5];
 /** O kolik se smí prst na tlačítku posunout nahoru [px]. */
@@ -434,7 +432,7 @@ async function start(): Promise<void> {
         guide.hide();
       }
     }
-    shooter.watched = flying ? sim.ball.pos : call?.light ? GALLERY_DOOR : null;
+    shooter.watched = flying ? sim.ball.pos : call?.light ? parrot.whereabouts : null;
     shooter.incoming = route?.length === 1 ? sim.passLeft : null;
     const sinceRelease = shooter.update(dt);
     if (sinceRelease !== null && launch) {
@@ -518,7 +516,8 @@ async function start(): Promise<void> {
     if (kick === null && flying && judged === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
       game.record(sim, aim!, tooSlow);
       judged = 0;
-      const line = speaking() && !sim.touchedCorner ? null : remark(sim, isShort(aim!), remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : frontRim(sim));
+      const length = reach(sim, aim!);
+      const line = speaking() && !sim.touchedCorner ? null : remark(sim, length, remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : offRim(sim, length, replay.spatOut, remarked));
       // přeruší-li volání na správce, světlo se rozsvítí po ní
       if (line) say((remarked = line), !!call?.light);
       // na čas není na gesta čas, míč se vrací hned

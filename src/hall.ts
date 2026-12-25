@@ -344,10 +344,10 @@ export function buildHall(): Hall {
   box('dark', [strip - 0.12, 5.75, backZ - T - 0.05], [edge, height, backZ - T], []);
   box('dark', [edge, 5.75, deep], [edge + 0.05, height, backZ - T], []);
   for (const x of [-5.72, -5.58]) box('board', [x - 0.04, GALLERY.sill + 0.82, deep], [x + 0.04, GALLERY.sill + 0.9, deep + 0.012], ['+z', '-y']);
-  for (const [x, material] of [[-3.6, 'door'], [-1.3, 'door'], [1.9, 'dark']] as const) {
-    box(material, [x - 0.45, GALLERY.sill, deep], [x + 0.45, 6.3, deep + 0.05], ['+z', '-x', '+x'], 0.25);
+  for (const x of [-3.6, -1.3, 1.9]) {
+    box('door', [x - 0.45, GALLERY.sill, deep], [x + 0.45, 6.3, deep + 0.05], ['+z', '-x', '+x'], 0.25);
+    handle(x + 0.36, GALLERY.sill + 0.4, deep + 0.05, x - 0.44);
   }
-  for (const x of [-3.6, -1.3]) handle(x + 0.36, GALLERY.sill + 0.4, deep + 0.05, x - 0.44);
   // větrací mřížky nad dveřmi
   for (const x of [-3.6, 1.9]) {
     box('board', [x - 0.6, 6.55, deep], [x + 0.6, 6.85, deep + 0.05], ['+z', '-y'], 0.25);
@@ -376,7 +376,7 @@ export function buildHall(): Hall {
   box('curtain', [left, 0, backZ + 0.035], [doorX - 0.5, 0.07, backZ + 0.05], ['+z', '+y'], 0.3);
   box('blue', [-0.11, 2.79, backZ], [0.11, 2.95, backZ + 0.15]);
   box('dark', [-0.05, 2.7, backZ + 0.04], [0.05, 2.79, backZ + 0.12]);
-  // dveře a průchod na galerii mají modré zárubně
+  // dveře na galerii mají modré zárubně
   for (const x of [-3.6, -1.3, 1.9]) {
     box('blue', [x - 0.49, GALLERY.sill, deep], [x + 0.49, 6.34, deep + 0.03], ['+z', '+y', '-x', '+x'], 0.4);
   }

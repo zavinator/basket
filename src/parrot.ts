@@ -1,6 +1,6 @@
 import {
-  BufferAttribute, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial,
-  PlaneGeometry, Quaternion, SphereGeometry, SplineCurve, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Texture,
+  BufferAttribute, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial,
+  PlaneGeometry, Quaternion, SphereGeometry, SplineCurve, TorusGeometry, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GALLERY, HALL } from './physics/constants';
@@ -39,10 +39,10 @@ const SEAT = 0.15;
 const UPRIGHT = 0.87;
 /** O kolik jsou nohy před středem těla (před zvětšením). */
 const LEGS = 0.02;
-/** Cesty dovnitř, začínají ve tmě za dveřmi: pootevřené dveře u tribuny a tmavé dveře na ochozu. */
+/** Cesty dovnitř, začínají schované: ve tmě za pootevřenými dveřmi u tribuny a dole na schodech vlevo od ochozu, odkud vyletí za květinami. */
 const ROUTES = [
   [v(8.98, 1.35, HALL.backZ - 0.5), v(8.98, 1.6, HALL.backZ + 0.4), v(8.9, 2.6, -1.3), v(7.9, 4, 0.2), v(5.6, 5, 1.4), v(3.3, 5.5, 0.7)],
-  [v(1.9, 5.45, HALL.backZ - GALLERY.depth - 0.5), v(1.9, 5.6, HALL.backZ - GALLERY.depth + 0.5)],
+  [v(-7.15, 4.5, HALL.backZ - 3.5), v(-7.1, 5.8, HALL.backZ - 2.3), v(-6.3, 5.9, HALL.backZ - 1.7)],
 ];
 
 const RED = '#c4120c';
@@ -305,19 +305,42 @@ function headPlumage(): BufferGeometry {
   return plumage.build();
 }
 
+/** Kulaté brýle správce: střed skla a kam je natočené (před zvětšením), poloměr skla a tloušťka obroučky. */
+const GLASSES = { x: 0.038, y: 0.014, z: 0.06, turn: 0.5, radius: 0.0225, wire: 0.0028 };
+
+/** Přesune díl do roviny skla na straně `x`. */
+const inFrame = (g: BufferGeometry, x: number) => g.rotateY(x * GLASSES.turn).translate(x * GLASSES.x, GLASSES.y, GLASSES.z);
+
+function frames(): BufferGeometry {
+  const { x: out, y, z, turn, radius, wire } = GLASSES;
+  const color = '#0d0b0a';
+  const tube = (path: Vector3[]) => paint(new TubeGeometry(new CatmullRomCurve3(path), 12, wire * 0.85, 8), color);
+  const [dx, dz] = [radius * Math.cos(turn), radius * Math.sin(turn)];
+  return mergeGeometries([
+    // můstek přes kořen zobáku a nožičky podél hlavy
+    tube([v(dx - out, y + 0.006, z + dz), v(0, y + 0.024, z + dz + 0.004), v(out - dx, y + 0.006, z + dz)]),
+    ...[-1, 1].flatMap((x) => [
+      inFrame(paint(new TorusGeometry(radius, wire, 8, 32), color), x),
+      tube([v(x * (out + dx), y + 0.004, z - dz), v(x * 0.055, y + 0.007, 0.02), v(x * 0.04, y + 0.004, -0.02)]),
+    ]),
+  ]);
+}
+
 export class Parrot {
   readonly root = new Group();
   /** Zavolá se, když začne mluvit, s pořadím náhodně vybrané nahrávky. */
   onTalk: ((take: number) => void) | null = null;
   /** Zavolá se, když si sedne na ochoz. */
   onSeated: (() => void) | null = null;
-  /** Zavolá se, když zmizí za dveřmi. */
+  /** Zavolá se, když zmizí za dveřmi nebo na schodech. */
   onLeft: (() => void) | null = null;
   /** Která místa na ochozu jsou teď na obrazovce vidět; sedne si na některé z nich. */
   inView: (place: Vector3) => boolean = () => true;
   /** Kde má hlavu; podle toho se na něj kliká a kreslí se bublina. */
   readonly head = new Vector3();
 
+  /** Kudy naposled odletěl. */
+  private exit = ROUTES[1][1];
   private state: 'away' | 'arriving' | 'watching' | 'leaving' = 'away';
   /** Kolik zbývá do příletu nebo odletu [s]. */
   private wait = between(FIRST);
@@ -381,6 +404,11 @@ export class Parrot {
     this.jaw = new Mesh(horn(0.03, 0.95, 0.02, '#1a1816', true), skin);
     this.jaw.position.set(0, -0.024, 0.04);
     this.skull.add(this.jaw);
+    const lenses = mergeGeometries([-1, 1].map((x) => inFrame(new CircleGeometry(GLASSES.radius, 24), x)));
+    this.skull.add(
+      new Mesh(frames(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.3 })),
+      new Mesh(lenses, new MeshStandardMaterial({ color: '#dfeeff', roughness: 0.08, transparent: true, opacity: 0.16, side: DoubleSide, depthWrite: false })),
+    );
 
     this.legs.add(new Mesh(feet(), skin), new Mesh(thighPlumage(), plume));
 
@@ -402,6 +430,11 @@ export class Parrot {
 
   get seated(): boolean {
     return this.state === 'watching';
+  }
+
+  /** Kam se dívat, když na něj někdo volá: na něj, nebo kudy odletěl. */
+  get whereabouts(): Vector3 {
+    return this.here ? this.head : this.exit;
   }
 
   get talking(): boolean {
@@ -433,7 +466,7 @@ export class Parrot {
 
   /** `watched` je míč; `invited` dovolí nový přílet. Hlas běží i při zpomaleném záběru normálně, podle `real`. */
   update(dt: number, watched: Vector3, invited: boolean, real = dt): void {
-    // domluví, i když mezitím zmizel za dveřmi
+    // domluví, i když mezitím zmizel
     if (this.spoken !== null && (this.spoken += real) > TALK) this.spoken = null;
     if (this.state === 'away') {
       if (!invited || (this.wait -= dt) > 0) return;
@@ -453,8 +486,8 @@ export class Parrot {
     const choice = visible.length ? visible : places;
     const perch = choice[Math.floor(Math.random() * choice.length)];
     const gate = Math.floor(Math.random() * ROUTES.length);
-    // z haly přilétá na ochoz zepředu, od dveří na ochozu zezadu
-    const approach = gate === 0 ? v(perch.x + 0.3, LEDGE + 0.5, -1.5) : v((perch.x + 1.9) / 2, LEDGE + 0.55, HALL.backZ - 1);
+    // z haly přilétá na ochoz zepředu, od schodů zezadu
+    const approach = gate === 0 ? v(perch.x + 0.3, LEDGE + 0.5, -1.5) : v((perch.x - 6.3) / 2, LEDGE + 0.7, HALL.backZ - 1.1);
     this.take([...ROUTES[gate], approach, perch], 'arriving');
     this.path.getTangent(0, this.ahead);
     this.yaw = Math.atan2(this.ahead.x, this.ahead.z);
@@ -466,7 +499,8 @@ export class Parrot {
   private leave(): void {
     const from = this.root.position.clone();
     const gate = Math.floor(Math.random() * ROUTES.length);
-    const start = gate === 0 ? v(from.x + 0.3, LEDGE + 0.45, -1.6) : v((from.x + 1.9) / 2, LEDGE + 0.5, HALL.backZ - 1);
+    const start = gate === 0 ? v(from.x + 0.3, LEDGE + 0.45, -1.6) : v((from.x - 6.3) / 2, LEDGE + 0.7, HALL.backZ - 1.1);
+    this.exit = ROUTES[gate][1];
     this.take([from, start, ...[...ROUTES[gate]].reverse()], 'leaving');
   }
 

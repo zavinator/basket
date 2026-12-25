@@ -2,6 +2,13 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 25. 12. 2026 23:25
+
+- 10 nových hlášek: k sérii košů i jejímu konci, ke krátkým a dlouhým hodům a k míčům, které vyskočí z obruče
+- Správce Papoušek nosí brýle a odlétá po schodech vedle ochozu nebo přes tribunu
+- Při volání na správce se hráč otočí tam, kam Papoušek odletěl
+- Na ochozu nad košem přibyly třetí dveře
+
 ## 25. 12. 2026 22:22
 
 - Hráč po hodu dává najevo radost i vztek: zatne pěst, zvedne ruce nebo se chytí za hlavu

@@ -83,6 +83,16 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Taková veverka! | `--length 1.9 --seed 62 --count 8` | 0 |
 | Jó! (začátek z „Jó! Dal jsem koš!“) | `--length 2.2 --seed 81 --count 8` | 7 |
 | Jó, to je bomba! (začátek z „Jó, to je bomba! Dal jsem koš!“) | `--length 3 --seed 95 --count 8` | 6 |
+| Málo! (začátek z „Málo! To nedoletělo!“) | `--length 2.5 --seed 124 --count 8` | 2 |
+| Né! (začátek z „Nééé! Zase vedle!“) | `--length 2.6 --seed 121 --count 8` | 5 |
+| To snad není pravda! (začátek z „To snad není pravda! To byl koš!“) | `--length 3.4 --seed 127 --count 8` | 5 |
+| Krása střídá nádheru! (začátek z „Krása střídá nádheru! Dal jsem koš!“) | `--length 3.5 --seed 129 --count 8` | 2 |
+| To jsme si je dali! (začátek z „To jsme si je dali! Dal jsem koš!“) | `--length 3.2 --seed 131 --count 8` | 7 |
+| Moc! (začátek z „Móóc! To přeletělo!“) | `--length 2.7 --seed 143 --count 8` | 3 |
+| To je moc! (začátek z „To je moc! Zase vedle!“) | `--length 2.7 --seed 144 --count 8` | 0 |
+| Ale próč, co blbneš?! | `--length 1.7 --seed 160 --count 8` | 2 |
+| Doprčic! (začátek z „Doprčic! To byl koš!“) | `--length 2.7 --seed 181 --count 8` | 7 |
+| To je škoda! (začátek z „To je škoda! To byl koš!“) | `--length 3 --seed 184 --count 8` | 7 |
 | Dobrý den, pane správče! | `--length 1.7 --seed 41 --count 8` | 7 |
 | Pane správče, dal bych si uzenku! | `--length 2.15 --seed 41 --count 8` | 2 |
 | Pane správče, jedno pivečko! | `--length 1.95 --seed 41 --count 8` | 3 |

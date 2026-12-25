@@ -90,6 +90,11 @@ export class Replay {
     return scoredAt !== null && (rimHits >= 3 || scoredAt - (firstTouch ?? scoredAt) > 0.7 || (sim.touchedBoard && rimHits >= 2));
   }
 
+  /** Míč na obruči zatancoval, ale vypadl ven. */
+  get spatOut(): boolean {
+    return this.scoredAt === null && this.rimHits >= 3;
+  }
+
   /** Volá se chvíli po vyhodnocení hodu; vrátí true, když se začne přehrávat. */
   start(sim: Simulation, spin: boolean): boolean {
     this.sinceLast++;
