@@ -9,14 +9,16 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { skyLight, type Daytime, type Sky } from './daylight';
+import { skyLight, type Sky } from './daylight';
 import { Floor } from './floor';
 import { applyLight, buildHall, LAMP_STEP, LAMPS, PANEL, metric, SCOREBOARDS, SIGNS, WINDOW, WIRES, type HallMaterial } from './hall';
 import lightUrl from './hall_light.bin?url';
 import { BALL, BOARD_Z, BOXES, HALL, MIDDLE, NET, RIM, SCOREBOARD, SHELVES, SIDE_BOARD } from './physics/constants';
 import { Net } from './physics/net';
+import { step, track } from './progress';
 import type { Replay } from './replay';
 import { SILHOUETTES } from './silhouettes';
+import { load, save } from './storage';
 import {
   ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, deckPaint, lacquer, sign, speckle, twine, weave, wireCell,
 } from './textures';
@@ -46,6 +48,8 @@ export function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   renderer.toneMappingExposure = 1.28;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  // dotaz na chyby čeká na dokončení překladu, takže by zdržoval načítání
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   return renderer;
 }
 
@@ -56,8 +60,10 @@ export interface World {
   net: NetView;
   floor: Floor;
   scoreboard: Scoreboard;
-  /** Nastaví světlo za okny podle vybrané denní doby; sám pozná, že se nic podstatného nezměnilo. */
-  setTime(daytime: Daytime): void;
+  /** Přeloží shadery a zachytí okolí pro odlesky; volá se, až když je ve scéně i hráč. */
+  prepare(camera: PerspectiveCamera): Promise<void>;
+  /** Nastaví světlo za okny podle času; sám pozná, že se nic podstatného nezměnilo. */
+  updateSky(): void;
   /** Textury, které mají i jemnější verzi. */
   textures: Map<string, Texture>;
 }
@@ -65,11 +71,12 @@ export interface World {
 export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const loader = new TextureLoader().setPath(ASSETS);
   const [light, planks, plywood, plaster] = await Promise.all([
-    fetchAsset(lightUrl),
-    loader.loadAsync('floor_wood.webp'),
-    loader.loadAsync('plywood.webp'),
-    loader.loadAsync('plaster_nor.webp'),
+    track('Stahuji osvětlení haly', 1050, fetchAsset(lightUrl)),
+    track('Stahuji palubovku', 840, loader.loadAsync('floor_wood.webp')),
+    track('Stahuji obložení haly', 150, loader.loadAsync('plywood.webp')),
+    track('Stahuji obložení haly', 20, loader.loadAsync('plaster_nor.webp')),
   ]);
+  await step('Stavím halu', 0);
 
   const scene = new Scene();
   scene.background = new Color('#0b0c0e');
@@ -106,21 +113,35 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   // okolí pro odlesky a rozptýlené světlo na hráči, míči a koši je hala sama
   const hallOnly = [...scene.children];
   let surroundings: WebGLRenderTarget | null = null;
-  const reflectHall = () => {
-    const others = scene.children.filter((o) => o.visible && !hallOnly.includes(o));
-    for (const o of others) o.visible = false;
+  const capture = (from: Scene) => {
     const pmrem = new PMREMGenerator(renderer);
-    const next = pmrem.fromScene(scene, 0, 0.1, 50, { position: PROBE });
+    const next = pmrem.fromScene(from, 0, 0.1, 50, { position: PROBE });
     pmrem.dispose();
-    for (const o of others) o.visible = true;
     surroundings?.dispose();
     surroundings = next;
     scene.environment = next.texture;
   };
-  reflectHall();
+  const reflectHall = () => {
+    const others = scene.children.filter((o) => o.visible && !hallOnly.includes(o));
+    for (const o of others) o.visible = false;
+    capture(scene);
+    for (const o of others) o.visible = true;
+  };
   scene.environmentIntensity = 0.75;
-  const setTime = (daytime: Daytime) => {
-    const next = skyLight(new Date(), daytime);
+  const prepare = async (camera: PerspectiveCamera) => {
+    // s prázdným okolím mají shadery už konečnou podobu, bez něj by se překládaly dvakrát
+    capture(new Scene());
+    // stejný druh cíle, do jakého se pak kreslí; přímo na plátno by vznikly jiné shadery
+    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
+    renderer.setRenderTarget(target);
+    const compiled = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await compiled;
+    target.dispose();
+    reflectHall();
+  };
+  const updateSky = () => {
+    const next = skyLight(new Date());
     if (next.every((v, i) => Math.abs(v - sky[i]) < 0.03)) return;
     sky = next;
     applyLight(hall.parts, light, sky);
@@ -151,7 +172,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const net = new NetView();
   scene.add(net.mesh);
   const textures = new Map([['floor_wood.webp', planks], ['plywood.webp', plywood], ['plaster_nor.webp', plaster]]);
-  return { scene, ball, rim, net, floor, scoreboard, textures, setTime };
+  return { scene, ball, rim, net, floor, scoreboard, textures, prepare, updateSky };
 }
 
 /** Rozdělí geometrii půlicí čárou; polovinu haly za kamerou pak karta vůbec nekreslí. */
@@ -523,15 +544,44 @@ const DEVELOP = `
   tone *= 1.0 - 0.28 * pow(length(vUv - 0.5) * 1.414, 3.0);
   gl_FragColor.rgb = tone + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;`;
 
+/**
+ * Stupně kvality. Hra začíná na plné a ubírá jen tehdy, když zařízení nestíhá; po klidné chvíli zase zkusí přidat.
+ * `thrifty` překresluje odraz v podlaze a stíny střídavě, každý druhý snímek, což není poznat; `plain` vypne záři a vyhlazení hran.
+ */
+const LEVELS: { scale: number; thrifty?: boolean; plain?: boolean }[] = [
+  { scale: 1 },
+  { scale: 1, thrifty: true },
+  { scale: 0.8, thrifty: true },
+  { scale: 0.8, thrifty: true, plain: true },
+  { scale: 0.6, thrifty: true, plain: true },
+  { scale: 0.42, thrifty: true, plain: true },
+];
+const LEVEL_KEY = 'basket.quality';
+/** Jak dlouho musí hra běžet plynule, než zkusí o stupeň lepší kvalitu [s]. */
+const RETRY = 10;
+
 /** Vykreslení snímku: odraz v podlaze, scéna, záře svítidel a převod barev. */
 export class View {
   private readonly composer: EffectComposer;
   private readonly bloom = new UnrealBloomPass(new Vector2(1, 1), 0.07, 0.5, 3);
-  /** Násobek rozlišení; při nízkém FPS se snižuje. */
-  private quality = 1;
+  /** Pořadí v `LEVELS`; slabší zařízení začne tam, kde minule skončilo. */
+  private level = Math.min(Number(load(LEVEL_KEY) ?? 0) || 0, LEVELS.length - 1);
+  /** Nejlepší stupeň, který má ještě smysl zkoušet. */
+  private best = 0;
+  /** Právě zkouší lepší stupeň, než na kterém hra běžela plynule. */
+  private trying = false;
+  /** Ubírání nepomáhá, kvalita se už nemění. */
+  private locked = false;
+  private changing = false;
+  /** Čas strávený pod 45 FPS [s] a počet jeho snímků. */
   private slow = 0;
-  private resizing = false;
+  private slowFrames = 0;
+  /** Průměrný snímek před prvním ubráním [s]. */
+  private pace = 0;
   private smooth = 0;
+  private odd = false;
+  /** Odkud je zachycený současný odraz v podlaze. */
+  private readonly mirroredFrom = new Vector3();
   /** Zavolá se jednou, když hra běží 3 s plynule v plném rozlišení. */
   onSmooth: (() => void) | null = null;
   private readonly postponed: (() => void)[] = [];
@@ -545,16 +595,35 @@ export class View {
       .replace('// tone mapping', 'gl_FragColor.rgb *= vec3(0.96, 1.0, 1.09);')
       .replace(/#endif\s*\}\s*$/, `#endif\n${DEVELOP}\n}`);
     this.composer.addPass(output);
+    this.apply();
+  }
+
+  /** Šetří se, protože zařízení nestíhá. */
+  get thrifty(): boolean {
+    return !!LEVELS[this.level].thrifty;
+  }
+
+  private apply(): void {
+    const { plain } = LEVELS[this.level];
+    this.renderer.shadowMap.autoUpdate = !this.thrifty;
+    this.bloom.enabled = !plain;
+    for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      target.samples = plain ? 0 : 4;
+      target.dispose();
+    }
+    this.resize();
   }
 
   resize(): void {
-    const ratio = Math.min(devicePixelRatio, isPhone ? 1.75 : 2) * this.quality;
+    const ratio = Math.min(devicePixelRatio, isPhone ? 1.75 : 2) * LEVELS[this.level].scale;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.composer.setPixelRatio(ratio);
     this.composer.setSize(innerWidth, innerHeight);
     const mirror = ratio * (isPhone ? 0.4 : 0.75);
     this.world.floor.resize(innerWidth * mirror, innerHeight * mirror);
+    // odraz v nové velikosti je prázdný, musí se hned překreslit
+    this.mirroredFrom.setScalar(Infinity);
   }
 
   /** Odloží práci, která na chvíli zastaví obraz (nahrání textury, změna rozlišení), na dobu mimo hod. */
@@ -568,25 +637,72 @@ export class View {
   }
 
   render(dt: number): void {
-    this.world.floor.reflect(this.renderer, this.world.scene, this.camera);
+    const { thrifty, camera, renderer } = this;
+    this.odd = !this.odd;
+    // po střihu by v podlaze zůstal odraz z původního místa kamery
+    if (!thrifty || this.odd || camera.position.distanceTo(this.mirroredFrom) > 0.3) {
+      this.world.floor.reflect(renderer, this.world.scene, camera);
+      this.mirroredFrom.copy(camera.position);
+    }
+    if (thrifty) renderer.shadowMap.needsUpdate = !this.odd;
     this.composer.render(dt);
-    this.smooth = dt < 1 / 50 && this.quality === 1 ? this.smooth + dt : 0;
-    if (this.smooth > 3) {
+    this.measure(dt);
+  }
+
+  /** Sleduje plynulost a podle ní volí stupeň kvality. */
+  private measure(dt: number): void {
+    this.smooth = dt < 1 / 50 ? this.smooth + dt : Math.max(0, this.smooth - 10 * dt);
+    if (this.smooth > 3 && this.level === 0) {
       this.onSmooth?.();
       this.onSmooth = null;
     }
-    // déle než 2 s pod 45 FPS: ubrat rozlišení
-    this.slow = dt > 1 / 45 ? this.slow + dt : Math.max(0, this.slow - dt);
-    if (this.slow > 2 && this.quality > 0.5 && !this.resizing) {
-      this.quality *= 0.8;
-      this.resizing = true;
-      // má přednost před texturami; dokud se neprovede, dál se neubírá
-      this.postponed.unshift(() => {
-        this.resize();
-        this.resizing = false;
-        this.slow = 0;
-      });
+    if (dt > 1 / 45) {
+      this.slow += dt;
+      this.slowFrames++;
+    } else if ((this.slow -= dt) < 0) {
+      this.slow = this.slowFrames = 0;
     }
+    if (this.changing || this.locked) return;
+    if (this.slow > 2) this.lower(2 / this.slowFrames);
+    else if (this.smooth > RETRY) {
+      this.smooth = 0;
+      this.trying = false;
+      save(LEVEL_KEY, String(this.level));
+      if (this.level > this.best) {
+        this.trying = true;
+        this.change(this.level - 1);
+      }
+    }
+  }
+
+  /** Ubere kvalitu; čím delší je průměrný snímek `pace` [s], tím víc najednou. */
+  private lower(pace: number): void {
+    if (this.trying) this.best = this.level + 1;
+    this.trying = false;
+    this.pace ||= pace;
+    const last = LEVELS.length - 1;
+    if (this.level < last) {
+      const next = Math.min(last, this.level + (pace > 0.04 ? 3 : pace > 0.03 ? 2 : 1));
+      save(LEVEL_KEY, String(next));
+      this.change(next);
+    } else if (pace > 0.9 * this.pace) {
+      // ubírání nepomohlo: snímky omezuje úsporný režim telefonu nebo procesor, kvalita se proto vrátí
+      this.locked = true;
+      save(LEVEL_KEY, '1');
+      this.change(1);
+    }
+  }
+
+  /** Změna na chvíli zastaví obraz, proto počká na dobu mimo hod; má přednost před texturami. */
+  private change(level: number): void {
+    this.changing = true;
+    this.postponed.unshift(() => {
+      this.level = level;
+      this.apply();
+      this.changing = false;
+      this.smooth = 0;
+      this.slow = this.slowFrames = 0;
+    });
   }
 }
 

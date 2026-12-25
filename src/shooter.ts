@@ -6,6 +6,7 @@ import { RELEASE } from './input';
 import { KICK_DROP, KICK_END, KICK_HIT, KICK_READY, kickBall, kickPose } from './kick';
 import { BALL } from './physics/constants';
 import { launchVelocity, type Launch } from './physics/simulation';
+import { track } from './progress';
 import { ASSETS, fetchAsset } from './scene';
 import { playerMaterial } from './skin';
 import { basis, JointHelper, Limb, rotateWorld, setWorldQuat, worldPos, worldQuat } from './skeleton';
@@ -187,14 +188,14 @@ export class Shooter {
   async load(): Promise<void> {
     const loader = new TextureLoader().setPath(ASSETS);
     const load = async (name: string, srgb = false): Promise<Texture> => {
-      const t = await loader.loadAsync(`player_${name}.webp`);
+      const t = await track('Stahuji hráče', 100, loader.loadAsync(`player_${name}.webp`));
       if (srgb) t.colorSpace = SRGBColorSpace;
       t.anisotropy = 8;
       this.textures.set(`player_${name}.webp`, t);
       return t;
     };
     const [data, bodyColor, bodyNormal, headColor, headNormal] = await Promise.all([
-      fetchAsset(`${ASSETS}player.fbx`),
+      track('Stahuji hráče', 540, fetchAsset(`${ASSETS}player.fbx`)),
       load('body_color', true), load('body_normal'), load('head_color', true), load('head_normal'),
     ]);
     // model odkazuje na původní textury TGA; nahrazují je naše, proto se nestahují

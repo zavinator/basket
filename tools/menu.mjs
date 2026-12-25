@@ -29,7 +29,7 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   };
   await page.goto(url);
   await page.locator('#start').waitFor();
-  const inside = await page.evaluate(() => ['title', 'levels', 'rounds', 'start'].every((id) => {
+  const inside = await page.evaluate(() => ['title', 'levels', 'rounds', 'start', 'news-open'].every((id) => {
     const r = document.getElementById(id).getBoundingClientRect();
     return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
   }));

@@ -32,6 +32,8 @@ const MAGNUS = (0.5 * AIR_DENSITY * AREA * BALL.magnusSlope * BALL.radius) / BAL
 /** Pod touto rychlostí nárazu [m/s] se míč už neodráží. */
 const REST_SPEED = 0.12;
 const ROLLING_DECAY = 0.25;
+/** Do tohoto součtu nárazů [m/s] míč obruč na cestě dovnitř jen lízne; při 3 m/s už propadne dřív než za desetinu vteřiny. */
+const GRAZE = 3;
 
 const acc = new Vector3();
 const tmp = new Vector3();
@@ -65,6 +67,13 @@ export class Simulation {
   floorHits = 0;
   touchedHoop = false;
   touchedBoard = false;
+  /** Součet rychlostí nárazů do koše [m/s]. */
+  private knocks = 0;
+  /** Míč šel rovnou dovnitř: desky se nedotkl a obruč nanejvýš líznul, takže se od ní viditelně neodrazil. */
+  get clean(): boolean {
+    return !this.touchedBoard && this.knocks <= GRAZE;
+  }
+
   /** Zbývající čas přihrávky zpět střelci [s]. */
   passLeft = 0;
   /** Hlášení nárazu s rychlostí kolmo k povrchu [m/s]. */
@@ -86,7 +95,7 @@ export class Simulation {
   resetShot(): void {
     this.time = 0;
     this.floorHits = 0;
-    this.passLeft = 0;
+    this.passLeft = this.knocks = 0;
     this.scored = this.throughNet = this.touchedHoop = this.touchedBoard = this.inHoop = this.fromBelow = false;
   }
 
@@ -197,6 +206,7 @@ export class Simulation {
     const vn = vel.dot(normal) - surfaceVel.dot(normal);
     const bounces = vn < -REST_SPEED;
     if (bounces) this.onImpact?.(kind, -vn);
+    if (bounces && kind !== 'floor') this.knocks -= vn;
     if (vn < 0) {
       const jn = -(1 + (bounces ? s.restitution : 0)) * vn / (inverseBall + (rim?.inverseMass(point, normal) ?? 0));
       arm.copy(normal).multiplyScalar(-BALL.radius);

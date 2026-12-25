@@ -25,17 +25,8 @@ const SKY: [altitude: number, sky: Sky][] = [
   [18, [1, 1, 1]],
 ];
 
-/** Denní doby, které si hráč může vybrat místo té skutečné, a výška slunce při nich [°]. */
-export const DAYTIMES = {
-  auto: { label: 'podle času', altitude: null },
-  day: { label: 'den', altitude: 40 },
-  dusk: { label: 'soumrak', altitude: -1 },
-  night: { label: 'noc', altitude: -20 },
-} as const;
-export type Daytime = keyof typeof DAYTIMES;
-
-export function skyLight(date: Date, daytime: Daytime = 'auto'): Sky {
-  const altitude = DAYTIMES[daytime].altitude ?? sunAltitude(date);
+export function skyLight(date: Date): Sky {
+  const altitude = sunAltitude(date);
   const next = SKY.findIndex(([a]) => a > altitude);
   if (next === 0) return SKY[0][1];
   if (next < 0) return SKY[SKY.length - 1][1];

@@ -9,7 +9,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: non
   position: fixed; inset: 0; pointer-events: none;
   padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 }
-.row { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.row { display: grid; justify-items: start; gap: 8px; }
 #tally { display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 12px; background: var(--ink); border: 1px solid var(--edge); border-radius: 16px; }
 #score {
   min-width: 58px; padding: 6px 10px; border-radius: 10px; background: var(--orange); color: #1b1206; text-align: center;
@@ -22,7 +22,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: non
 #dots .current { border-color: #fff; background: #fff; }
 #dots .made { background: #4fdc83; border-color: #4fdc83; }
 #dots .missed { background: #ff6a5c; border-color: #ff6a5c; }
-#controls { flex: none; display: grid; justify-items: end; gap: 8px; }
+#controls { display: flex; gap: 8px; }
 #controls button {
   pointer-events: auto; white-space: nowrap; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px;
   font-size: 15px; color: #fff; background: var(--ink); border: 1px solid var(--edge); border-radius: 12px;
@@ -37,7 +37,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: non
 }
 #hint { position: absolute; left: 0; right: 0; bottom: max(22px, env(safe-area-inset-bottom)); margin: auto; width: fit-content; padding: 8px 18px; border-radius: 99px; background: var(--ink); font-weight: 600; }
 #message {
-  position: absolute; left: 0; right: 0; top: max(15%, 128px); margin: auto; width: fit-content; padding: 10px 28px 12px; border-radius: 18px;
+  position: absolute; left: 0; right: 0; top: max(17%, 150px); margin: auto; width: fit-content; padding: 10px 28px 12px; border-radius: 18px;
   background: var(--ink); border: 1px solid var(--edge); text-align: center; font-size: clamp(30px, 7vmin, 52px); line-height: 1.15; font-weight: 800;
   opacity: 0; transform: translateY(8px) scale(.96); transition: opacity .2s, transform .2s;
 }
@@ -58,28 +58,40 @@ body.closeup #hud, body.closeup #guide { visibility: hidden; }
 #message.made { color: #6ff0a0; border-color: #4fdc8399; }
 
 #panel { position: fixed; inset: 0; display: grid; overflow-y: auto; touch-action: pan-y; background: #0d101480; padding: 16px; text-align: center; }
-#panel > div { margin: auto; max-width: 460px; padding: 28px 26px; background: #10141be6; border: 1px solid var(--edge); border-top: 4px solid var(--orange); border-radius: 22px; box-shadow: 0 18px 60px #0009; }
-#panel h1 { font-size: clamp(34px, 9vmin, 54px); line-height: 1.1; font-weight: 800; }
-#panel p { max-width: 36ch; margin: 12px auto 22px; color: #dfe3e8; }
-fieldset { border: 0; padding: 0; margin: 0 auto 18px; display: flex; justify-content: center; gap: 8px; }
-fieldset legend { margin: 0 auto 8px; font-size: 14px; color: #dfe3e8; }
-fieldset label { position: relative; padding: 11px 14px; border: 2px solid #ffffff4d; border-radius: 12px; cursor: pointer; font-weight: 600; white-space: nowrap; }
+#panel > div { margin: auto; max-width: 460px; padding: 22px 26px; background: #10141be6; border: 1px solid var(--edge); border-top: 4px solid var(--orange); border-radius: 22px; box-shadow: 0 18px 60px #0009; }
+#panel h1 { font-size: clamp(30px, 9vmin, 50px); line-height: 1.1; font-weight: 800; }
+#panel p { max-width: 36ch; margin: 10px auto 16px; color: #dfe3e8; }
+#panel p:empty { display: none; }
+fieldset { border: 0; padding: 0; margin: 14px auto 0; display: flex; justify-content: center; gap: 8px; }
+fieldset legend { margin: 0 auto 6px; font-size: 14px; color: #dfe3e8; }
+fieldset label { position: relative; padding: 9px 14px; border: 2px solid #ffffff4d; border-radius: 12px; cursor: pointer; font-weight: 600; white-space: nowrap; }
 fieldset input { position: absolute; opacity: 0; }
 fieldset label:has(:checked) { border-color: var(--orange); background: #ff9a3d3d; }
 fieldset label:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; }
 button { font: 700 18px system-ui, sans-serif; color: #1b1206; background: var(--orange); border: 0; border-radius: 12px; padding: 15px 44px; cursor: pointer; }
 button:hover { background: #ffad61; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-button.quiet { display: block; margin: 12px auto 0; padding: 10px 20px; font-size: 16px; color: #fff; background: #ffffff1f; }
+button.quiet { padding: 10px 20px; font-size: 16px; color: #fff; background: #ffffff1f; }
 button.quiet:hover { background: #ffffff33; }
-#rounds { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 8px; }
+#rounds { display: grid; grid-template-columns: repeat(3, 1fr); }
 #rounds legend { padding: 0; }
-#rounds label:last-child { grid-column: 1 / -1; }
-#extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin: 0 0 14px; font-size: 15px; color: #dfe3e8; }
-#extras label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-#daytime select { padding: 6px 8px; font: inherit; color: #fff; background: #262d38; border: 1px solid var(--edge); border-radius: 9px; cursor: pointer; }
+#more { display: flex; justify-content: center; gap: 10px; margin: 12px 0; }
+#replays { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 15px; color: #dfe3e8; cursor: pointer; }
+#quit { display: block; margin: 12px auto 0; }
+#help-list { margin: 14px 0 18px; padding: 0; list-style: none; text-align: left; color: #dfe3e8; }
+#help-list li { margin-top: 10px; }
+#help-list b { color: #fff; }
+#loading { width: min(100%, 360px); }
+#loading-bar { height: 12px; margin: 20px 0 0; border-radius: 6px; background: #ffffff24; overflow: hidden; }
+/* pruh se přelévá, aby i při delším kroku bylo vidět, že se něco děje */
+#loading-bar::before {
+  content: ''; display: block; width: max(4%, var(--done, 0%)); height: 100%; border-radius: 6px; transition: width .35s;
+  background: linear-gradient(100deg, var(--orange) 40%, #ffd9ab 50%, var(--orange) 60%) 0 / 300% 100%; animation: shine 1.4s linear infinite;
+}
+@keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+#panel #loading-text { margin-bottom: 0; }
 #replays input { width: 18px; height: 18px; accent-color: var(--orange); }
-#panel #mode-text { margin: 0 auto 16px; font-size: 15px; min-height: 1.4em; }
+#panel #mode-text { margin: 8px auto 12px; font-size: 15px; }
 
 .medal {
   flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; font: 800 17px system-ui, sans-serif;
@@ -110,8 +122,7 @@ button.quiet:hover { background: #ffffff33; }
 #toast small { color: #ffd760; font-weight: 700; }
 #toast b, #toast span { display: block; line-height: 1.25; }
 #toast span { font-size: 14px; color: #dfe3e8; }
-#start { margin-top: 6px; }
-button.link { display: block; margin: 14px auto -8px; padding: 6px 10px; font-size: 13px; font-weight: 500; color: #cfd5dc; background: none; }
+button.link { display: block; margin: 8px auto -8px; padding: 6px 10px; font-size: 13px; font-weight: 500; color: #cfd5dc; background: none; }
 button.link:hover { color: #fff; background: none; text-decoration: underline; }
 #news-list { margin: 14px 0 18px; text-align: left; max-height: 52vh; overflow-y: auto; touch-action: pan-y; }
 #news-list h2 { font-size: 16px; color: var(--orange); }
@@ -123,32 +134,28 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
 @media (max-width: 420px) {
   #tally { gap: 10px; padding: 8px 12px 8px 8px; }
   #score { min-width: 48px; font-size: 34px; }
-  #controls { position: absolute; right: max(14px, env(safe-area-inset-right)); }
-  #controls #menu { min-height: 64px; }
-  fieldset label { padding: 10px 6px; font-size: 15px; }
-  #panel > div { padding: 20px 14px; }
-  #levels label { padding: 10px 14px; }
+  fieldset label { padding: 9px 6px; font-size: 15px; }
+  #panel > div { padding: 12px 14px 14px; }
+  #levels label { padding: 9px 14px; }
   button.link { padding: 6px 0; font-size: 12px; white-space: nowrap; }
 }
-/* telefon na šířku: málo výšky, hláška vlevo mimo koš */
-@media (max-height: 480px) {
-  #controls { grid-auto-flow: column; }
-  #controls #camera { order: -1; }
-  #message { left: max(14px, env(safe-area-inset-left)); right: auto; top: 92px; }
+/* telefon na šířku: málo výšky, hláška vlevo pod tlačítky, mimo koš */
+@media (max-height: 480px) and (min-width: 560px) {
+  #message { left: max(14px, env(safe-area-inset-left)); right: auto; top: 148px; }
   #panel { padding: 6px; }
-  #panel > div { max-width: 640px; padding: 10px 14px; }
-  #panel h1 { font-size: 28px; }
+  #panel > div { max-width: 640px; padding: 8px 14px; }
+  #panel h1 { font-size: 26px; }
   #panel p { max-width: 70ch; margin: 2px auto 8px; }
-  fieldset { margin-bottom: 8px; }
+  fieldset { margin-top: 6px; }
   fieldset label { padding: 6px 12px; }
-  #rounds { grid-template-columns: repeat(7, auto); gap: 6px; }
+  #rounds { grid-template-columns: repeat(6, auto); gap: 6px; }
   #rounds label { padding: 6px 7px; font-size: 14px; }
-  #rounds label:last-child { grid-column: auto; }
-  #extras { margin-bottom: 6px; }
-  #daytime select { padding: 3px 8px; }
-  #panel #mode-text { margin: 0 auto 6px; }
+  #panel #mode-text { margin: 6px auto; }
+  #start, #more { display: inline-flex; vertical-align: middle; margin: 6px 4px; }
+  #help-list { margin: 6px 0 10px; }
+  #help-list li { margin-top: 4px; }
   #start { padding: 10px 40px; }
-  button.quiet { display: inline-block; margin: 0 0 0 10px; }
+  button.quiet { padding: 7px 18px; }
   fieldset legend { margin-bottom: 4px; }
-  button.link { margin: 4px auto -4px; padding: 2px 10px; }
+  #replays, button.link { display: inline-flex; margin: 2px 8px; padding: 2px 0; }
 }

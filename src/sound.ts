@@ -1,4 +1,5 @@
 import type { ImpactKind } from './physics/simulation';
+import { track } from './progress';
 import { fetchAsset } from './scene';
 
 type Clip = 'floor' | 'rim' | 'board' | 'net';
@@ -20,7 +21,7 @@ export type Takes = Record<Clip, AudioBuffer[]>;
 export async function loadTakes(path: string): Promise<Takes> {
   const decoder = new OfflineAudioContext(1, 1, 44100);
   const load = async (clip: Clip): Promise<[Clip, AudioBuffer[]]> => {
-    const buffer = await decoder.decodeAudioData(await fetchAsset(`${path}sound_${clip}.mp3`));
+    const buffer = await decoder.decodeAudioData(await track('Stahuji zvuky', 160, fetchAsset(`${path}sound_${clip}.mp3`)));
     return [clip, TAKES[clip].map(([start, duration]) => cut(buffer, start, duration))];
   };
   return Object.fromEntries(await Promise.all((Object.keys(TAKES) as Clip[]).map(load))) as Takes;

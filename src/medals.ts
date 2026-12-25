@@ -38,14 +38,11 @@ export const MEDALS: Medal[] = [
   { id: 'hard', tier: 'gold', mark: '5', name: 'Mistr', text: '5 košů za sebou na těžkou obtížnost', anyLevel: true },
   { id: 'time', tier: 'silver', mark: '60', name: 'Rychlá ruka', text: '8 košů v režimu Na čas' },
   { id: 'survival', tier: 'silver', mark: '♥', name: 'Přeživší', text: '15 košů v režimu Tři životy' },
-  { id: 'called', tier: 'gold', mark: '★', name: 'Jak řekneš', text: '8 splněných v režimu Na přání' },
 ];
 
 export interface ShotResult {
-  /** Hod se počítá (v režimu Na přání jen splněné zadání). */
-  ok: boolean;
   scored: boolean;
-  /** Bez dotyku koše. */
+  /** Rovnou dovnitř, obruč nanejvýš líznul. */
   clean: boolean;
   bank: boolean;
   /** Hod s boční rotací. */
@@ -64,7 +61,9 @@ export class Medals {
   constructor() {
     const stored = JSON.parse(load(KEY) ?? '{}') as { earned?: string[] | Record<string, Level>; total?: number };
     // starší záznam obtížnost neznal
-    this.earned = new Map(Array.isArray(stored.earned) ? stored.earned.map((id) => [id, 'easy']) : Object.entries(stored.earned ?? {}));
+    const earned: [string, Level][] = Array.isArray(stored.earned) ? stored.earned.map((id) => [id, 'easy']) : Object.entries(stored.earned ?? {});
+    // medaile za zrušené režimy se nepočítají
+    this.earned = new Map(earned.filter(([id]) => MEDALS.some((m) => m.id === id)));
     this.total = stored.total ?? 0;
   }
 
@@ -96,7 +95,6 @@ export class Medals {
       ...(mode === '10' && ok === 10 && shots === 10 ? ['perfect'] : []),
       ...(mode === 'time' && ok >= 8 ? ['time'] : []),
       ...(mode === 'survival' && ok >= 15 ? ['survival'] : []),
-      ...(mode === 'called' && ok >= 8 ? ['called'] : []),
     ], level);
   }
 

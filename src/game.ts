@@ -1,5 +1,4 @@
 import { AIM_ZONE, BANK_ZONE, DIFFICULTIES, NOMINAL_SPEED, POWER_ZONE, RELEASE, type Difficulty, type Level } from './input';
-import { DAYTIMES, type Daytime } from './daylight';
 import { KickOffer } from './kick';
 import { RELEASES } from './changelog';
 import { Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
@@ -19,8 +18,6 @@ interface Mode {
   lives?: number;
   /** Časový limit kola [s]. */
   seconds?: number;
-  /** Každý hod má zadáno, jak má do koše spadnout. */
-  called?: boolean;
   /** Střídají se dva hráči; po stejném počtu košů následuje rozstřel po dvojicích hodů. */
   duel?: boolean;
 }
@@ -29,13 +26,10 @@ const MODES = {
   '20': { label: '20 hodů', text: 'Delší kolo pro klidnou ruku.', shots: 20 },
   time: { label: 'Na čas', text: 'Co nejvíc košů za 60 sekund.', seconds: 60 },
   survival: { label: 'Tři životy', text: 'Házíš, dokud třikrát nemineš.', lives: 3 },
-  called: { label: 'Na přání', text: 'Deset hodů a u každého zadání: čistě, nebo o desku.', shots: 10, called: true },
   unlimited: { label: 'Volná hra', text: 'Bez konce, počítá se nejdelší série.' },
-  duel: { label: 'Souboj dvou hráčů', text: 'Dva hráči se střídají v házení, domácí proti hostům. Každý má deset hodů. Při shodě rozhodne rozstřel.', shots: 20, duel: true },
+  duel: { label: '2 hráči', text: 'Střídáte se, každý má deset hodů.', shots: 20, duel: true },
 } satisfies Record<string, Mode>;
 type ModeName = keyof typeof MODES;
-type Call = 'clean' | 'bank';
-const CALLS: Record<Call, string> = { clean: 'čistý koš', bank: 'koš o desku' };
 
 /** Bez daného počtu hodů ukazují tečky jen ty poslední. */
 const RECENT = 10;
@@ -43,9 +37,10 @@ const BEST_KEY = 'basket.best.';
 const LEVEL_KEY = 'basket.level';
 const ROUND_KEY = 'basket.round';
 const REPLAY_KEY = 'basket.replay';
-const DAYTIME_KEY = 'basket.daytime';
 const SIDES = ['Domácí', 'Hosté'];
 const HINT = 'Rychlým tahem dojeď k zelené značce.';
+/** Stránky, které se otevírají z menu. */
+const PAGES = ['help', 'medals', 'news'];
 
 const byId = (id: string) => document.getElementById(id)!;
 
@@ -79,8 +74,6 @@ export class Game {
   paused = false;
   /** Přehrávat zpomalené záběry. */
   replays = load(REPLAY_KEY) !== 'off';
-  /** Světlo za okny. */
-  daytime: Daytime = 'auto';
   /** Nabídka nakopnutí míče po minutých hodech; v souboji ji má každý hráč svou. */
   private offers = [new KickOffer(), new KickOffer()];
   /** Kdo je v souboji na řadě: 0 domácí, 1 hosté. */
@@ -88,19 +81,16 @@ export class Game {
   private level: Level = 'medium';
   private modeName: ModeName = '10';
   private clock = 0;
-  private call: Call = 'clean';
   private readonly medals = new Medals();
   /** Naposledy zobrazený stav tabule. */
   private shown = '';
   private readonly toasts: Award[] = [];
   private toasting = false;
 
-  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli, `onDaytime` při změně denní doby. */
-  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void, onDaytime: () => void) {
+  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli. */
+  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void) {
     const level = load(LEVEL_KEY);
     if (level && level in DIFFICULTIES) this.level = level as Level;
-    const daytimeName = load(DAYTIME_KEY);
-    if (daytimeName && daytimeName in DAYTIMES) this.daytime = daytimeName as Daytime;
     const mode = load(ROUND_KEY);
     if (mode && mode in MODES) this.modeName = mode as ModeName;
     const labels = (all: Record<string, { label: string }>) => Object.fromEntries(Object.entries(all).map(([key, d]) => [key, d.label]));
@@ -123,25 +113,18 @@ export class Game {
       byId('panel').hidden = true;
       byId('hud').hidden = false;
       byId('hint').textContent = HINT;
-      this.prepareCall();
+      this.showHint();
       this.render();
       onStart();
     });
     const replays = byId('replays').querySelector('input')!;
     replays.checked = this.replays;
     replays.addEventListener('change', () => save(REPLAY_KEY, (this.replays = replays.checked) ? 'on' : 'off'));
-    const daytime = byId('daytime').querySelector('select')!;
-    daytime.append(...Object.entries(DAYTIMES).map(([key, d]) => new Option(d.label, key)));
-    daytime.value = this.daytime;
-    daytime.addEventListener('change', () => {
-      save(DAYTIME_KEY, (this.daytime = daytime.value as Daytime));
-      onDaytime();
-    });
     byId('menu').addEventListener('click', () => this.pause(true));
     byId('resume').addEventListener('click', () => this.pause(false));
     addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || e.repeat) return;
-      const open = ['medals', 'news'].find((id) => !byId(id).hidden);
+      const open = PAGES.find((id) => !byId(id).hidden);
       if (open) byId(`${open}-close`).click();
       else if (this.playing) this.pause(!this.paused);
     });
@@ -150,10 +133,10 @@ export class Game {
       onQuit();
       // volná hra se jinak než přerušením neukončí, proto ukáže výsledek
       if (this.modeName === 'unlimited' && this.results.length > 0) this.finish();
-      else this.showPanel('Trestné hody', 'Kolo přerušeno, výsledek se nezapočítal.', 'Začít');
+      else this.showPanel('Trestné hody', 'Přerušené kolo se nezapočítalo.', 'Začít');
     });
     renderNews();
-    for (const id of ['medals', 'news']) {
+    for (const id of PAGES) {
       for (const open of [true, false]) {
         byId(`${id}-${open ? 'open' : 'close'}`).addEventListener('click', () => {
           byId(id).hidden = !open;
@@ -204,7 +187,7 @@ export class Game {
 
   ready(): void {
     byId('loading').hidden = true;
-    byId('start').hidden = false;
+    byId('setup').hidden = false;
   }
 
   /** Posune čas kola. */
@@ -242,22 +225,20 @@ export class Game {
   /** Míč je po nakopnutí zpátky u střelce, hází se dál. */
   resume(): void {
     byId('message').className = '';
-    this.prepareCall(true);
+    this.showHint();
   }
 
   /** `aim` je hod tak, jak vyšel z tahu. */
   record(sim: Simulation, aim: Launch, tooSlow: boolean): void {
-    const shot: ShotResult = { ok: sim.scored, scored: sim.scored, clean: !sim.touchedHoop, bank: sim.touchedBoard, spin: !!aim.sidespin };
-    if (this.mode.called) shot.ok &&= shot[this.call];
-    this.results.push(shot.ok);
+    const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, spin: !!aim.sidespin };
+    this.results.push(shot.scored);
     this.offer.record(sim.scored);
     this.render();
     const message = byId('message');
-    const [verdict, tip] = describe(sim, aim, tooSlow, this.mode.called ? this.call : undefined);
-    const advice = sim.scored && !shot.ok ? `Zadání bylo: ${CALLS[this.call]}` : tip;
+    const [verdict, advice] = describe(sim, aim, tooSlow);
     byId('verdict').textContent = verdict;
     byId('advice').textContent = advice;
-    message.className = shot.ok ? 'show made' : 'show';
+    message.className = shot.scored ? 'show made' : 'show';
     if (!this.mode.duel) this.celebrate(this.medals.record(shot, this.level));
   }
 
@@ -269,7 +250,7 @@ export class Game {
       return false;
     }
     this.side = this.results.length % 2;
-    this.prepareCall();
+    this.showHint();
     if (this.mode.duel) this.render();
     else this.renderShot();
     // na čas není na blbnutí čas
@@ -277,20 +258,10 @@ export class Game {
     return true;
   }
 
-  /** `same` ponechá zadání, které už hráč dostal. */
-  private prepareCall(same = false): void {
-    if (this.mode.duel) {
-      byId('hint').textContent = `Na řadě: ${SIDES[this.side].toLowerCase()}`;
-      byId('hint').hidden = false;
-      return;
-    }
-    if (!this.mode.called) {
-      byId('hint').hidden = this.results.length > 0;
-      return;
-    }
-    if (!same) this.call = Math.random() < 0.5 ? 'clean' : 'bank';
-    byId('hint').textContent = `Teď: ${CALLS[this.call]}`;
-    byId('hint').hidden = false;
+  /** Před prvním hodem poradí s ovládáním, ve dvou připomene, kdo je na řadě. */
+  private showHint(): void {
+    if (this.mode.duel) byId('hint').textContent = `Na řadě: ${SIDES[this.side].toLowerCase()}`;
+    byId('hint').hidden = !this.mode.duel && this.results.length > 0;
   }
 
   private finish(): void {
@@ -299,7 +270,7 @@ export class Game {
     if (this.mode.duel) {
       const [home, away] = duelScore(this.results);
       const extra = this.results.length > shots! ? ' po rozstřelu' : '';
-      this.showPanel(`${home} : ${away}`, `Vyhráli ${SIDES[home > away ? 0 : 1].toLowerCase()}${extra}! Obtížnost ${this.difficulty.label.toLowerCase()}.`, 'Odveta');
+      this.showPanel(`${home} : ${away}`, `Vyhráli ${SIDES[home > away ? 0 : 1].toLowerCase()}${extra}!`, 'Odveta');
       return;
     }
     const free = this.modeName === 'unlimited';
@@ -311,7 +282,7 @@ export class Game {
     const record = value > best ? 'Nový osobní rekord!' : `Osobní rekord: ${best}${shots ? ` z ${shots}` : ''}.`;
     const streak = free ? `Nejdelší série: ${value}. ` : '';
     this.celebrate(this.medals.finish(this.modeName, made, this.results.length, this.level));
-    this.showPanel(`${made} z ${this.results.length}`, `${this.mode.label}, obtížnost ${this.difficulty.label.toLowerCase()}. ${streak}${record}`, 'Hrát znovu');
+    this.showPanel(`${made} z ${this.results.length}`, streak + record, 'Hrát znovu');
   }
 
   private showPanel(title: string, text: string, button: string): void {
@@ -450,12 +421,12 @@ function renderOptions<T extends string>(id: string, options: Record<T, string>,
 
 /**
  * Hláška a rada po hodu. Rada vychází z tahu `aim`, ne z odrazů míče, takže souhlasí se stopou na ukazateli:
- * porovnává ho se zónou zadaného koše `call`, bez zadání s tou, ke které měl tah blíž.
+ * porovnává ho se zónou, ke které měl tah blíž.
  */
-export function describe(sim: Simulation, aim: Launch, tooSlow = false, call?: Call): [message: string, advice: string] {
-  if (sim.scored) return [sim.touchedBoard ? 'Koš o desku!' : sim.touchedHoop ? 'Koš!' : 'Čistý koš!', ''];
+export function describe(sim: Simulation, aim: Launch, tooSlow = false): [message: string, advice: string] {
+  if (sim.scored) return [sim.touchedBoard ? 'Koš o desku!' : sim.clean ? 'Čistý koš!' : 'Koš!', ''];
   const power = aim.speed / NOMINAL_SPEED - 1;
-  const bank = call ? call === 'bank' : power > (POWER_ZONE[1] + BANK_ZONE[0]) / 2;
+  const bank = power > (POWER_ZONE[1] + BANK_ZONE[0]) / 2;
   const [low, high] = bank ? BANK_ZONE : POWER_ZONE;
   const short = power < low;
   if (tooSlow && short) return ['Moc pomalu', 'Táhni rychleji'];

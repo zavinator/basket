@@ -32,20 +32,35 @@
     </div>
     <div id="toast" role="status"></div>
     <div id="panel">
-      <div id="setup">
+      <div id="loading">
+        <h1>Trestné hody</h1>
+        <div id="loading-bar" role="progressbar" aria-label="Načítání hry" aria-valuemin="0" aria-valuemax="100"></div>
+        <p id="loading-text" role="status">Načítám hru…</p>
+      </div>
+      <div id="setup" hidden>
         <h1 id="title">Trestné hody</h1>
-        <p id="text">Rychle táhni prstem nebo myší nahoru k zelené značce. Délka tahu je síla, směr tahu je směr hodu. Tah obloukem přidá míči boční rotaci.</p>
+        <p id="text"></p>
         <fieldset id="levels"><legend>Obtížnost</legend></fieldset>
         <fieldset id="rounds"><legend>Hra</legend></fieldset>
         <p id="mode-text"></p>
-        <div id="extras">
-          <label id="replays"><input type="checkbox" /> Zpomalené záběry povedených košů</label>
-          <label id="daytime">Za okny <select></select></label>
+        <button id="start">Začít</button>
+        <div id="more">
+          <button id="help-open" class="quiet">Jak hrát</button>
+          <button id="medals-open" class="quiet"></button>
         </div>
-        <div id="loading">Načítám…</div>
-        <button id="start" hidden>Začít</button>
-        <button id="medals-open" class="quiet"></button>
+        <label id="replays"><input type="checkbox" /> Zpomalené záběry košů</label>
         <button id="news-open" class="link"></button>
+      </div>
+      <div id="help" hidden>
+        <h1>Jak hrát</h1>
+        <ul id="help-list">
+          <li><b>Hod:</b> rychle táhni prstem nebo myší nahoru k zelené značce. Délka tahu je síla, směr tahu je směr hodu.</li>
+          <li><b>O desku:</b> dotáhni až k oranžové značce.</li>
+          <li><b>Rotace:</b> tah obloukem roztočí míč do strany.</li>
+          <li><b>2 hráči:</b> domácí se střídají s hosty. Při shodě rozhodne rozstřel.</li>
+          <li><b>Klávesy:</b> C přepne kameru, Esc hru pozastaví.</li>
+        </ul>
+        <button id="help-close">Zpět</button>
       </div>
       <div id="pause" hidden>
         <h1>Pauza</h1>

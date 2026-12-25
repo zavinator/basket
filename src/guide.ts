@@ -7,8 +7,8 @@ const BAD = '255, 106, 92';
 const BANK_IDEAL = (BANK_ZONE[0] + BANK_ZONE[1]) / 2;
 const BANK_LABEL = 'o desku';
 const GOOD_LABEL = 'čistý koš';
-/** Spodní hrana tlačítek nahoře na telefonu na šířku [px]. */
-const CONTROLS_BOTTOM = 58;
+/** Kolik místa musí zbýt nad pásem „o desku“ [px]. */
+const HEADROOM = 24;
 
 /**
  * Ukazatel tahu: pevná dráha se značkou ideální délky. Tah může začít kdekoli, do dráhy se
@@ -68,8 +68,8 @@ export class Guide {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     if (!this.visible) return;
     const reach = lengthFor(BANK_ZONE[1], innerHeight, this.difficulty);
-    // vpravo, mimo hráče i koš; dole zbývá místo na tlačítko, pokud by se tím pás „o desku“ neschoval pod ovládání nahoře
-    const under = innerHeight - 96 - reach > CONTROLS_BOTTOM;
+    // vpravo, mimo hráče i koš; dole zbývá místo na tlačítko, pokud se tím pás „o desku“ nedostane až k hornímu okraji
+    const under = innerHeight - 96 - reach > HEADROOM;
     const y = under ? Math.min(innerHeight * 0.84, innerHeight - 96) : innerHeight * 0.84;
     const top = y - reach - 18;
     const half = Math.max(24, this.halfWidth(lengthFor(BANK_ZONE[1], innerHeight, this.difficulty)) + 12);

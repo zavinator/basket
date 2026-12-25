@@ -1,6 +1,6 @@
 # Trestné hody
 
-Basketbalová hra pro prohlížeč a telefon: trestné hody v sedmi režimech (10 a 20 hodů, na čas, tři životy, na přání, volná hra, souboj dvou hráčů), medaile a pět pohledů kamery, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
+Basketbalová hra pro prohlížeč a telefon: trestné hody v šesti režimech (10 a 20 hodů, na čas, tři životy, volná hra, dva hráči), medaile a pět pohledů kamery, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
 
 **Hrát:** https://zavinator.github.io/basket/ (po každém pushi do `main` se zveřejní nová verze)
 
@@ -30,11 +30,12 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/replay.ts` | zpomalený záběr zajímavého koše (`isSpecial`) |
 | `src/kick.ts` | nakopnutí míče: pohyb hráče, síla, dráha a kdy se nabídne |
 | `src/clip.ts` | ukázka z YouTube, která se po klepnutí přehraje na nástěnce |
-| `src/daylight.ts` | světlo za okny podle skutečné polohy slunce, nebo podle volby v menu |
+| `src/daylight.ts` | světlo za okny podle skutečné polohy slunce |
 | `src/shooter.ts`, `src/skeleton.ts` | pohyb střelce, inverzní kinematika |
 | `src/skin.ts` | kůže, úplet a oči hráče |
 | `src/hall.ts` | tvar nehybné haly, zářivky, odrazivost ploch |
 | `src/silhouettes.ts` | siluety sportovců a kresba plakátu obkreslené z fotografií |
+| `src/progress.ts` | ukazatel načítání |
 | `src/changelog.ts` | verze a seznam změn v menu, čte `CHANGELOG.md` |
 | `src/floor.ts` | lakovaná palubovka se zrcadlovým odrazem |
 | `src/scene.ts`, `src/textures.ts` | materiály, koš, světla, kamera, výsledný obraz |
@@ -45,12 +46,12 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 
 ## Kde se co ladí
 
-- **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Tah obloukem mimo kužel dává boční rotaci (`swipeSpin`, `MAX_SIDESPIN`). Po vypuštění míče už hra do letu nezasahuje; až odskákaný míč vrátí střelci (`Simulation.pass`).
+- **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Za čistý se bere i koš, při kterém míč obruč jen lízne (`GRAZE` v `src/physics/simulation.ts`). Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Tah obloukem mimo kužel dává boční rotaci (`swipeSpin`, `MAX_SIDESPIN`). Po vypuštění míče už hra do letu nezasahuje; až odskákaný míč vrátí střelci (`Simulation.pass`).
 - **Vydání:** těsně před pushem přidejte nahoru do `CHANGELOG.md` nadpis `## D. M. RRRR H:MM` a stručné změny od minula; menu z něj bere označení verze. Sestavení mimo GitHub se označí jako náhled.
 - **Kamera:** pohledy `CAMERA_VIEWS` v `src/scene.ts`, za hry je přepíná tlačítko nebo klávesa C. Esc hru pozastaví.
 - **Chování koše a míče:** `src/physics/constants.ts`. Testy zapisují mapu úspěšnosti (rychlost × směr) do `shots/map*.txt`.
 - **Hala:** po změně `src/hall.ts` spusťte `npm run bake` (asi minutu), jinak osvětlení neodpovídá geometrii a hlídá to test. Světlo lamp a oken se ukládá zvlášť, aby šlo okna ztlumit podle denní doby. Stínění koutů i odražené světlo jsou už v tomto výpočtu, ambient occlusion v obraze proto nic viditelného nepřidá. Barvy materiálů jsou v `hallMaterials` v `src/scene.ts`.
-- **Výkon:** při nízkém FPS hra ubere rozlišení obrazu, po 3 s plynulého běhu naopak dotáhne textury z `public/assets/hi/` (počítač, telefon s velkou pamětí). Rozhoduje `View` v `src/scene.ts`. Čas grafické karty na snímek měří `node tools/gpu.mjs`.
+- **Výkon:** hra začíná na plné kvalitě a při nízkém FPS přechází na úspornější stupeň z tabulky `LEVELS` v `src/scene.ts`: nejdřív kreslí odraz a stíny jen každý druhý snímek, pak ubírá rozlišení, záři a vyhlazení hran. Po 10 s plynulého běhu zkusí stupeň zpět a poslední stupeň si pamatuje. Na plné kvalitě po 3 s dotáhne textury z `public/assets/hi/` (počítač, telefon s velkou pamětí). Čas grafické karty na snímek měří `node tools/gpu.mjs`.
 - **Střelecký pohyb:** klíčové pózy a `DURATION` na začátku `src/shooter.ts`.
 
 ## Vizuální kontrola

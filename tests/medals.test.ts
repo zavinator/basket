@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Medals, type ShotResult } from '../src/medals';
 
-const shot = (o: Partial<ShotResult> = {}): ShotResult => ({ ok: true, scored: true, clean: false, bank: false, spin: false, ...o });
+const shot = (o: Partial<ShotResult> = {}): ShotResult => ({ scored: true, clean: false, bank: false, spin: false, ...o });
 const ids = (m: { id: string }[]) => m.map((x) => x.id);
 
 it('série se počítají za sebou a každá medaile se dá získat jen jednou', () => {
@@ -10,7 +10,7 @@ it('série se počítají za sebou a každá medaile se dá získat jen jednou',
   expect(ids(medals.record(shot(), 'easy'))).toEqual(['first']);
   expect(medals.record(shot({ bank: true }), 'easy')).toEqual([]);
   expect(ids(medals.record(shot({ bank: true }), 'easy'))).toEqual(['streak3', 'bank2']);
-  medals.record(shot({ scored: false, ok: false }), 'easy');
+  medals.record(shot({ scored: false }), 'easy');
   for (let i = 0; i < 3; i++) expect(medals.record(shot(), 'easy')).toEqual([]);
   expect(medals.total).toBe(6);
 });
@@ -32,4 +32,12 @@ it('stejná medaile na vyšší obtížnosti se vylepší, na nižší už ne', 
   expect(medals.record(shot({ scored: false }), 'hard')).toEqual([]);
   expect(medals.record(shot(), 'hard')).toMatchObject([{ id: 'first', level: 'hard', upgrade: true }]);
   expect(medals.earned.get('first')).toBe('hard');
+});
+
+it('medaile za zrušený režim se z uloženého postupu nepočítá', () => {
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ earned: { first: 'hard', called: 'easy' }, total: 7 }) });
+  const medals = new Medals();
+  vi.unstubAllGlobals();
+  expect([...medals.earned]).toEqual([['first', 'hard']]);
+  expect(medals.total).toBe(7);
 });

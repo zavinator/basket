@@ -110,6 +110,16 @@ describe('koš', () => {
     expect(sim.rim.still).toBe(true);
   });
 
+  it('čistý je i koš, při kterém míč obruč jen lízne, odraz od ní nebo od desky ne', () => {
+    const verdictAt = (power: number) => {
+      const aim = { ...nominal, speed: NOMINAL_SPEED * (1 + power) };
+      return verdict(shoot(aim), aim)[0];
+    };
+    for (const p of [-0.004, 0, 0.004, 0.007]) expect(verdictAt(p), String(p)).toBe('Čistý koš!');
+    for (const p of [-0.006, 0.013]) expect(verdictAt(p), String(p)).toBe('Koš!');
+    expect(verdictAt(0.07)).toBe('Koš o desku!');
+  });
+
   it('zóny ukazatele odpovídají simulaci', () => {
     for (const azimuth of [-AIM_ZONE, 0, AIM_ZONE]) {
       for (const p of [...POWER_ZONE, 0]) expect(shoot({ speed: NOMINAL_SPEED * (1 + p), azimuth }).scored, `${p} ${azimuth}`).toBe(true);
@@ -120,20 +130,18 @@ describe('koš', () => {
   });
 
   it('rada po minutém hodu odpovídá tahu', () => {
-    const say = (power: number, azimuth = 0, tooSlow = false, call?: 'clean' | 'bank') => {
+    const say = (power: number, azimuth = 0, tooSlow = false) => {
       const aim = { ...nominal, speed: NOMINAL_SPEED * (1 + power), azimuth };
       const sim = shoot(aim);
       expect(sim.scored, `${power} ${azimuth}`).toBe(false);
-      return verdict(sim, aim, tooSlow, call).join(': ');
+      return verdict(sim, aim, tooSlow).join(': ');
     };
     expect(say(-0.08)).toBe('Krátké: Prodluž tah');
     expect(say(0.15)).toBe('Dlouhé: Zkrať tah');
     expect(say(0, 0.1)).toBe('Vpravo: Miř víc doleva');
     expect(say(0, -0.1)).toBe('Vlevo: Miř víc doprava');
-    // těsně pod značkou odrazu od desky se má tah prodloužit, kdo má dát čistý koš, ten ho zkrátí
+    // těsně pod značkou odrazu od desky se má tah prodloužit
     expect(say(0.042)).toBe('Krátké na desku: Prodluž tah');
-    expect(say(0.042, 0, false, 'clean')).toBe('Dlouhé: Zkrať tah');
-    expect(say(-0.05, 0, false, 'bank')).toBe('Krátké na desku: Prodluž tah');
     // dvě chyby najednou, větší první
     expect(say(0.15, 0.05)).toBe('Dlouhé: Zkrať tah a miř víc doleva');
     expect(say(-0.02, -0.12)).toBe('Vlevo: Miř víc doprava a prodluž tah');

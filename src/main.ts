@@ -9,6 +9,7 @@ import { chargePower, KICK_FROM, kickLaunch, MIN_HOLD } from './kick';
 import { listenForSwipes, RELEASE, type Sample } from './input';
 import { BALL, DT, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
+import { fail, step } from './progress';
 import { Replay } from './replay';
 import { ASSETS, CAMERA_VIEWS, CameraRig, createRenderer, createScene, View, type CameraName } from './scene';
 import { BALL_IDLE, Shooter } from './shooter';
@@ -38,11 +39,13 @@ async function start(): Promise<void> {
   const renderer = createRenderer(canvas);
   const shooter = new Shooter();
   // bez zvuku se dá hrát dál
-  const takesOrSilence = loadTakes(ASSETS).catch((error) => void console.warn(error));
-  const [world, takes] = await Promise.all([createScene(renderer), takesOrSilence, shooter.load()]);
+  const takesOrSilence = () => loadTakes(ASSETS).catch((error) => void console.warn(error));
+  const [world, , takes] = await Promise.all([createScene(renderer), shooter.load(), takesOrSilence()]);
   const { scene, ball, rim, net, floor, scoreboard } = world;
   scene.add(shooter.root);
   const rig = new CameraRig();
+  await step('Rozsvěcím', 0.8);
+  await world.prepare(rig.camera);
   const view = new View(renderer, world, rig.camera);
   const sim = new Simulation();
   let sound: Sound | null = null;
@@ -125,7 +128,7 @@ async function start(): Promise<void> {
   const game = new Game(() => {
     // prohlížeč povolí zvuk až po kliknutí
     if (takes) sound ??= new Sound(new AudioContext(), takes);
-    world.setTime(game.daytime);
+    world.updateSky();
     prepare();
     rig.reset();
   }, () => {
@@ -135,8 +138,7 @@ async function start(): Promise<void> {
   }, () => {
     prepare();
     guide.hide();
-  }, (state) => scoreboard.show(state), () => world.setTime(game.daytime));
-  world.setTime(game.daytime);
+  }, (state) => scoreboard.show(state));
   const guide = new Guide(document.querySelector<HTMLCanvasElement>('#guide')!, kickButton, game.difficulty);
 
   /** Čas od klepnutí na nástěnku [s]; null, když se na ni kamera nedívá. */
@@ -372,9 +374,14 @@ async function start(): Promise<void> {
     };
   }
 
+  await step('Připravuji hřiště', 0.95);
+  view.render(0);
+
   let last = performance.now();
   let paused = false;
   renderer.setAnimationLoop((now) => {
+    // slabšímu telefonu se 120Hz displejem stačí každý druhý snímek
+    if (view.thrifty && now - last < 10) return;
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     if (!game.playing) view.catchUp();
@@ -395,5 +402,5 @@ start().catch((error) => {
   console.error(error);
   // nestažená textura ohlásí událost s obrázkem místo chyby
   const reason = error instanceof Error ? error.message : (error?.target?.src ?? String(error)).split('/').pop();
-  document.getElementById('loading')!.textContent = `Hru se nepodařilo načíst (${reason}). Zkus obnovit stránku.`;
+  fail(`Hru se nepodařilo načíst (${reason}). Zkus obnovit stránku.`);
 });
