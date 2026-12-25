@@ -42,3 +42,7 @@ it('hlášky po hodu mají gesta, s míčem v ruce se jen mává na pozdrav', ()
   expect(moves('Pane správče, jedno pivečko!')).toBeUndefined();
   expect(moves('Jdeme do béčka!')).toBeUndefined();
 });
+
+it('beze slov hráč dělá jen gesta, která dávají smysl i bez hlášky', () => {
+  for (const { moves, quiet = moves } of LINES) expect(quiet ?? []).not.toContain('scold');
+});

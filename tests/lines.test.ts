@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { reach } from '../src/game';
 import { DIFFICULTIES, RELEASE, swipeToLaunch } from '../src/input';
-import { LINES, Mood, offRim, remark, type Line } from '../src/lines';
+import { isAloud, LINES, Mood, offRim, remark, type Line } from '../src/lines';
 import { Simulation } from '../src/physics/simulation';
 
 /** Všechny hlášky, které po takovém hodu můžou zaznít; `length` je délka tahu vůči ideální. */
@@ -37,6 +37,15 @@ it('minutou obruč hráč okomentuje podle toho, jak hod dopadl', () => {
     all.add((last = line).text);
   }
   expect([...all].sort()).toEqual(['Cihla!', 'Haluz!', 'Ježišmarja!']);
+});
+
+it('vzácné chvíle hráč okomentuje nahlas vždy, ostatní asi v polovině případů', () => {
+  const share = (text: string) => {
+    const line = LINES.find((l) => l.text === text)!;
+    return Array.from({ length: 1000 }, () => isAloud(line)).filter(Boolean).length / 1000;
+  };
+  for (const text of ['Do prdele, na roh desky!', 'To jsme si je dali!', 'Hotovej Michael Jordan!']) expect(share(text)).toBe(1);
+  for (const text of ['Airball!', 'Jó!', 'Padá to tam samo!', 'Doprčic!']) expect(Math.abs(share(text) - 0.5)).toBeLessThan(0.1);
 });
 
 it('odraz od obruče ven hráč občas okomentuje, krátký hod jinak než dlouhý', () => {

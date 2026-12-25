@@ -8,7 +8,7 @@ import { vibrateBasket, vibrateImpact } from './haptics';
 import { BEER, CORKBOARD, JERSEY } from './hall';
 import { aimKick, chargePower, KICK_FROM, MIN_HOLD } from './kick';
 import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
-import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, offRim, remark, type Line } from './lines';
+import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, isAloud, offRim, remark, type Line } from './lines';
 import { BALL, DT, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
 import type { Move } from './moves';
@@ -227,7 +227,7 @@ async function start(): Promise<void> {
   };
   /** Stejné gesto dvakrát po sobě jen tehdy, když hláška jiné nemá. */
   let gestured: Move | null = null;
-  const gesticulate = ({ moves }: Line) => {
+  const gesticulate = (moves?: Move[]) => {
     if (!moves) return;
     const fresh = moves.filter((move) => move !== gestured);
     const choice = fresh.length ? fresh : moves;
@@ -526,11 +526,15 @@ async function start(): Promise<void> {
       game.record(sim, aim!, tooSlow);
       judged = 0;
       const length = reach(sim, aim!);
-      const line = speaking() && !sim.touchedCorner ? null : remark(sim, length, remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : offRim(sim, length, replay.spatOut, remarked));
+      const quiet = speaking() && !sim.touchedCorner;
+      const special = quiet ? null : remark(sim, length, remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : null);
+      const line = special ?? (quiet ? null : offRim(sim, length, replay.spatOut, remarked));
+      // obyčejný odraz od obruče je občasný už sám o sobě
+      const aloud = !!line && ((!special && !replay.spatOut) || isAloud(line));
       // přeruší-li volání na správce, světlo se rozsvítí po ní
-      if (line) say((remarked = line), !!call?.light);
+      if (line && aloud) say((remarked = line), !!call?.light);
       // na čas není na gesta čas, míč se vrací hned
-      if (line && !game.hurry) gesticulate(line);
+      if (line && !game.hurry) gesticulate(aloud ? line.moves : line.quiet ?? line.moves);
     }
     if (judged !== null) judged += dt;
     if (judged !== null && judged > REPLAY_DELAY && !route && !replayOffered) {
@@ -553,7 +557,7 @@ async function start(): Promise<void> {
       greeted = true;
       const greeting = nextGreeting();
       say(greeting, false);
-      gesticulate(greeting);
+      gesticulate(greeting.moves);
     }
     updateSpeech();
   };

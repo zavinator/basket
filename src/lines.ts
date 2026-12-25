@@ -7,6 +7,8 @@ export interface Line {
   take: [number, number];
   /** Gesta, která se k hlášce hodí; pokaždé se vybere jedno. */
   moves?: Move[];
+  /** Gesta pro chvíli, kdy hráč hlášku neřekne nahlas; uvádí se, když některé z `moves` beze slov nedává smysl. */
+  quiet?: Move[];
 }
 
 /** Hod byl krátký, nebo dlouhý. */
@@ -25,7 +27,7 @@ const AIRBALL: Line = { text: 'Airball!', take: [10.6, 0.9], moves: ['head', 'no
 const BRICK: Line = { text: 'Cihla!', take: [11.6, 0.7], moves: ['shrug', 'no'] };
 const CORNER: Line = { text: 'Do prdele, na roh desky!', take: [12.4, 1.75], moves: ['head'] };
 const ANY: Line[] = [
-  { text: 'Haluz!', take: [14.25, 0.75], moves: ['jordan', 'shrug'] },
+  { text: 'Haluz!', take: [14.25, 0.75], moves: ['jordan', 'shrug'], quiet: ['shrug'] },
   { text: 'Ježišmarja!', take: [15.1, 1.1], moves: ['head', 'slap'] },
 ];
 const SHORT: Line[] = [
@@ -44,7 +46,7 @@ const CLOSE: Line[] = [
 ];
 /** Minutý hod po aspoň třech koších v řadě; říká se i míči, který z obruče vypadl. */
 const STREAK_LOST: Line[] = [
-  { text: 'Ale próč, co blbneš?!', take: [24.1, 1.7], moves: ['scold'] },
+  { text: 'Ale próč, co blbneš?!', take: [24.1, 1.7], moves: ['scold'], quiet: ['no'] },
   { text: 'To je škoda!', take: [25.9, 0.7], moves: ['slap', 'no'] },
 ];
 /** Hodí se k odrazu od obruče i ke konci série. */
@@ -58,7 +60,7 @@ export const BEER_TALK: Line[] = [
 /** Míč do koše dotancoval po obruči. */
 export const MESSY: Line[] = [
   { text: 'Tak jsem to chtěl!', take: [32.95, 1.25], moves: ['jordan'] },
-  { text: 'Pěkně čistej!', take: [34.3, 1.2], moves: ['follow', 'fist'] },
+  { text: 'Pěkně čistej!', take: [34.3, 1.2], moves: ['follow', 'fist'], quiet: ['fist'] },
   { text: 'Taková veverka!', take: [35.6, 1.1], moves: ['shrug', 'jordan'] },
 ];
 /** Pozdrav správci, když si sedne na ochoz. */
@@ -73,8 +75,8 @@ const FED_UP: Line[] = [
   { text: 'To snad není možný!', take: [43.85, 1.35], moves: ['head', 'no'] },
 ];
 const UNLUCKY: Line[] = [
-  { text: 'Ten koš je nějakej malej!', take: [45.3, 1.75], moves: ['shrug', 'scold'] },
-  { text: 'To je tím míčem!', take: [47.15, 1.25], moves: ['scold'] },
+  { text: 'Ten koš je nějakej malej!', take: [45.3, 1.75], moves: ['shrug', 'scold'], quiet: ['shrug'] },
+  { text: 'To je tím míčem!', take: [47.15, 1.25], moves: ['scold'], quiet: ['no'] },
   { text: 'Teď v tom brouzdám, teď v tom brouzdám!', take: [48.5, 2.45], moves: ['head', 'no'] },
 ];
 const RELIEF: Line[] = [
@@ -99,6 +101,11 @@ const HOTTEST: Line[] = [
 ];
 /** Všechny nahrávky, aby se každá vystřihla jen jednou. */
 export const LINES = [...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...LONG, ...CLOSE, ...STREAK_LOST, DAMN, ...BEER_TALK, ...MESSY, ...GREETINGS, ...FED_UP, ...UNLUCKY, ...RELIEF, ...HOT, ...HOTTER, ...HOTTEST];
+
+/** Jak často hráč hlášku řekne nahlas; jindy udělá jen gesto. Vzácné chvíle okomentuje vždy. */
+const ALOUD_CHANCE = 0.5;
+const ALWAYS = [CORNER, ...HOTTER, ...HOTTEST];
+export const isAloud = (line: Line) => ALWAYS.includes(line) || Math.random() < ALOUD_CHANCE;
 
 /** Jak často hráč okomentuje hod, který skončil na obroučce. */
 const RIM_CHANCE = 0.35;
