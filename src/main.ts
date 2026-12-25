@@ -8,7 +8,7 @@ import { vibrateBasket, vibrateImpact } from './haptics';
 import { BEER, CORKBOARD, JERSEY } from './hall';
 import { aimKick, chargePower, KICK_FROM, MIN_HOLD } from './kick';
 import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
-import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, remark, type Line } from './lines';
+import { BEER_TALK, CALLS, GREETINGS, MESSY, frontRim, inTurn, remark, type Line } from './lines';
 import { BALL, DT, HALL, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
 import { Music } from './music';
@@ -173,6 +173,7 @@ async function start(): Promise<void> {
     rig.lefty = guide.lefty = game.lefty;
     document.body.classList.toggle('lefty', game.lefty);
     if (!game.parrot) banish();
+    greeted = false;
     prepare();
     shooter.dress(game.away);
     rig.reset();
@@ -229,13 +230,10 @@ async function start(): Promise<void> {
   const nextBeer = inTurn(BEER_TALK);
   const nextGreeting = inTurn(GREETINGS);
   const nextMessy = inTurn(MESSY);
-  /** Zdraví se jen při každé druhé návštěvě správce, a to až má hráč klid; na čas není čas. */
-  let polite = Math.random() < 0.5;
+  /** Poprvé ve hře hráč správce pozdraví vždy, pak jen někdy, a to až má klid; na čas není čas. */
+  let greeted = false;
   let greet = false;
-  parrot.onSeated = () => {
-    greet = polite;
-    polite = !polite;
-  };
+  parrot.onSeated = () => (greet = !greeted || Math.random() < 0.5);
   /** Kolik zbývá do zhasnutí [s]; null, když se zhasínat nemá. */
   let darkIn: number | null = null;
   const lightButton = document.getElementById('light')!;
@@ -437,6 +435,7 @@ async function start(): Promise<void> {
       }
     }
     shooter.watched = flying ? sim.ball.pos : call?.light ? GALLERY_DOOR : null;
+    shooter.incoming = route?.length === 1 ? sim.passLeft : null;
     const sinceRelease = shooter.update(dt);
     if (sinceRelease !== null && launch) {
       sim.launch(kick === null ? RELEASE : KICK_FROM, launch);
@@ -519,9 +518,11 @@ async function start(): Promise<void> {
     if (kick === null && flying && judged === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
       game.record(sim, aim!, tooSlow);
       judged = 0;
-      const line = call && !sim.touchedCorner ? null : remark(sim, isShort(aim!), remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : null);
+      const line = call && !sim.touchedCorner ? null : remark(sim, isShort(aim!), remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : frontRim(sim));
       // přeruší-li volání na správce, světlo se rozsvítí po ní
       if (line) say((remarked = line), !!call?.light);
+      // na čas není na gesta čas, míč se vrací hned
+      if (line?.move && !game.hurry) shooter.react(line.move);
     }
     if (judged !== null) judged += dt;
     if (judged !== null && judged > REPLAY_DELAY && !route && !replayOffered) {
@@ -541,6 +542,7 @@ async function start(): Promise<void> {
     if (!parrot.seated) greet = false;
     if (greet && game.playing && !game.hurry && shooter.holding && !launch && !busy() && !call && !parrot.talking) {
       greet = false;
+      greeted = true;
       say(nextGreeting(), false);
     }
     updateSpeech();

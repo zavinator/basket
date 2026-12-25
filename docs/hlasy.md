@@ -11,6 +11,7 @@ Jak vznikly nahrávky `sound_shout.mp3` (hráč), `sound_parrot.mp3` („Hudry, 
 - **Smích z modelu nefungoval** (hluboký, pomalý). Dobré jsou skutečné nahrávky „evil laugh“ z [Freesoundu](https://freesound.org) s licencí CC0; nejlépe vyšly ty se 4 až 5 „ha“ za vteřinu.
 - Model dává pokaždé něco jiného, proto se dělá víc návrhů a vybírá se poslechem. Předvýběr usnadní přepis řeči (faster-whisper): co nepozná, tomu nerozumí ani hráč. Dělá to příkaz `check` a stránku k poslechu připraví `page`.
 - **Useknuté konce dělala knihovna.** OmniVoice sama ztlumí prvních a posledních 100 ms, jenže hlas často zní až do konce zadané délky. Pomáhá delší `--length` (o 0,3 až 0,5 s) a víc návrhů: vyberte ten, který domluví dřív, než čas vyprší. Umělé doznívání zní roboticky a vypnuté ztlumení také nepomohlo, obojí uživatel odmítl.
+- **Jednoslabičné výkřiky** model natahuje až do konce délky. Nechte ho říct větu („Jó! Dal jsem koš!“) a uložte jen první slovo až po pauzu za ním.
 - Celý postup i s výběrem popisuje skill `.claude/skills/pridat-zvuk`.
 
 ## Příprava
@@ -80,6 +81,8 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Tak jsem to chtěl! | `--length 1.9 --seed 61 --count 8` | 7 |
 | Pěkně čistej! | `--length 1.4 --seed 62 --count 8` | 5 |
 | Taková veverka! | `--length 1.9 --seed 62 --count 8` | 0 |
+| Jó! (začátek z „Jó! Dal jsem koš!“) | `--length 2.2 --seed 81 --count 8` | 7 |
+| Jó, to je bomba! (začátek z „Jó, to je bomba! Dal jsem koš!“) | `--length 3 --seed 95 --count 8` | 6 |
 | Dobrý den, pane správče! | `--length 1.7 --seed 41 --count 8` | 7 |
 | Pane správče, dal bych si uzenku! | `--length 2.15 --seed 41 --count 8` | 2 |
 | Pane správče, jedno pivečko! | `--length 1.95 --seed 41 --count 8` | 3 |

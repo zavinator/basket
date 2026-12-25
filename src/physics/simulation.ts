@@ -71,6 +71,8 @@ export class Simulation {
   touchedHoop = false;
   touchedBoard = false;
   touchedRim = false;
+  /** První, čeho se míč dotkl, byla obruč na straně u střelce: hod byl krátký. */
+  touchedFront = false;
   /** Míč trefil desku u některého z rohů. */
   touchedCorner = false;
   /** Součet rychlostí nárazů do koše [m/s]. */
@@ -102,7 +104,7 @@ export class Simulation {
     this.time = 0;
     this.floorHits = 0;
     this.passLeft = this.knocks = 0;
-    this.scored = this.throughNet = this.touchedHoop = this.touchedBoard = this.touchedRim = this.touchedCorner = this.inHoop = this.fromBelow = false;
+    this.scored = this.throughNet = this.touchedHoop = this.touchedBoard = this.touchedRim = this.touchedFront = this.touchedCorner = this.inHoop = this.fromBelow = false;
   }
 
   step(): void {
@@ -167,6 +169,7 @@ export class Simulation {
     const dist = n.length();
     const depth = BALL.radius + RIM.tube - dist;
     if (depth <= 0) return;
+    if (!this.touchedHoop) this.touchedFront = pos.z > RIM.radius * 0.7;
     this.touchedHoop = this.touchedRim = true;
     this.contact(this.rim.rotate(n.divideScalar(dist), 1, true), depth, STEEL, 'rim', this.rim);
   }

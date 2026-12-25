@@ -107,6 +107,11 @@ export class Limb {
     this.offsetEnd = worldQuat(b).invert().multiply(worldQuat(end));
   }
 
+  /** Délka natažené končetiny [m]. */
+  get length(): number {
+    return this.lengthA + this.lengthB;
+  }
+
   /** Přesune konec končetiny do `target`, kloub se ohne směrem `pole`, konec dostane natočení `endQuat`. */
   solve(target: Vector3, pole: Vector3, endQuat: Quaternion, twistShare = 0): void {
     const start = worldPos(this.a);
