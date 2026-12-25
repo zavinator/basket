@@ -23,7 +23,11 @@ import {
   ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, deckPaint, lacquer, sign, speckle, twine, weave, wireCell,
 } from './textures';
 
-export const ASSETS = `${import.meta.env.BASE_URL}assets/`;
+/** Otisky obsahu souborů v `public/assets` (viz vite.config.ts). */
+declare const __ASSET_HASHES__: Record<string, string>;
+/** Adresa souboru z `public/assets`; díky otisku se po aktualizaci nepoužije starý soubor z paměti prohlížeče. */
+export const assetUrl = (name: string) => `${import.meta.env.BASE_URL}assets/${name}${__ASSET_HASHES__[name] ? `?v=${__ASSET_HASHES__[name]}` : ''}`;
+export const ASSET_URLS = Object.keys(__ASSET_HASHES__).map(assetUrl);
 
 /** Stáhne soubor; při výpadku to zkusí ještě jednou. */
 export async function fetchAsset(url: string, retry = true): Promise<ArrayBuffer> {
@@ -33,7 +37,7 @@ export async function fetchAsset(url: string, retry = true): Promise<ArrayBuffer
     return await response.arrayBuffer();
   } catch (error) {
     if (retry) return fetchAsset(url, false);
-    throw new Error(`${url.split('/').pop()}: ${error instanceof Error ? error.message : error}`);
+    throw new Error(`${url.split('?')[0].split('/').pop()}: ${error instanceof Error ? error.message : error}`);
   }
 }
 /** Podíl předpočítaného světla; zbytek dodávají světla, která vrhají pohyblivé stíny. */
@@ -69,12 +73,12 @@ export interface World {
 }
 
 export async function createScene(renderer: WebGLRenderer): Promise<World> {
-  const loader = new TextureLoader().setPath(ASSETS);
+  const loader = new TextureLoader();
   const [light, planks, plywood, plaster] = await Promise.all([
     track('Stahuji osvětlení haly', 1050, fetchAsset(lightUrl)),
-    track('Stahuji palubovku', 840, loader.loadAsync('floor_wood.webp')),
-    track('Stahuji obložení haly', 150, loader.loadAsync('plywood.webp')),
-    track('Stahuji obložení haly', 20, loader.loadAsync('plaster_nor.webp')),
+    track('Stahuji palubovku', 840, loader.loadAsync(assetUrl('floor_wood.webp'))),
+    track('Stahuji obložení haly', 150, loader.loadAsync(assetUrl('plywood.webp'))),
+    track('Stahuji obložení haly', 20, loader.loadAsync(assetUrl('plaster_nor.webp'))),
   ]);
   await step('Stavím halu', 0);
 
@@ -646,7 +650,8 @@ export class View {
     }
     if (thrifty) renderer.shadowMap.needsUpdate = !this.odd;
     this.composer.render(dt);
-    this.measure(dt);
+    // návrat z jiné karty není pomalý snímek
+    this.measure(Math.min(dt, 0.5));
   }
 
   /** Sleduje plynulost a podle ní volí stupeň kvality. */
@@ -663,7 +668,7 @@ export class View {
       this.slow = this.slowFrames = 0;
     }
     if (this.changing || this.locked) return;
-    if (this.slow > 2) this.lower(2 / this.slowFrames);
+    if (this.slow > 2) this.lower(this.slow / this.slowFrames);
     else if (this.smooth > RETRY) {
       this.smooth = 0;
       this.trying = false;
@@ -671,6 +676,8 @@ export class View {
       if (this.level > this.best) {
         this.trying = true;
         this.change(this.level - 1);
+      } else {
+        this.pace = 0;
       }
     }
   }

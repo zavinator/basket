@@ -36,6 +36,8 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/hall.ts` | tvar nehybné haly, zářivky, odrazivost ploch |
 | `src/silhouettes.ts` | siluety sportovců a kresba plakátu obkreslené z fotografií |
 | `src/progress.ts` | ukazatel načítání |
+| `src/haptics.ts` | vibrace telefonu při nárazu do koše |
+| `src/offline.ts`, `public/sw.js` | hraní bez internetu a přechod na novou verzi |
 | `src/changelog.ts` | verze a seznam změn v menu, čte `CHANGELOG.md` |
 | `src/floor.ts` | lakovaná palubovka se zrcadlovým odrazem |
 | `src/scene.ts`, `src/textures.ts` | materiály, koš, světla, kamera, výsledný obraz |
@@ -48,6 +50,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 
 - **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Za čistý se bere i koš, při kterém míč obruč jen lízne (`GRAZE` v `src/physics/simulation.ts`). Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Tah obloukem mimo kužel dává boční rotaci (`swipeSpin`, `MAX_SIDESPIN`). Po vypuštění míče už hra do letu nezasahuje; až odskákaný míč vrátí střelci (`Simulation.pass`).
 - **Vydání:** těsně před pushem přidejte nahoru do `CHANGELOG.md` nadpis `## D. M. RRRR H:MM` a stručné změny od minula; menu z něj bere označení verze. Sestavení mimo GitHub se označí jako náhled.
+- **Aktualizace a hraní bez internetu:** platí jen pro sestavení z GitHubu. S internetem se stránka vždy ptá serveru, uložená se použije, jen když neodpoví do 3 s. Soubory mají v adrese otisk obsahu, takže se po vydání stáhnou jen změněné a nic se nemusí číslovat ručně. Hra otevřená na pozadí po návratu novou verzi nabídne v menu.
 - **Kamera:** pohledy `CAMERA_VIEWS` v `src/scene.ts`, za hry je přepíná tlačítko nebo klávesa C. Esc hru pozastaví.
 - **Chování koše a míče:** `src/physics/constants.ts`. Testy zapisují mapu úspěšnosti (rychlost × směr) do `shots/map*.txt`.
 - **Hala:** po změně `src/hall.ts` spusťte `npm run bake` (asi minutu), jinak osvětlení neodpovídá geometrii a hlídá to test. Světlo lamp a oken se ukládá zvlášť, aby šlo okna ztlumit podle denní doby. Stínění koutů i odražené světlo jsou už v tomto výpočtu, ambient occlusion v obraze proto nic viditelného nepřidá. Barvy materiálů jsou v `hallMaterials` v `src/scene.ts`.

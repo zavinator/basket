@@ -1,4 +1,5 @@
 import { AIM_ZONE, BANK_ZONE, DIFFICULTIES, NOMINAL_SPEED, POWER_ZONE, RELEASE, type Difficulty, type Level } from './input';
+import { canVibrate } from './haptics';
 import { KickOffer } from './kick';
 import { RELEASES } from './changelog';
 import { Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
@@ -37,6 +38,7 @@ const BEST_KEY = 'basket.best.';
 const LEVEL_KEY = 'basket.level';
 const ROUND_KEY = 'basket.round';
 const REPLAY_KEY = 'basket.replay';
+const VIBRATION_KEY = 'basket.vibration';
 const SIDES = ['Domácí', 'Hosté'];
 const HINT = 'Rychlým tahem dojeď k zelené značce.';
 /** Stránky, které se otevírají z menu. */
@@ -74,6 +76,7 @@ export class Game {
   paused = false;
   /** Přehrávat zpomalené záběry. */
   replays = load(REPLAY_KEY) !== 'off';
+  vibrations = canVibrate && load(VIBRATION_KEY) !== 'off';
   /** Nabídka nakopnutí míče po minutých hodech; v souboji ji má každý hráč svou. */
   private offers = [new KickOffer(), new KickOffer()];
   /** Kdo je v souboji na řadě: 0 domácí, 1 hosté. */
@@ -120,6 +123,10 @@ export class Game {
     const replays = byId('replays').querySelector('input')!;
     replays.checked = this.replays;
     replays.addEventListener('change', () => save(REPLAY_KEY, (this.replays = replays.checked) ? 'on' : 'off'));
+    byId('vibrations').hidden = !canVibrate;
+    const vibrations = byId('vibrations').querySelector('input')!;
+    vibrations.checked = this.vibrations;
+    vibrations.addEventListener('change', () => save(VIBRATION_KEY, (this.vibrations = vibrations.checked) ? 'on' : 'off'));
     byId('menu').addEventListener('click', () => this.pause(true));
     byId('resume').addEventListener('click', () => this.pause(false));
     addEventListener('keydown', (e) => {

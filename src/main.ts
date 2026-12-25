@@ -4,14 +4,16 @@ import { loadDetail, wantsDetail } from './detail';
 import { Clip } from './clip';
 import { Game } from './game';
 import { Guide } from './guide';
+import { vibrateBasket, vibrateImpact } from './haptics';
 import { CORKBOARD, JERSEY } from './hall';
 import { chargePower, KICK_FROM, kickLaunch, MIN_HOLD } from './kick';
 import { listenForSwipes, RELEASE, type Sample } from './input';
 import { BALL, DT, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
+import { keepOffline } from './offline';
 import { fail, step } from './progress';
 import { Replay } from './replay';
-import { ASSETS, CAMERA_VIEWS, CameraRig, createRenderer, createScene, View, type CameraName } from './scene';
+import { CAMERA_VIEWS, CameraRig, createRenderer, createScene, View, type CameraName } from './scene';
 import { BALL_IDLE, Shooter } from './shooter';
 import { loadTakes, Sound } from './sound';
 import { load, save } from './storage';
@@ -39,7 +41,7 @@ async function start(): Promise<void> {
   const renderer = createRenderer(canvas);
   const shooter = new Shooter();
   // bez zvuku se dá hrát dál
-  const takesOrSilence = () => loadTakes(ASSETS).catch((error) => void console.warn(error));
+  const takesOrSilence = () => loadTakes().catch((error) => void console.warn(error));
   const [world, , takes] = await Promise.all([createScene(renderer), shooter.load(), takesOrSilence()]);
   const { scene, ball, rim, net, floor, scoreboard } = world;
   scene.add(shooter.root);
@@ -52,9 +54,14 @@ async function start(): Promise<void> {
   const replay = new Replay();
   sim.onImpact = (kind, speed) => {
     sound?.impact(kind, speed);
-    if (flying && !route) replay.impact(kind, sim.time);
+    if (!flying || route) return;
+    replay.impact(kind, sim.time);
+    if (game.vibrations) vibrateImpact(kind, speed);
   };
-  sim.onNet = (speed) => sound?.net(speed);
+  sim.onNet = (speed) => {
+    sound?.net(speed);
+    if (game.vibrations) vibrateBasket();
+  };
   const previous = new Vector3();
   let launch: Launch | null = null;
   /** Hod přesně podle tahu; `launch` je u falše natočený tak, aby dopadl na stejné místo. */
@@ -382,13 +389,16 @@ async function start(): Promise<void> {
   renderer.setAnimationLoop((now) => {
     // slabšímu telefonu se 120Hz displejem stačí každý druhý snímek
     if (view.thrifty && now - last < 10) return;
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    const passed = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(0.05, passed);
     last = now;
     if (!game.playing) view.catchUp();
     if (!paused && !game.paused) update(dt);
-    view.render(dt);
+    view.render(passed);
   });
   game.ready();
+  // bez uložení se dá hrát dál, jen ne offline
+  keepOffline().catch(console.warn);
 
   // ruční krokování pro kontrolu animace (jen při vývoji)
   if (import.meta.env.DEV) {
@@ -401,6 +411,6 @@ async function start(): Promise<void> {
 start().catch((error) => {
   console.error(error);
   // nestažená textura ohlásí událost s obrázkem místo chyby
-  const reason = error instanceof Error ? error.message : (error?.target?.src ?? String(error)).split('/').pop();
+  const reason = error instanceof Error ? error.message : (error?.target?.src ?? String(error)).split('/').pop().split('?')[0];
   fail(`Hru se nepodařilo načíst (${reason}). Zkus obnovit stránku.`);
 });

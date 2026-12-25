@@ -1,5 +1,5 @@
 import { ImageBitmapLoader, type Texture, type WebGLRenderer } from 'three';
-import { ASSETS, isPhone } from './scene';
+import { assetUrl, isPhone } from './scene';
 
 /** Jemnější textury dostane počítač, nebo telefon s velkou pamětí, který nešetří data. */
 const { deviceMemory = 0, connection } = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
@@ -8,10 +8,10 @@ export const wantsDetail = (!isPhone || deviceMemory >= 8) && !connection?.saveD
 /** Postupně nahradí textury verzemi z `assets/hi/`; samotné nahrání do grafické karty provede `postpone` ve vhodné chvíli. */
 export async function loadDetail(renderer: WebGLRenderer, textures: Map<string, Texture>, postpone: (task: () => void) => void): Promise<void> {
   // dekóduje se mimo hlavní vlákno; překlopení nahrazuje texture.flipY, které se u ImageBitmap neuplatní
-  const loader = new ImageBitmapLoader().setPath(`${ASSETS}hi/`);
+  const loader = new ImageBitmapLoader();
   loader.setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   for (const [name, texture] of textures) {
-    const image = await loader.loadAsync(name);
+    const image = await loader.loadAsync(assetUrl(`hi/${name}`));
     postpone(() => {
       texture.dispose();
       texture.image = image;

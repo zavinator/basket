@@ -1,4 +1,5 @@
-const HOST = 'https://www.youtube-nocookie.com';
+/** Ne youtube-nocookie.com: tam YouTube nepozná přihlášeného diváka a reklamu pustí i předplatitelům Premium. */
+const HOST = 'https://www.youtube.com';
 /** Jak dlouho se čeká, než přehrávač poprvé odpoví, a jak dlouho na konec ukázky [ms]. */
 const NO_ANSWER = 5000;
 const TOO_LONG = 40000;

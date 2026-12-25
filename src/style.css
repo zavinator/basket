@@ -76,7 +76,8 @@ button.quiet:hover { background: #ffffff33; }
 #rounds { display: grid; grid-template-columns: repeat(3, 1fr); }
 #rounds legend { padding: 0; }
 #more { display: flex; justify-content: center; gap: 10px; margin: 12px 0; }
-#replays { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 15px; color: #dfe3e8; cursor: pointer; }
+#options { display: flex; justify-content: center; gap: 18px; font-size: 15px; color: #dfe3e8; }
+#options label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 #quit { display: block; margin: 12px auto 0; }
 #help-list { margin: 14px 0 18px; padding: 0; list-style: none; text-align: left; color: #dfe3e8; }
 #help-list li { margin-top: 10px; }
@@ -90,7 +91,7 @@ button.quiet:hover { background: #ffffff33; }
 }
 @keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 #panel #loading-text { margin-bottom: 0; }
-#replays input { width: 18px; height: 18px; accent-color: var(--orange); }
+#options input { width: 18px; height: 18px; accent-color: var(--orange); }
 #panel #mode-text { margin: 8px auto 12px; font-size: 15px; }
 
 .medal {
@@ -123,6 +124,7 @@ button.quiet:hover { background: #ffffff33; }
 #toast b, #toast span { display: block; line-height: 1.25; }
 #toast span { font-size: 14px; color: #dfe3e8; }
 button.link { display: block; margin: 8px auto -8px; padding: 6px 10px; font-size: 13px; font-weight: 500; color: #cfd5dc; background: none; }
+#update { color: var(--orange); font-weight: 700; }
 button.link:hover { color: #fff; background: none; text-decoration: underline; }
 #news-list { margin: 14px 0 18px; text-align: left; max-height: 52vh; overflow-y: auto; touch-action: pan-y; }
 #news-list h2 { font-size: 16px; color: var(--orange); }
@@ -157,5 +159,5 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #start { padding: 10px 40px; }
   button.quiet { padding: 7px 18px; }
   fieldset legend { margin-bottom: 4px; }
-  #replays, button.link { display: inline-flex; margin: 2px 8px; padding: 2px 0; }
+  #options, button.link { display: inline-flex; margin: 2px 8px; padding: 2px 0; }
 }
