@@ -11,6 +11,7 @@ import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
 import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, offRim, remark, type Line } from './lines';
 import { BALL, DT, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
+import type { Move } from './moves';
 import { Music } from './music';
 import { keepOffline } from './offline';
 import { Parrot } from './parrot';
@@ -224,6 +225,14 @@ async function start(): Promise<void> {
     call = { line, time: 0, light };
     sound?.shout(line);
   };
+  /** Stejné gesto dvakrát po sobě jen tehdy, když hláška jiné nemá. */
+  let gestured: Move | null = null;
+  const gesticulate = ({ moves }: Line) => {
+    if (!moves) return;
+    const fresh = moves.filter((move) => move !== gestured);
+    const choice = fresh.length ? fresh : moves;
+    shooter.react((gestured = choice[Math.floor(Math.random() * choice.length)]));
+  };
   const nextCall = inTurn(CALLS);
   const nextBeer = inTurn(BEER_TALK);
   const nextGreeting = inTurn(GREETINGS, 0);
@@ -432,7 +441,7 @@ async function start(): Promise<void> {
         guide.hide();
       }
     }
-    shooter.watched = flying ? sim.ball.pos : call?.light ? parrot.whereabouts : null;
+    shooter.watched = flying ? sim.ball.pos : call?.light || shooter.waving ? parrot.whereabouts : null;
     shooter.incoming = route?.length === 1 ? sim.passLeft : null;
     const sinceRelease = shooter.update(dt);
     if (sinceRelease !== null && launch) {
@@ -521,7 +530,7 @@ async function start(): Promise<void> {
       // přeruší-li volání na správce, světlo se rozsvítí po ní
       if (line) say((remarked = line), !!call?.light);
       // na čas není na gesta čas, míč se vrací hned
-      if (line?.move && !game.hurry) shooter.react(line.move);
+      if (line && !game.hurry) gesticulate(line);
     }
     if (judged !== null) judged += dt;
     if (judged !== null && judged > REPLAY_DELAY && !route && !replayOffered) {
@@ -539,10 +548,12 @@ async function start(): Promise<void> {
     updateClip(dt);
     parrot.update(dt, ball.position, game.playing && game.parrot);
     if (!parrot.seated) greet = false;
-    if (greet && game.playing && !game.hurry && shooter.holding && !launch && !busy() && !call && !parrot.talking) {
+    if (greet && game.playing && !game.hurry && shooter.standing && !launch && !busy() && !call && !parrot.talking) {
       greet = false;
       greeted = true;
-      say(nextGreeting(), false);
+      const greeting = nextGreeting();
+      say(greeting, false);
+      gesticulate(greeting);
     }
     updateSpeech();
   };

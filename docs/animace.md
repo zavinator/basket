@@ -16,7 +16,8 @@ Jak je postavený hráč, čím se jeho pohyb řídí, jak ho upravit a zkontrol
 | --- | --- | --- |
 | Hod, spuštění rukou, chycení míče | `src/shooter.ts` | fáze `STAGE`, trvání `DURATION`, tělo `BODY`, dlaně `RIGHT_HAND` a `LEFT_HAND`, prsty `*_CURL`, míč `BALL_*` |
 | Čekání na míč | `src/shooter.ts` | `DURATION.ready` (kolik před doletem se ruce zvednou), `REACH` (jak daleko jdou naproti) |
-| Gesta po hodu | `src/moves.ts` | klíčové pózy v `MOVES`; která hláška má které gesto, určuje `move` v `src/lines.ts` |
+| Gesta po hodu | `src/moves.ts` | klíčové pózy v `MOVES`; která gesta se k hlášce hodí, určuje `moves` v `src/lines.ts`, hra z nich jedno vybere |
+| Zamávání na pozdrav | `src/moves.ts` | gesto `hello`; míč jde do podpaží jako při salutování (`tuck` v `src/shooter.ts`) a před hodem, kopem i salutem se nejdřív za 0,25 s vrátí do rukou |
 | Nakopnutí | `src/kick.ts` | tabulka `KEYS` |
 | Zasalutování | `src/shooter.ts` | `SALUTE` a okolní konstanty |
 
@@ -39,6 +40,8 @@ Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění,
 - **Tělo se hýbe s rukama.** Stačí málo: pokles boků o 2 až 5 cm a předklon o 0,06 rad. Po chycení se hráč zhoupne v kolenou.
 - **Klíčovou pózou se prochází, nezastavuje se v ní.** Zastavení uprostřed pohybu je hned vidět. Hladký průchod bez překmitu dělají `through`, `hermite` a `kickPose`.
 - **Ruka jde obloukem před tělem,** přímá cesta mezi pózami vede skrz trup.
+- **Hlava je zezadu málo vidět.** Zavrtění hlavou potřebuje natočení aspoň 0,7 rad, menší v herní kameře zanikne.
+- **Pohyb s míčem v rukou navazuje na `ballPos`,** ne na `BALL_IDLE`. Těsně po chycení se míč ještě zhoupne a jinak by při mávání, salutu nebo kopu poskočil.
 - **Loket určuje `pole`** (u gest `elbow`). Když paže vypadá zlomeně, bývá chyba v něm, ne v poloze zápěstí.
 - **Gesta jsou v délkách paže a poloměrech lebky,** aby seděla i na jinak velkou postavu. Popisuje se pravá paže, levá se zrcadlí.
 
@@ -50,7 +53,7 @@ Z jednoho snímku se pohyb posoudit nedá. S běžícím `npm run dev`:
 node tools/film.mjs cekani          # od přihrávky po chycení
 node tools/film.mjs hod             # podřep, hod a spuštění rukou
 node tools/film.mjs kop
-node tools/film.mjs gesto:punch     # fist | punch | arms | head | shrug | wave
+node tools/film.mjs gesto:punch     # název z `Move` v src/moves.ts
 node tools/poses.mjs                # fáze střely ve větším rozlišení
 ```
 

@@ -58,7 +58,8 @@ await page.evaluate(async (what) => {
   };
 
   go(1);
-  if (what === 'kop') {
+  if (what === 'gesto:hello') shooter.react('hello');
+  else if (what === 'kop') {
     shooter.startKick();
     go(0.4);
     shooter.releaseKick();
@@ -69,10 +70,12 @@ await page.evaluate(async (what) => {
     basket.shoot({ speed: input.NOMINAL_SPEED * 1.04, elevation: input.ELEVATION, azimuth: 0, backspin: input.BACKSPIN });
   }
   if (what === 'cekani') until(() => shooter.target === 6);
-  if (what.startsWith('gesto:')) {
+  if (what.startsWith('gesto:') && what !== 'gesto:hello') {
     until(() => shooter.stage >= 5);
     shooter.react(what.slice(6));
   }
+  // hra by do natáčení přidala vlastní gesto podle toho, jak hod dopadl
+  shooter.react = () => {};
   Object.assign(worst, { jump: 0, jerk: 0 });
 }, what);
 

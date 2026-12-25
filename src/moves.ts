@@ -1,7 +1,11 @@
 import { Vector3 } from 'three';
 
-/** Gesta po hodu: zaťatá pěst, pěst zdvižená nad hlavu, ruce nad hlavou, hlava v dlaních, rozhozené ruce, mávnutí rukou. */
-export type Move = 'fist' | 'punch' | 'arms' | 'head' | 'shrug' | 'wave';
+/**
+ * Gesta po hodu: zaťatá pěst, pěst zdvižená nad hlavu, ruce nad hlavou, hlava v dlaních, rozhozené ruce, mávnutí rukou,
+ * vyčítavé rozhození, střelecká ruka nechaná nahoře, plácnutí do stehen, Jordanovo pokrčení s pohledem do hlediště a zavrtění hlavou.
+ * Zamávání na pozdrav (`hello`) se dělá s míčem v podpaží.
+ */
+export type Move = 'fist' | 'punch' | 'arms' | 'head' | 'shrug' | 'wave' | 'scold' | 'follow' | 'slap' | 'jordan' | 'no' | 'hello';
 
 /**
  * Držení jedné paže. Popisuje se pravá, levá je zrcadlově. `wrist` je od ramene v délkách paže, aby gesto sedělo
@@ -39,6 +43,13 @@ const ON_HEAD: Arm = { wrist: v(1.42, 0.62, 0), palm: v(-0.72, -0.7, 0.05), fing
 const SPREAD: Arm = { wrist: v(0.62, -0.42, -0.38), palm: v(-0.1, 1, -0.15), fingers: v(0.75, 0.1, -0.65), curl: 0.24, elbow: v(0.1, -1, 0.5) };
 const WAVE_UP: Arm = { wrist: v(0.36, 0.2, -0.5), palm: v(0, -0.35, -0.95), fingers: v(0, 0.95, -0.3), curl: 0.22, elbow: v(0.8, -0.8, 0.2) };
 const WAVE_DOWN: Arm = { wrist: v(0.42, -0.55, -0.55), palm: v(0, -0.8, 0.5), fingers: v(0.1, -0.6, -0.8), curl: 0.18, elbow: v(0.7, -0.6, 0.4) };
+const BLAME_IN: Arm = { wrist: v(0.4, -0.14, -0.4), palm: v(-0.6, 0.7, 0.2), fingers: v(0.1, 0.5, -0.8), curl: 0.4, elbow: v(0.7, -1, 0.3) };
+const BLAME_OUT: Arm = { wrist: v(0.72, 0.02, -0.56), palm: v(-0.1, 1, -0.1), fingers: v(0.65, 0.15, -0.75), curl: 0.12, elbow: v(0.4, -1, 0.3) };
+const HELD_UP: Arm = { wrist: v(0.1, 0.9, -0.34), palm: v(0, -0.75, 0.55), fingers: v(-0.05, -0.55, -0.8), curl: 0.25, elbow: v(0.8, -0.5, 0) };
+const SLAP_UP: Arm = { wrist: v(0.42, 0.05, -0.5), palm: v(-0.1, -0.7, -0.6), fingers: v(0, 0.6, -0.75), curl: 0.15, elbow: v(0.9, -0.6, 0.3) };
+const SLAP_DOWN: Arm = { wrist: v(-0.02, -0.84, -0.27), palm: v(-0.25, -0.45, 0.85), fingers: v(-0.15, -0.9, -0.4), curl: 0.12, elbow: v(0.8, -0.2, 0.7) };
+const JORDAN: Arm = { wrist: v(0.66, -0.5, -0.24), palm: v(-0.05, 1, -0.2), fingers: v(0.9, 0.05, -0.45), curl: 0.2, elbow: v(-0.1, -1, 0.6) };
+const hello = (tilt: number): Arm => ({ wrist: v(0.5 + 0.2 * tilt, 0.52, -0.3), palm: v(0, 0, -1), fingers: v(0.6 * tilt, 1, 0), curl: 0.08, elbow: v(0.8, -0.9, 0.1) });
 
 const pose = (time: number, crouch: number, lean: number, nod: number, shake: number, shrug: number, right: Arm | null, left: Arm | null): Pose =>
   ({ time, crouch, lean, nod, shake, shrug, right, left });
@@ -79,6 +90,44 @@ const MOVES: Record<Move, Pose[]> = {
     pose(0.28, 0, -0.02, 0, 0, 0.08, WAVE_UP, null),
     pose(0.48, 0.03, 0.08, -0.12, -0.2, 0, WAVE_DOWN, null),
     pose(0.85, 0.02, 0.05, -0.15, -0.28, 0, WAVE_DOWN, null),
+  ],
+  scold: [
+    pose(0.24, 0.02, -0.04, 0.05, 0, 0.16, BLAME_IN, BLAME_IN),
+    pose(0.42, 0.05, 0.14, -0.08, 0, 0.1, BLAME_OUT, BLAME_OUT),
+    pose(0.62, 0.02, 0.06, 0, 0, 0.18, BLAME_IN, BLAME_IN),
+    pose(0.8, 0.05, 0.15, -0.08, 0, 0.1, BLAME_OUT, BLAME_OUT),
+    pose(1.25, 0.03, 0.11, -0.05, 0, 0.12, BLAME_OUT, BLAME_OUT),
+  ],
+  follow: [
+    pose(0.32, 0, -0.03, 0.06, 0, 0.3, HELD_UP, null),
+    pose(0.8, 0.01, -0.02, 0.08, 0, 0.32, HELD_UP, null),
+    pose(1.3, 0, -0.04, 0.05, 0, 0.3, HELD_UP, null),
+  ],
+  slap: [
+    pose(0.26, 0, -0.03, 0.06, 0, 0.14, SLAP_UP, SLAP_UP),
+    pose(0.44, 0.09, 0.26, -0.3, 0, 0, SLAP_DOWN, SLAP_DOWN),
+    pose(0.75, 0.07, 0.24, -0.4, 0.06, 0, SLAP_DOWN, SLAP_DOWN),
+    pose(1.05, 0.04, 0.14, -0.3, -0.06, 0, SLAP_DOWN, SLAP_DOWN),
+  ],
+  jordan: [
+    pose(0.4, 0, -0.03, 0.02, -0.7, 0.3, JORDAN, JORDAN),
+    pose(0.75, 0.01, -0.02, 0, -0.95, 0.34, JORDAN, JORDAN),
+    pose(1, 0.01, -0.02, -0.04, -0.75, 0.3, JORDAN, JORDAN),
+    pose(1.3, 0, -0.02, 0, -0.9, 0.32, JORDAN, JORDAN),
+  ],
+  no: [
+    pose(0.22, 0.01, 0.03, -0.2, 0.75, 0, null, null),
+    pose(0.46, 0.02, 0.04, -0.26, -0.75, 0, null, null),
+    pose(0.7, 0.02, 0.04, -0.28, 0.65, 0, null, null),
+    pose(0.94, 0.02, 0.04, -0.26, -0.45, 0, null, null),
+    pose(1.12, 0.01, 0.03, -0.2, 0, 0, null, null),
+  ],
+  hello: [
+    pose(0.42, 0, -0.02, 0.05, 0, 0.12, hello(-0.5), null),
+    pose(0.6, 0, -0.02, 0.06, 0, 0.14, hello(1), null),
+    pose(0.78, 0, -0.02, 0.06, 0, 0.14, hello(-0.5), null),
+    pose(0.96, 0, -0.02, 0.06, 0, 0.14, hello(1), null),
+    pose(1.14, 0, -0.02, 0.05, 0, 0.12, hello(-0.3), null),
   ],
 };
 /** Návrat z gesta do volného postoje [s]. */

@@ -353,6 +353,16 @@ export class Shooter {
     return this.salute !== null;
   }
 
+  /** Klidně stojí s míčem v rukou a nechystá se házet. */
+  get standing(): boolean {
+    return this.stage === STAGE.idle && this.target === STAGE.idle;
+  }
+
+  /** Mává na pozdrav a míč drží v podpaží. */
+  get waving(): boolean {
+    return this.move?.name === 'hello';
+  }
+
   /** Otočí se k bodu `to`, vezme míč do podpaží, zasalutuje a vrátí se. */
   startSalute(to: Vector3): void {
     this.salute = { time: 0, yaw: Math.atan2(STAND.x - to.x, STAND.z - to.z) };
@@ -401,6 +411,14 @@ export class Shooter {
   update(dt: number): number | null {
     this.time += dt;
     this.caught += dt;
+    // než začne házet, kopat nebo salutovat, vezme míč z podpaží zpátky do rukou
+    if (this.waving && (this.target !== STAGE.idle || this.salute || this.kick !== null || this.free < 1)) {
+      this.free = Math.max(0, this.free - dt / 0.25);
+      if (this.free === 0) this.move = null;
+      this.follow(dt);
+      this.pose();
+      return null;
+    }
     let released: number | null = null;
     let left = dt;
     while (left > 0) {
@@ -542,7 +560,8 @@ export class Shooter {
     rotateWorld(this.bone('Spine1'), X, -lean * 0.5 + breath * 2);
     rotateWorld(this.bone('Spine2'), X, lean * 0.3);
     rotateWorld(this.bone('Spine1'), Z, sway * 1.2);
-    const look = this.gaze.yaw + extra('shake');
+    // gesto se sčítá s pohledem za míčem, dál už se hlava neotočí
+    const look = clamp(this.gaze.yaw + extra('shake'), -1.15, 1.15);
     rotateWorld(this.bone('Spine2'), Y, look * 0.2 + trunk.z * 0.5);
     const nod = mix('head') + this.gaze.pitch + extra('nod');
     for (const [bone, share] of [['Neck', 0.35], ['Head', 0.65]] as const) {
@@ -661,11 +680,14 @@ export class Shooter {
     const fan = 0.05 * reaching;
     let tuck = 0;
     let raise = 0;
-    if (this.salute) {
+    if (this.waving) tuck = move!.weight;
+    else if (this.salute) {
       const { time } = this.salute;
       tuck = during(time, SALUTE.tuck) - during(time, SALUTE.untuck);
       raise = during(time, SALUTE.raise) - during(time, SALUTE.lower);
-      this.ballPos.copy(BALL_IDLE).multiplyScalar((1 - tuck) ** 2).addScaledVector(BALL_AROUND, 2 * tuck * (1 - tuck)).addScaledVector(BALL_TUCKED, tuck * tuck);
+    }
+    if (tuck || this.salute) {
+      this.ballPos.multiplyScalar((1 - tuck) ** 2).addScaledVector(BALL_AROUND, 2 * tuck * (1 - tuck)).addScaledVector(BALL_TUCKED, tuck * tuck);
       leftQuat.slerp(TUCK_HAND, tuck);
       leftWrist = wristOnBall(this.ballPos, leftQuat);
       const down = rightShoulder.clone().add(v(0.07, -0.51, -0.1));
@@ -679,14 +701,14 @@ export class Shooter {
     }
 
     let balance = 0;
-    if (this.kick !== null) {
+    if (this.kick !== null && !this.waving) {
       const { kick } = this;
       // ruce míč předpaží, pustí a rozpaží se do rovnováhy, po ráně se zatnou v pěst
       const reach = during(kick, [0, KICK_READY]);
       const held = kickBall(Math.min(kick, KICK_DROP));
       balance = during(kick, [KICK_DROP, KICK_DROP + 0.14]) - during(kick, [2.3, KICK_END]);
       if (this.holding) {
-        this.ballPos.lerpVectors(BALL_IDLE, kickBall(kick), reach);
+        this.ballPos.lerp(kickBall(kick), reach);
         const hands = kick < KICK_DROP ? this.ballPos : held;
         rightQuat.slerp(KICK_HANDS[0], reach);
         leftQuat.slerp(KICK_HANDS[1], reach);

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { LINES } from '../src/lines';
 import { moveAt, moveLength, type Move } from '../src/moves';
 
-const MOVES: Move[] = ['fist', 'punch', 'arms', 'head', 'shrug', 'wave'];
+const MOVES: Move[] = ['fist', 'punch', 'arms', 'head', 'shrug', 'wave', 'scold', 'follow', 'slap', 'jordan', 'no', 'hello'];
 
 it('gesto plynule začne i skončí ve volném postoji', () => {
   for (const move of MOVES) {
@@ -33,11 +33,12 @@ it('ruka v gestu dosáhne tam, kam má', () => {
   }
 });
 
-it('hlášky po hodu mají gesto, volání a pozdravy s míčem v ruce ne', () => {
-  const move = (text: string) => LINES.find((line) => line.text === text)!.move;
-  expect(move('Airball!')).toBe('head');
-  expect(move('To může hrát koza s prasetem!')).toBe('arms');
-  expect(move('Papoušku, rozsviť!')).toBeUndefined();
-  expect(move('Pane správče, jedno pivečko!')).toBeUndefined();
-  expect(move('Jdeme do béčka!')).toBeUndefined();
+it('hlášky po hodu mají gesta, s míčem v ruce se jen mává na pozdrav', () => {
+  const moves = (text: string) => LINES.find((line) => line.text === text)!.moves;
+  expect(moves('Airball!')).toEqual(['head', 'no']);
+  expect(moves('To může hrát koza s prasetem!')).toEqual(['arms']);
+  expect(LINES.filter((line) => line.moves?.includes('hello')).map((line) => line.text)).toEqual(['Dobrý den, pane správče!']);
+  expect(moves('Papoušku, rozsviť!')).toBeUndefined();
+  expect(moves('Pane správče, jedno pivečko!')).toBeUndefined();
+  expect(moves('Jdeme do béčka!')).toBeUndefined();
 });
