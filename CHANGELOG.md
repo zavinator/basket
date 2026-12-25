@@ -14,9 +14,9 @@ Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. 
 
 ## 25. 12. 2026 19:15
 
-- Hudba hraje už v menu, dá se ztlumit i vypnout
+- Ve hře nově hraje hudba, dá se ztlumit i vypnout
 - Hráč komentuje nepovedené hody
-- O halu se stará správce Papoušek
+- Novinka v hale: občas přiletí správce Papoušek
 - 11 nových medailí, některé za objevování haly
 - Ovládání pro leváky
 - Souboj: hosté hrají v tmavých dresech

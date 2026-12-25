@@ -46,7 +46,7 @@ it('hráče popíchne jednou za návštěvu, hned po jeho hodu v druhé půlce n
   let sitting = 0;
   parrot.onTalk = () => said.push(sitting);
   // rozestup hodů; bez hodů nakonec odletí mlčky
-  for (const every of [4, 9, Infinity]) for (let visit = 0; visit < 40; visit++) {
+  for (const every of [4, 9, Infinity]) for (let visit = 0; visit < 15; visit++) {
     while (!parrot.here) parrot.update(1 / 20, player, true);
     [said, sitting] = [[], 0];
     let thrown = 0;

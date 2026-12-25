@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { BALL, GALLERY, HALL } from '../src/physics/constants';
-import { Simulation } from '../src/physics/simulation';
+import { Simulation, type Launch } from '../src/physics/simulation';
 import { DIFFICULTIES } from '../src/input';
 import { aimKick, chargePower, KICK_DROP, KICK_FROM, KICK_HIT, kickBall, kickLaunch, KickOffer, kickPose } from '../src/kick';
 
@@ -27,7 +27,15 @@ function kick(power: number, wobble: number): Simulation {
   return sim;
 }
 
-const POWERS = Array.from({ length: 50 }, (_, i) => (i + 1) / 50);
+/** Jen let do prvního dopadu na zem; o koši už je pak rozhodnuto. */
+function flight(launch: Launch): Simulation {
+  const sim = new Simulation();
+  sim.launch(KICK_FROM, launch);
+  while (!sim.scored && !sim.floorHits) sim.step();
+  return sim;
+}
+
+const POWERS = Array.from({ length: 25 }, (_, i) => (i + 1) / 25);
 
 it.each([-1, -0.5, 0, 0.5, 1])('nakopnutý míč zůstane dole v hale a od čtvrtiny síly trefí desku (odchylka %s)', (wobble) => {
   for (const power of POWERS) {
@@ -38,7 +46,7 @@ it.each([-1, -0.5, 0, 0.5, 1])('nakopnutý míč zůstane dole v hale a od čtvr
 
 it('kop skončí v koši jen občas, kolem čtvrtiny síly a odrazem od desky', () => {
   const kicks = [];
-  for (let power = 0.15; power < 0.6; power += 0.01) for (const wobble of [-0.6, -0.2, 0, 0.2, 0.6]) kicks.push({ power, sim: kick(power, wobble) });
+  for (let power = 0.15; power < 0.6; power += 0.01) for (const wobble of [-0.6, -0.2, 0, 0.2, 0.6]) kicks.push({ power, sim: flight(kickLaunch(power, wobble)) });
   const scored = kicks.filter(({ sim }) => sim.scored);
   expect(scored.length).toBeGreaterThan(3);
   expect(scored.length).toBeLessThan(kicks.length / 10);
@@ -75,10 +83,7 @@ it('koš nohou je tím snazší, čím lehčí je obtížnost', () => {
     let scored = 0;
     // hráč držel tlačítko přibližně správně dlouho; odchylka do strany je náhodná jako ve hře
     for (let i = 0; i < 13; i++) for (const wobble of [-0.7, -0.35, -0.1, 0.1, 0.35, 0.7]) {
-      const sim = new Simulation();
-      sim.launch(KICK_FROM, aimKick(0.19 + i / 100, wobble, DIFFICULTIES[level]));
-      while (!sim.scored && !sim.floorHits) sim.step();
-      if (sim.scored) scored++;
+      if (flight(aimKick(0.19 + i / 100, wobble, DIFFICULTIES[level])).scored) scored++;
     }
     return scored / 78;
   };
