@@ -78,8 +78,8 @@ const NICHE = { z0: 17.3, z1: 19.3, y0: 4.5, y1: 6.15, depth: 1.1 };
 const STAIRWELL = { x0: -7.75, x1: -6.6, depth: 2 };
 /** Dveře pod schodištěm tribuny. */
 const STAIR_DOOR = { x0: 8.7, x1: 9.7, y0: 0.2, y1: 2.25 };
-/** Láhev na polici za lavicí a místo kolem ní, kam se dá klepnout. */
-export const BEER = { x: HALL.left - 0.08, y: 1.14, z: SHELVES[0].z0 + 0.65, width: 0.3, height: 0.4, facing: '+x' as const };
+/** Láhve na polici za lavicí a místo kolem nich, kam se dá klepnout. */
+export const BEER = { x: HALL.left - 0.08, y: 1.14, z: SHELVES[0].z0 + 0.65, width: 0.4, height: 0.4, facing: '+x' as const };
 // Stěna za tribunou podle fotky: nástěnka nad topením a koši, za pilířem hasicí přístroj a klimatizace.
 export const CORKBOARD = { x: HALL.right, y: 3.32, z: -0.15, width: 1.26, height: 0.9, facing: '-x' as const };
 const RADIATOR = { x: HALL.right - 0.035, y: 2.22, z: 0, width: 1.9, height: 0.6, facing: '-x' as const };
@@ -532,12 +532,6 @@ export function buildHall(): Hall {
     else {
       bottle('water', [left - 0.08, 1, z0 + 3]);
       bottle('sport', [left - 0.075, 1, z0 + 3.17]);
-    }
-    // ručník na lavici
-    {
-      const [z, w] = [1.5, 0.34];
-      box('board', [left + 0.08, top, z0 + z], [left + 0.33, top + 0.035, z0 + z + w], ['+x', '+y', '-z', '+z'], 0.4);
-      box('board', [left + 0.1, top + 0.035, z0 + z + 0.03], [left + 0.29, top + 0.06, z0 + z + w - 0.05], ['+x', '+y', '-z', '+z'], 0.4);
     }
   }
   // výsledkové tabule v ochranném rámu

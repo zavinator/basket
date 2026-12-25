@@ -957,6 +957,79 @@ export function weave(): Texture {
   });
 }
 
+/** Froté ručník s oranžovými pruhy u obou konců. */
+export function towelPrint(): Texture {
+  const [w, h] = [256, 512];
+  const [c, ctx] = canvas(w, h);
+  ctx.fillStyle = '#e9e7e1';
+  ctx.fillRect(0, 0, w, h);
+  for (const end of [0, 1]) {
+    const band = (color: string, from: number, size: number) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, end ? h - from - size : from, w, size);
+    };
+    band('#d4d1c8', 0, 7);
+    band('#d2622c', 40, 34);
+    band('#23262d', 80, 9);
+    band('#d2622c', 95, 9);
+  }
+  // smyčky froté
+  for (let i = 0; i < 9000; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(255, 255, 255, 0.16)' : 'rgba(40, 34, 28, 0.1)';
+    ctx.fillRect(Math.random() * w, Math.random() * h, 1.6, 1.6);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Plášť sportovní tašky rozvinutý do roviny: vodorovně délka, svisle obvod; dole je dno, ve třech čtvrtinách výšky přední strana a uprostřed zip. */
+export function bagPrint(): Texture {
+  const [w, h] = [768, 1280];
+  const [c, ctx] = canvas(w, h);
+  ctx.fillStyle = '#1d2026';
+  ctx.fillRect(0, 0, w, h);
+  const stitch = (x0: number, y0: number, x1: number, y1: number) => {
+    ctx.strokeStyle = '#80858e';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([9, 6]);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  // dno z pevnější látky
+  ctx.fillStyle = '#101216';
+  for (const y of [0, h - 130]) ctx.fillRect(0, y, w, 130);
+  // barevné konce s lemem
+  for (const [from, edge, inner] of [[0, 112, 124], [w - 112, w - 112, w - 124]]) {
+    ctx.fillStyle = '#d2622c';
+    ctx.fillRect(from, 0, 112, h);
+    ctx.fillStyle = '#eeeef2';
+    ctx.fillRect(edge - 5, 0, 10, h);
+    stitch(inner, 0, inner, h);
+  }
+  // zip s krycí páskou
+  ctx.fillStyle = '#0b0c0f';
+  ctx.fillRect(60, h / 2 - 17, w - 120, 34);
+  ctx.fillStyle = '#9a9fa6';
+  for (let x = 66; x < w - 66; x += 7) ctx.fillRect(x, h / 2 - 4 + ((x / 7) % 2 < 1 ? 0 : 3), 4, 5);
+  for (const y of [-24, 24]) stitch(60, h / 2 + y, w - 60, h / 2 + y);
+  // znak oddílu na přední straně
+  ctx.translate(w / 2 - 118, h * 0.735 - 118);
+  ctx.scale(236 / 512, 236 / 512);
+  ctx.fillStyle = '#d2622c';
+  ctx.fill(new Path2D(DRAGONS.orange), 'evenodd');
+  ctx.fillStyle = '#eeeef2';
+  ctx.fill(new Path2D(DRAGONS.white), 'evenodd');
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
 /** Reflexní vesta správce rozvinutá do roviny. */
 export function vest(): Texture {
   const [w, h] = [1024, 384];

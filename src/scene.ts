@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { belongings } from './bench';
 import { skyLight, type Sky } from './daylight';
 import { Floor } from './floor';
 import { BEER, applyLight, buildHall, CIRCUIT, LAMP_STEP, LAMPS, PANEL, metric, SCOREBOARDS, SIGNS, WINDOW, WIRES, type HallMaterial } from './hall';
@@ -169,7 +170,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
     spares.setMatrixAt(i, m.compose(new Vector3(HALL.left + x, y + BALL.radius, z), turn, new Vector3(1, 1, 1)));
   });
   scene.add(spares);
-  scene.add(beerBottle(beer));
+  scene.add(beerBottles(beer), belongings());
 
   const net = new NetView();
   scene.add(net.mesh);
@@ -177,8 +178,8 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   return { scene, ball, rim, net, floor, scoreboard, lamps, textures, prepare, updateSky };
 }
 
-/** Půllitrová láhev na polici za lavicí; textura je celý její povrch rozvinutý do roviny. */
-function beerBottle(map: Texture): Mesh {
+/** Dvě půllitrové láhve vedle sebe na polici za lavicí; textura je celý povrch láhve rozvinutý do roviny. */
+function beerBottles(map: Texture): Group {
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
   const outline = [
@@ -189,7 +190,6 @@ function beerBottle(map: Texture): Mesh {
   const [p, uv] = [g.getAttribute('position'), g.getAttribute('uv')];
   for (let i = 0; i < p.count; i++) uv.setY(i, p.getY(i) / 0.26);
   const mesh = new Mesh(g, new MeshStandardMaterial({ map, roughness: 0.22 }));
-  mesh.position.set(BEER.x, 1, BEER.z);
   // etiketou ke střelci
   mesh.rotation.y = -Math.PI / 2;
   // korunka má po obvodu 21 zubů, které k okraji přibývají
@@ -203,7 +203,13 @@ function beerBottle(map: Texture): Mesh {
   }
   crown.computeVertexNormals();
   mesh.add(new Mesh(crown, new MeshStandardMaterial({ color: '#c9c4b4', metalness: 0.75, roughness: 0.35 })));
-  return mesh;
+  const second = mesh.clone();
+  second.rotation.y += 0.35;
+  mesh.position.z = -0.05;
+  second.position.set(-0.012, 0, 0.05);
+  const pair = new Group().add(mesh, second);
+  pair.position.set(BEER.x, 1, BEER.z);
+  return pair;
 }
 
 /** Rozdělí geometrii půlicí čárou; polovinu haly za kamerou pak karta vůbec nekreslí. */

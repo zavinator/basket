@@ -42,6 +42,8 @@ export const GALLERY = { right: 3.2, sill: 4.95, depth: 2.2 };
 /** Kabina časoměřičů a lavice u levé stěny: rozsah podél zdi, hloubka a výška. */
 export const BOOTH = { z0: 8.2, z1: 11.2, depth: 0.9, height: 2.75 };
 export const SHELVES = [[4.1, 7.7], [16.1, 19.7]].map(([z0, z1]) => ({ z0, z1, depth: 0.42, height: 0.48 }));
+/** Taška hráče na bližší lavici: střed a rozměry. */
+export const BAG = { x: HALL.left + 0.2, z: 6.5, length: 0.58, depth: 0.29, height: 0.28 };
 export const TRIBUNE = { x: 8, height: 1.45, tier: { x: 9.55, height: 0.3 } };
 /** Schodiště na obou koncích tribuny: rozsah napříč a délka od čelní zdi. */
 export const STAIRS = { x0: 8.3, x1: 9.95, length: 1.9 };
@@ -89,6 +91,12 @@ export const BOXES: Box[] = [
   ...[BOOTH, ...SHELVES].map(({ z0, z1, depth, height }): Box => ({
     name: 'booth', min: [HALL.left, 0, z0], max: [HALL.left + depth, height, z1], surface: WALL,
   })),
+  {
+    name: 'booth',
+    min: [BAG.x - BAG.depth / 2, SHELVES[0].height, BAG.z - BAG.length / 2],
+    max: [BAG.x + BAG.depth / 2, SHELVES[0].height + BAG.height, BAG.z + BAG.length / 2],
+    surface: WALL,
+  },
   {
     name: 'scoreboard',
     min: [SCOREBOARD.x - SCOREBOARD.width / 2 - 0.08, SCOREBOARD.y - SCOREBOARD.height / 2 - 0.08, HALL.backZ],

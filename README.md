@@ -38,6 +38,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/shooter.ts`, `src/moves.ts`, `src/skeleton.ts` | pohyb střelce, gesta po hodu, inverzní kinematika; návod je v `docs/animace.md` |
 | `src/skin.ts` | kůže, úplet a oči hráče |
 | `src/hall.ts` | tvar nehybné haly, zářivky, odrazivost ploch |
+| `src/bench.ts` | věci hráče na lavici: ručník a taška |
 | `src/silhouettes.ts` | siluety sportovců a kresba plakátu obkreslené z fotografií |
 | `src/progress.ts` | ukazatel načítání |
 | `src/haptics.ts` | vibrace telefonu při nárazu do koše |
@@ -54,7 +55,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 ## Kde se co ladí
 
 - **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Za čistý se bere i koš, při kterém míč obruč jen lízne (`GRAZE` v `src/physics/simulation.ts`). Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Tah obloukem mimo kužel dává boční rotaci (`swipeSpin`, `MAX_SIDESPIN`); jako točený se koš počítá až od poloviny největší rotace (`isSpun`). Po vypuštění míče už hra do letu nezasahuje; až odskákaný míč vrátí střelci (`Simulation.pass`).
-- **Vydání:** těsně před pushem přidejte nahoru do `CHANGELOG.md` nadpis `## D. M. RRRR H:MM` a stručné změny od minula; menu z něj bere označení verze. Sestavení mimo GitHub se označí jako náhled.
+- **Vydání:** těsně před pushem přidejte nahoru do `CHANGELOG.md` nadpis `## D. M. RRRR H:MM` a stručné změny od minulého pushe; menu z něj bere označení verze. Srovnává se vždy to, co hráč uvidí teď, s tím, co bylo naposledy nasazené (`git diff origin/main`), ne s rozpracovanými verzemi mezitím: co je pro hráče nové, píše se jako nové (ne „hudba hraje už v menu“, když žádná hudba předtím nebyla), a chyby, které vznikly i zmizely mezi dvěma pushi, tam nepatří. Kde jsou schovaná překvapení, se neprozrazuje. Sestavení mimo GitHub se označí jako náhled.
 - **Aktualizace a hraní bez internetu:** platí jen pro sestavení z GitHubu. S internetem se stránka vždy ptá serveru, uložená se použije, jen když neodpoví do 3 s. Soubory mají v adrese otisk obsahu, takže se po vydání stáhnou jen změněné a nic se nemusí číslovat ručně. Hra otevřená na pozadí po návratu novou verzi nabídne v menu.
 - **Kamera:** pohledy `CAMERA_VIEWS` v `src/scene.ts`, za hry je přepíná tlačítko nebo klávesa C. Esc hru pozastaví.
 - **Chování koše a míče:** `src/physics/constants.ts`. Testy zapisují mapu úspěšnosti (rychlost × směr) do `shots/map*.txt`.

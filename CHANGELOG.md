@@ -2,6 +2,16 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 25. 12. 2026 22:22
+
+- Hráč po hodu dává najevo radost i vztek: zatne pěst, zvedne ruce nebo se chytí za hlavu
+- Přirozenější čekání na míč a chycení, plynulejší střelba
+- Nové hlášky: hráč slaví série, stěžuje si na smůlu a zdraví správce
+- Správce Papoušek je větší a propracovanější
+- Během hodu ani zpomaleného záběru se světlo v hale nezhasne ani nerozsvítí
+- Medaile za dění v hale jdou získat i v souboji
+- Na lavici má hráč tašku a ručník
+
 ## 25. 12. 2026 19:15
 
 - Hudba hraje už v menu, dá se ztlumit i vypnout
