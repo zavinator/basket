@@ -895,7 +895,9 @@ export class CameraRig {
     const rect = this.rect(subject);
     if (!rect) return false;
     const { left, top, width, height } = rect;
-    return at.x > left - 6 && at.x < left + width + 6 && at.y > top - 6 && at.y < top + height + 6;
+    // i vzdálený předmět musí jít pohodlně trefit prstem
+    const reach = (size: number) => Math.max(size / 2 + 6, 22);
+    return Math.abs(at.x - left - width / 2) < reach(width) && Math.abs(at.y - top - height / 2) < reach(height);
   }
 
   /** Kde na obrazovce je bod haly [px]; null, když je za kamerou. */

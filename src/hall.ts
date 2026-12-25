@@ -74,10 +74,12 @@ const FANS = [-2.7, 8.2];
 const RECESS = 0.2;
 /** Průhled do vedlejší místnosti nad druhou lavicí; závěs je u něj shrnutý stranou. */
 const NICHE = { z0: 17.3, z1: 19.3, y0: 4.5, y1: 6.15, depth: 1.1 };
+/** Otvor ke schodům vlevo od galerie: hrana pruhu zdi u rohu, začátek zadní stěny galerie a hloubka za ní. */
+const STAIRWELL = { x0: -7.75, x1: -6.6, depth: 2 };
 /** Dveře pod schodištěm tribuny. */
 const STAIR_DOOR = { x0: 8.7, x1: 9.7, y0: 0.2, y1: 2.25 };
 /** Láhev na polici za lavicí a místo kolem ní, kam se dá klepnout. */
-export const BEER = { x: HALL.left - 0.08, y: 1.14, z: SHELVES[0].z0 + 3.12, width: 0.3, height: 0.4, facing: '+x' as const };
+export const BEER = { x: HALL.left - 0.08, y: 1.14, z: SHELVES[0].z0 + 0.65, width: 0.3, height: 0.4, facing: '+x' as const };
 // Stěna za tribunou podle fotky: nástěnka nad topením a koši, za pilířem hasicí přístroj a klimatizace.
 export const CORKBOARD = { x: HALL.right, y: 3.32, z: -0.15, width: 1.26, height: 0.9, facing: '-x' as const };
 const RADIATOR = { x: HALL.right - 0.035, y: 2.22, z: 0, width: 1.9, height: 0.6, facing: '-x' as const };
@@ -108,8 +110,9 @@ export const SIGNS = ([
   { kind: 'waste', x: HALL.right - 0.038, y: 2.6, z: (WASTE[0] + WASTE[1]) / 2, width: 0.62, height: 0.16, facing: '-x' },
   { kind: 'fire', x: HALL.right - 0.004, y: 3.68, z: EXTINGUISHER.z, width: 0.16, height: 0.16, facing: '-x' },
   { kind: 'label', x: EXTINGUISHER.x - 0.082, y: EXTINGUISHER.y + 0.23, z: EXTINGUISHER.z, width: 0.085, height: 0.24, facing: '-x' },
-  { kind: 'plant', x: -7.15, y: GALLERY.sill + 0.6, z: HALL.backZ - 0.95, width: 1.5, height: 1.35 },
-  { kind: 'plant', x: -7.15, y: GALLERY.sill + 0.6, z: HALL.backZ - 0.95, width: 1.5, height: 1.35, facing: '+x' },
+  ...([[-7.15, 0.75, 1.05], [-6.5, 1.1, 0.7]] as const).flatMap(([x, back, height]) => (['+z', '+x'] as const).map((facing) => (
+    { kind: 'plant' as const, x, y: GALLERY.sill - 0.08 + height / 2, z: HALL.backZ - back, width: height * 1.1, height, facing }
+  ))),
   ...([['badminton', -1.05], ['reach', 21.5], ['spike', 23.3]] as const).map(([kind, z]) => ({
     kind, x: HALL.left + 0.008, y: PLYWOOD_TOP / 2, z, width: (SILHOUETTES[kind].width / 512) * PLYWOOD_TOP, height: PLYWOOD_TOP, facing: '+x' as const,
   })),
@@ -146,7 +149,7 @@ const BINS = [ENTRY.z1 + 0.3, ENTRY.z1 + 0.74];
     }
   }
   // kabelový žebřík v rohu u galerie
-  WIRES.push({ x: HALL.left + 0.12, y: (2.75 + HALL.height) / 2, z: HALL.backZ + 0.03, width: 0.12, height: HALL.height - 2.75, facing: '+z' });
+  WIRES.push({ x: HALL.left - 0.3, y: (2.75 + HALL.height) / 2, z: HALL.backZ + 0.03, width: 0.12, height: HALL.height - 2.75, facing: '+z' });
   for (const z of WASTE) {
     for (const [dx, dz, facing] of [[0.41, 0, '-x'], [0.23, -0.18, '+z'], [0.23, 0.18, '+z']] as const) {
       WIRES.push({ x: HALL.right - dx, y: TRIBUNE.height + TRIBUNE.tier.height + 0.25, z: z + dz, width: 0.36, height: 0.5, facing });
@@ -325,11 +328,22 @@ export function buildHall(): Hall {
     // tmavé okno na boku
     box('dark', [inner + 0.25, y0 + 0.35, z1 - 0.03], [inner + 0.8, y1 - 0.2, z1], ['-z', '-x', '+x', '+y'], 0.4);
   }
-  // čelo s koši; vlevo nahoře je otevřená galerie
+  // čelo s koši; nahoře je otevřená galerie, vlevo od ní vedou schody dolů, které odsud nejsou vidět
   wallAbove([left - T, 0, backZ - T], [right, GALLERY.sill, backZ], ['+z', '+y'], fine);
   box('white', [GALLERY.right, GALLERY.sill, backZ - GALLERY.depth], [right, height, backZ], ['+z', '-x'], fine);
-  box('white', [left - T, 0, deep - T], [GALLERY.right, height, deep], ['+z'], 0.25);
-  box('dark', [left - T, GALLERY.sill - 0.1, deep], [GALLERY.right, GALLERY.sill, backZ - T], ['+y'], 0.4);
+  const { x0: strip, x1: edge, depth } = STAIRWELL;
+  const far = deep - depth;
+  box('white', [left - T, GALLERY.sill, backZ - T], [strip, height, backZ], ['+z', '+x'], fine);
+  box('white', [edge, 0, far - T], [GALLERY.right, height, deep], ['+z', '-x'], 0.25);
+  box('white', [left - T, 0, far - T], [strip - 0.12, height, backZ - T], ['+x'], 0.25);
+  box('white', [left - T, 0, far - T], [edge, height, far], ['+z'], 0.25);
+  box('ceiling', [left - T, height, far - T], [edge, height + T, deep - T], ['-y'], 0.25);
+  box('dark', [strip + 0.05, GALLERY.sill, far], [edge - 0.05, 6.95, far + 0.03], ['+z'], 0.4);
+  box('dark', [left - T, GALLERY.sill - 0.1, far], [GALLERY.right, GALLERY.sill, backZ - T], ['+y'], 0.4);
+  // u schodů se nesvítí: neviditelná clona tam pustí jen trochu světla spodem
+  box('dark', [strip - 0.12, 5.75, backZ - T - 0.05], [edge, height, backZ - T], []);
+  box('dark', [edge, 5.75, deep], [edge + 0.05, height, backZ - T], []);
+  for (const x of [-5.72, -5.58]) box('board', [x - 0.04, GALLERY.sill + 0.82, deep], [x + 0.04, GALLERY.sill + 0.9, deep + 0.012], ['+z', '-y']);
   for (const [x, material] of [[-3.6, 'door'], [-1.3, 'door'], [1.9, 'dark']] as const) {
     box(material, [x - 0.45, GALLERY.sill, deep], [x + 0.45, 6.3, deep + 0.05], ['+z', '-x', '+x'], 0.25);
   }
@@ -339,7 +353,7 @@ export function buildHall(): Hall {
     box('board', [x - 0.6, 6.55, deep], [x + 0.6, 6.85, deep + 0.05], ['+z', '-y'], 0.25);
     for (let y = 6.59; y < 6.84; y += 0.05) box('dark', [x - 0.55, y, deep + 0.05], [x + 0.55, y + 0.018, deep + 0.056], ['+z'], 0.4);
   }
-  box('door', [left - T, GALLERY.sill, backZ - 0.12], [GALLERY.right, GALLERY.sill + 0.04, backZ + 0.02], ['+y', '+z', '-y'], 0.25);
+  box('door', [strip, GALLERY.sill, backZ - 0.12], [GALLERY.right, GALLERY.sill + 0.04, backZ + 0.02], ['+y', '+z', '-y'], 0.25);
 
   // obložení březovou překližkou; desky na sebe navazují, tenkou tmavou spáru mezi nimi kreslí materiál,
   // jako geometrie by se v dálce a v odrazu na podlaze třpytila

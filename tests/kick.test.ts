@@ -74,18 +74,19 @@ it('koš nohou je tím snazší, čím lehčí je obtížnost', () => {
   const chance = (level: keyof typeof DIFFICULTIES) => {
     let scored = 0;
     // hráč držel tlačítko přibližně správně dlouho; odchylka do strany je náhodná jako ve hře
-    for (const power of [0.19, 0.22, 0.25, 0.28, 0.31]) for (const wobble of [-0.7, -0.35, -0.1, 0.1, 0.35, 0.7]) {
+    for (let i = 0; i < 13; i++) for (const wobble of [-0.7, -0.35, -0.1, 0.1, 0.35, 0.7]) {
       const sim = new Simulation();
-      sim.launch(KICK_FROM, aimKick(power, wobble, DIFFICULTIES[level]));
+      sim.launch(KICK_FROM, aimKick(0.19 + i / 100, wobble, DIFFICULTIES[level]));
       while (!sim.scored && !sim.floorHits) sim.step();
       if (sim.scored) scored++;
     }
-    return scored / 30;
+    return scored / 78;
   };
   const [easy, medium, hard] = [chance('easy'), chance('medium'), chance('hard')];
-  expect(easy).toBeGreaterThan(0.8);
-  expect(medium).toBeGreaterThan(0.25);
-  expect(medium).toBeLessThan(0.6);
+  expect(easy).toBeGreaterThan(0.6);
+  expect(easy).toBeLessThan(0.8);
+  expect(medium).toBeGreaterThan(0.15);
+  expect(medium).toBeLessThan(0.35);
   expect(hard).toBeLessThan(0.2);
   expect(hard).toBeGreaterThan(0);
 });

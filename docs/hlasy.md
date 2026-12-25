@@ -44,15 +44,11 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Hláška | Další volby | Návrh |
 | --- | --- | --- |
 | Papoušku, rozsviť! | `--length 1.45 --seed 170` | 1 |
-| Papoušku, světlo! | `--length 1.4 --seed 171` | 2 |
 | Papoušku, vždyť nevidím na koš! | `--length 1.9 --seed 172` | 1 |
 | Haló, správče, ještě hrajeme! | `--length 1.9 --seed 173` | 4 |
 | Kdo zase zhasnul?! | `--length 1.6 --seed 209 --count 4` | 1 |
-| Papoušku, my tu ještě jsme! | `--length 1.9 --seed 159` | 0 |
 | Hej! To mám házet poslepu?! | `--length 1.9 --seed 160` | 1 |
-| Papoušku, co blbneš?! | `--length 1.5 --seed 161` | 3 |
 | No tak, správče, světla! | `--length 1.7 --seed 162` | 2 |
-| Haló! Tady se hraje! | `--length 1.6 --seed 163` | 0 |
 | Airball! | `--lang en --length 0.85 --seed 259` | 3 |
 | Haluz! | `--length 0.7 --seed 204 --count 12` | 6 |
 | Das ist wenig! | `--lang de --length 1.2 --seed 208 --count 10` | 4 |
@@ -66,9 +62,8 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Kdo prohraje, platí panáky! | `--length 1.9 --seed 12 --count 8` | 5 |
 | Hudry, hudry! (25) | `--deeper 1.06 --length 0.75 --seed 279` | 2 |
 | Hudry, hudry! (28) | `--voice mlady --deeper 1.1 --length 0.75 --seed 280` | 2 |
-| Hudry, hudry! (23) | `--deeper 1.2 --length 1.2 --seed 264` | 4 |
 
-Hráč se dokončil příkazem `finish` beze změn, papoušek s `--shout 2.2`, verze 23 navíc s `--speed 1.06 --rasp 0.35`.
+Hráč se dokončil příkazem `finish` beze změn, papoušek s `--shout 2.2`. V souborech zůstaly i úseky vyřazených hlášek, hra je nepoužívá.
 
 | Smích | Zdroj | Úsek (`--start`, `--length`) |
 | --- | --- | --- |

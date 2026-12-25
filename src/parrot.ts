@@ -24,7 +24,6 @@ const TALK = 1.6;
 const WORDS = [
   [[0.02, 0.44], [0.49, 0.68]],
   [[0.03, 0.46], [0.49, 0.67]],
-  [[0.02, 0.45], [0.51, 0.78]],
 ];
 /** Průměrná rychlost letu [m/s] a počet mávnutí za vteřinu. */
 const SPEED = 3.6;

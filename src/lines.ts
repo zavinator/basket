@@ -11,13 +11,9 @@ export const CALLS: Line[] = [
   { text: 'Papoušku, rozsviť!', take: [0, 1.45] },
   { text: 'Kdo zase zhasnul?!', take: [6.95, 1.2] },
   { text: 'Papoušku, vždyť nevidím na koš!', take: [3.1, 1.95] },
-  { text: 'Papoušku, co blbneš?!', take: [12.35, 1.55] },
   { text: 'Haló, správče, ještě hrajeme!', take: [5.15, 1.7] },
   { text: 'Hej! To mám házet poslepu?!', take: [10.3, 1.95] },
-  { text: 'Papoušku, světlo!', take: [1.55, 1.45] },
-  { text: 'Papoušku, my tu ještě jsme!', take: [8.25, 1.95] },
   { text: 'No tak, správče, světla!', take: [14, 1.75] },
-  { text: 'Haló! Tady se hraje!', take: [15.85, 1.6] },
 ];
 const AIRBALL: Line = { text: 'Airball!', take: [17.55, 0.9] };
 const BRICK: Line = { text: 'Cihla!', take: [21.8, 0.7] };

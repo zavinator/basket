@@ -2,6 +2,19 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 25. 12. 2026 19:15
+
+- Hudba hraje už v menu, dá se ztlumit i vypnout
+- Hráč komentuje nepovedené hody
+- O halu se stará správce Papoušek
+- 11 nových medailí, některé za objevování haly
+- Ovládání pro leváky
+- Souboj: hosté hrají v tmavých dresech
+- Nová stránka Nastavení: zvuky, hudba, záběry, vibrace, leváci i Papoušek
+- Koš nohou a boční rotace chtějí větší přesnost
+- Přirozenější nohy hráče a věrnější roh haly u galerie
+- Na předměty v hale se na telefonu lépe klepe
+
 ## 25. 12. 2026 10:49
 
 - Hru jde přidat na plochu telefonu a hrát i bez internetu
