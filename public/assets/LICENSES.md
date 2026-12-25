@@ -12,5 +12,5 @@
 - `sound_board.mp3`: „Basketball backboard“, PerMagnusLindborg, CC0, https://freesound.org/s/324247/
 - `sound_net.mp3`: „Basketball Net Swish Sound“, Hann90, CC0, https://freesound.org/s/518048/
 - `music_*.mp3`: „Center Court Takeover“, „The Iron Speaks“, „Sweat on the Walls“ a „Nothing But Swish“, vygenerované pomocí AI, dodal autor hry
-- `sound_parrot.mp3`, `sound_shout.mp3`, `tools/voices/*.wav`: umělé hlasy z modelu OmniVoice, https://huggingface.co/k2-fsa/OmniVoice, CC BY-NC (jen nekomerční použití)
+- `sound_parrot.mp3`, `sound_shout.mp3`, `tools/voices/*.wav`, `tools/voices/originals/hrac` a `papousek`: umělé hlasy z modelu OmniVoice, https://huggingface.co/k2-fsa/OmniVoice, CC BY-NC (jen nekomerční použití)
 - `sound_laugh.mp3`: „Evil Laugh 2.wav“, 222laurio, https://freesound.org/s/466057/; „Evil_Laugh.flac“, fortnight, https://freesound.org/s/258017/; „evil laugh 2“, riippumattog, https://freesound.org/s/826405/; vše CC0, ztlumené, jako by znělo za dveřmi

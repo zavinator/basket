@@ -16,7 +16,13 @@ Osvědčené postupy, slepé uličky, instalace a použitá nastavení jsou v `d
 
 ## 2. Vyrobit návrhy
 
-Potřebuje Python s balíčky podle `docs/hlasy.md`. Nejdřív zjisti, jestli už prostředí někde není, než začneš stahovat několik GB.
+Potřebuje Python s balíčky podle `docs/hlasy.md`. **Než cokoli stáhneš nebo nainstaluješ, ověř, co už na počítači je** (model má přes 3 GB):
+
+- `shots/voicegen/prostredi.txt` (mimo git) říká, kde je hotový Python a model. Když se změní, soubor oprav.
+- Model bývá v `~/.cache/huggingface/hub/models--k2-fsa--OmniVoice`, odkud se načte sám. Jinou složku dostane `say` přes `--model`.
+- Spouštěj s `USE_HUB_KERNELS=0`. Vlastní pomocné skripty dávej do `shots/voicegen/`, ne přímo do `shots/`: tamní soubory mají jména jako knihovny (`h2.py`) a import by načetl je.
+- Pro víc hlášek najednou načti model jen jednou: skript, který si vezme `VOICES`, `slower` a `trim` z `tools/voices.py` a volá `generate` v cyklu, udělá osm návrhů za necelé dvě sekundy. `check` jde pustit souběžně po částech.
+- Cizí jména piš foneticky („Majkl Džordn“) a vyrob i verzi s původním zápisem; výslovnost rozhodne poslech. Do bubliny ve hře patří správný pravopis.
 
 **Hlášky** (každá do své složky, ať se nepřepíšou):
 
@@ -25,7 +31,7 @@ python tools/voices.py say "Jdeme do béčka!" --length 1.35 --count 8 --seed 1 
 python tools/voices.py check shots/voices/becko/say-*.wav
 ```
 
-- Délka: asi 1 s na dvě až tři slova. Když přepis komolí krátké slovo, přidej 0,2 s a zkus jiný `--seed`.
+- Délka: asi 1 s na dvě až tři slova a k tomu 0,3 až 0,5 s navíc, jinak bývá konec useknutý. Konec nikdy nedodělávej uměle, zní to roboticky. Když přepis komolí krátké slovo, přidej 0,2 s a zkus jiný `--seed`.
 - `check` vypíše, co rozumí přepis řeči. Vyřaď návrhy s jiným slovem nebo useknutým koncem; drobnosti jako „bečka“ místo „béčka“ rozhodne poslech.
 - Papoušek: `--voice mlady` nebo `--deeper`, volby jsou v tabulce v dokumentaci.
 
@@ -46,15 +52,17 @@ python tools/voices.py page shots/vyber "Jdeme do béčka!" shots/voices/becko/s
 ## 4. Zapracovat vybrané
 
 ```
-python tools/voices.py finish shots/voices/becko/say-9.wav shots/voices/becko.wav
-python tools/voices.py pack public/assets/sound_shout.mp3 --add shots/voices/becko.wav
+python tools/voices.py keep "Jdeme do béčka!" shots/voices/becko/say-9.wav
+python tools/voices.py build
 ```
 
-`pack --add` připojí nahrávku na konec a vypíše úsek `[začátek, délka]`. Při výměně hlášky přidej novou na konec a jen přepiš úsek v kódu.
+`keep` uloží vybraný návrh bezeztrátově do `tools/voices/originals/hrac/` pod jménem podle textu, patří do gitu. Do `src/lines.ts` přidej řádek s `take: [0, 0]` a `build` složí celý `sound_shout.mp3` z originálů a úseky doplní. Text v `keep` a v `src/lines.ts` musí být stejný.
+
+**Nikdy nepřidávej do hotového MP3**, každá další komprese zhoršuje i starší hlášky. Totéž platí pro papouška a smích: originál ulož do `tools/voices/originals/` a soubor slož celý znovu příkazem `pack`. Při vyřazení hlášky smaž řádek v `src/lines.ts`, spusť `build` a originál nech, ať se dá vrátit.
 
 | Co | Kam patří úsek |
 | --- | --- |
-| Hláška hráče | `src/lines.ts`: do pole podle příležitosti (`CALLS`, `ANY`, `SHORT`, `BEER_TALK`…) a pole musí být v `LINES`. Kdy zazní po hodu, určuje `remark`, jinak volání `say` v `src/main.ts`. |
+| Hláška hráče | `src/lines.ts`: do pole podle příležitosti (`CALLS`, `ANY`, `SHORT`, `BEER_TALK`, `UNLUCKY`, `HOT`…) a pole musí být v `LINES`. Kdy zazní po hodu, určuje `remark`, smůlu a série hlídá `Mood`, jinak volání `say` v `src/main.ts`. |
 | Papoušek | `TAKES.parrot` v `src/sound.ts` a časy slov ve `WORDS` v `src/parrot.ts` |
 | Smích | `TAKES.laugh` v `src/sound.ts` |
 | Nový druh zvuku | nový soubor `sound_*.mp3`, typ `Clip`, `TAKES` a `VOLUME` v `src/sound.ts` |

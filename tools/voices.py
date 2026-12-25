@@ -5,14 +5,18 @@ python tools/voices.py check shots/voices/say-*.wav             # přepis řeči
 python tools/voices.py page shots/vyber "Text" a.wav b.wav      # stránka s očíslovanými návrhy k poslechu
 python tools/voices.py finish navrh.wav hotovo.wav --shout 2.6    # srovnaná hlasitost, volitelně rychlost a chrapot
 python tools/voices.py door smich.mp3 hotovo.wav --start 1 --length 3.9
-python tools/voices.py pack public/assets/sound_shout.mp3 --add a.wav b.wav   # vypíše úseky do src/lines.ts
+python tools/voices.py keep "Kdo zase zhasnul?!" shots/voices/say-1.wav     # vybraný návrh bezeztrátově do tools/voices/originals/hrac
+python tools/voices.py build                                    # složí z originálů sound_shout.mp3 a doplní úseky do src/lines.ts
+python tools/voices.py pack public/assets/sound_parrot.mp3 a.wav b.wav   # složí celý soubor z nahrávek a vypíše úseky
 """
 import argparse
 import glob
 import html
 import json
 import os
+import re
 import sys
+import unicodedata
 
 import numpy as np
 import soundfile as sf
@@ -20,6 +24,8 @@ from scipy.signal import butter, fftconvolve, resample_poly, sosfilt
 
 RATE = 44100
 HERE = os.path.dirname(os.path.abspath(__file__))
+# vybrané nahrávky přímo z modelu, před úpravou a kompresí
+ORIGINALS = os.path.join(HERE, 'voices', 'originals', 'hrac')
 # předlohy, podle kterých model napodobí hlas, a co se v nich říká
 VOICES = {
     'hrac': ('hrac.wav', 'Haló, správče, ještě hrajeme!'),
@@ -168,22 +174,58 @@ def mp3(path, y, rate):
         file.write(data)
 
 
-def pack(a):
-    """Složí nahrávky za sebe do MP3; s --add je připojí za to, co v ní už je."""
-    parts = []
-    if a.add:
-        old, rate = sf.read(a.target)
-        assert rate == RATE
-        parts.append(old)
-    for path in a.sources:
-        y, rate = sf.read(path)
-        assert rate == RATE, path
+def joined(target, takes, rate):
+    """Uloží nahrávky za sebou do MP3 a vrátí jejich úseky [začátek, délka]."""
+    parts, places = [], []
+    for y in takes:
         length = np.ceil((len(y) / RATE + .03) * 20) / 20
         start = np.ceil(sum(map(len, parts)) / RATE * 20) / 20
         parts.append(np.zeros(int(round((start + .03) * RATE)) - sum(map(len, parts))))
         parts.append(np.concatenate([y, np.zeros(int(round((length + .07) * RATE)) - len(y))]))
-        print(f'{os.path.basename(path)}: [{start:g}, {length:g}]')
-    mp3(a.target, np.concatenate(parts), a.rate)
+        places.append(f'[{start:g}, {length:g}]')
+    mp3(target, np.concatenate(parts), rate)
+    return places
+
+
+def pack(a):
+    """Složí hotové nahrávky do MP3. Vždy celý soubor: připojovat k MP3 by znamenalo znovu komprimovat, co v něm už je."""
+    takes = []
+    for path in a.sources:
+        y, rate = sf.read(path)
+        assert rate == RATE, path
+        takes.append(y)
+    for path, place in zip(a.sources, joined(a.target, takes, a.rate)):
+        print(f'{os.path.basename(path)}: {place}')
+
+
+def slug(text):
+    """Jméno souboru z textu hlášky."""
+    plain = unicodedata.normalize('NFD', text).encode('ascii', 'ignore').decode().lower()
+    return re.sub('[^a-z0-9]+', '-', plain).strip('-')
+
+
+def original(text):
+    return os.path.join(ORIGINALS, slug(text) + '.flac')
+
+
+def keep(a):
+    x, rate = sf.read(a.source, dtype='int16')
+    sf.write(original(a.text), x, rate)
+    print(original(a.text))
+
+
+def build(a):
+    """Složí hlášky hráče z originálů v pořadí, v jakém jsou v src/lines.ts, a přepíše tam jejich úseky."""
+    root = os.path.dirname(HERE)
+    code = os.path.join(root, 'src', 'lines.ts')
+    with open(code, encoding='utf8', newline='') as file:
+        source = file.read()
+    line = re.compile(r"(text: '([^']+)', take: )\[[^\]]*\]")
+    takes = [finished(original(text)) for _, text in line.findall(source)]
+    places = iter(joined(os.path.join(root, 'public', 'assets', 'sound_shout.mp3'), takes, 64))
+    with open(code, 'w', encoding='utf8', newline='') as file:
+        file.write(line.sub(lambda m: m[1] + next(places), source))
+    print(f'{len(takes)} hlášek')
 
 
 if __name__ == '__main__':
@@ -227,8 +269,13 @@ if __name__ == '__main__':
     p = commands.add_parser('pack')
     p.add_argument('target')
     p.add_argument('sources', nargs='+')
-    p.add_argument('--add', action='store_true')
     p.add_argument('--rate', type=int, default=64)
     p.set_defaults(run=pack)
+    p = commands.add_parser('keep')
+    p.add_argument('text')
+    p.add_argument('source')
+    p.set_defaults(run=keep)
+    p = commands.add_parser('build')
+    p.set_defaults(run=build)
     args = parser.parse_args()
     args.run(args)

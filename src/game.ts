@@ -1,6 +1,7 @@
 import { AIM_ZONE, BANK_ZONE, DIFFICULTIES, isSpun, NOMINAL_SPEED, POWER_ZONE, RELEASE, type Difficulty, type Level } from './input';
 import { canVibrate } from './haptics';
 import { KickOffer } from './kick';
+import { Mood } from './lines';
 import { RELEASES } from './changelog';
 import { Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
 import type { Launch, Simulation } from './physics/simulation';
@@ -94,6 +95,7 @@ export class Game {
   parrot = load(PARROT_KEY) !== 'off';
   /** Nabídka nakopnutí míče po minutých hodech; v souboji ji má každý hráč svou. */
   private offers = [new KickOffer(), new KickOffer()];
+  private moods = [new Mood(), new Mood()];
   /** Kdo je v souboji na řadě: 0 domácí, 1 hosté. */
   private side = 0;
   /** Z právě nakopnutého míče už padl koš. */
@@ -128,6 +130,7 @@ export class Game {
       this.playing = true;
       this.side = 0;
       this.offers = [new KickOffer(), new KickOffer()];
+      this.moods = [new Mood(), new Mood()];
       byId('kick').hidden = true;
       this.medals.startRound();
       byId('panel').hidden = true;
@@ -256,6 +259,11 @@ export class Game {
     return this.offers[this.mode.duel ? this.side : 0];
   }
 
+  /** Nálada hráče, který právě hází. */
+  get mood(): Mood {
+    return this.moods[this.mode.duel ? this.side : 0];
+  }
+
   /** Míč se nakopl; do výsledků se to nepočítá, jen případný koš se pochválí. */
   kicked(): void {
     this.offer.use();
@@ -272,14 +280,14 @@ export class Game {
     byId('message').className = 'show made';
   }
 
-  /** Papoušek zhasl nebo rozsvítil. */
+  /** Papoušek zhasl nebo rozsvítil. Medaile za dění v hale jsou na rozdíl od těch za hody i v souboji. */
   lights(on: boolean): void {
-    if (this.playing && !this.mode.duel) this.celebrate(this.medals.lights(on, this.level));
+    if (this.playing) this.celebrate(this.medals.lights(on, this.level));
   }
 
   /** Hráč objevil překvapení v hale. */
   found(id: 'beer' | 'george' | 'board' | 'parrot'): void {
-    if (!this.mode.duel) this.celebrate(this.medals.found(id, this.level));
+    this.celebrate(this.medals.found(id, this.level));
   }
 
   /** Míč je po nakopnutí zpátky u střelce, hází se dál. */
@@ -294,6 +302,7 @@ export class Game {
     const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, corner: !sim.scored && sim.touchedCorner, airball: !sim.scored && !sim.touchedHoop, spin: isSpun(aim) };
     this.results.push(shot.scored);
     this.offer.record(sim.scored);
+    this.mood.record(sim.scored, this.offer.open && !this.hurry && !this.over);
     this.render();
     const message = byId('message');
     const [verdict, advice] = describe(sim, aim, tooSlow);

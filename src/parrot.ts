@@ -1,6 +1,6 @@
 import {
   BufferAttribute, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial,
-  PlaneGeometry, SphereGeometry, SplineCurve, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Texture,
+  PlaneGeometry, Quaternion, SphereGeometry, SplineCurve, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GALLERY, HALL } from './physics/constants';
@@ -30,13 +30,15 @@ const SPEED = 3.6;
 const BEAT = 4.6;
 
 /** Ara je z trestného hodu daleko, proto je o kus větší než ve skutečnosti. */
-const SCALE = 1.35;
+const SCALE = 1.6;
 /** Kde na hraně ochozu může sedět: mimo hodiny a lanka, na kterých visí koš. */
 const PERCHES = [-5.8, -5, -4.2, -3.4, -2.6, -1.8, -1.1, -0.7, 0.65, 1.2, 1.9, 2.6];
 const LEDGE = GALLERY.sill + 0.04;
 /** Výška těla nad hranou (před zvětšením) a jeho vzpřímení, když sedí [rad]. */
 const SEAT = 0.15;
 const UPRIGHT = 0.87;
+/** O kolik jsou nohy před středem těla (před zvětšením). */
+const LEGS = 0.02;
 /** Cesty dovnitř, začínají ve tmě za dveřmi: pootevřené dveře u tribuny a tmavé dveře na ochozu. */
 const ROUTES = [
   [v(8.98, 1.35, HALL.backZ - 0.5), v(8.98, 1.6, HALL.backZ + 0.4), v(8.9, 2.6, -1.3), v(7.9, 4, 0.2), v(5.6, 5, 1.4), v(3.3, 5.5, 0.7)],
@@ -62,28 +64,30 @@ interface Feather {
 }
 const WRIST = 0.2;
 const DEG = Math.PI / 180;
+/** Natočení složených per, aby horní vždy krylo okraj spodního [rad]. */
+const TILE = 0.25;
 /** Řada `n` per; `at` dostane podíl 0 u těla až 1 u konce křídla. */
 const row = (n: number, at: (t: number) => Feather) => Array.from({ length: n }, (_, i) => at(i / (n - 1)));
 const WING: Feather[] = [
   ...row(10, (t) => ({
-    s: [WRIST + 0.09 * t, 0.05 - 0.015 * t], c: [0, 0.04 + 0.05 * t], turn: [mix(82, 10, t) * DEG, (91 + 3 * t) * DEG],
+    s: [WRIST + 0.09 * t, 0.02 + 0.05 * t], c: [0, 0.04 + 0.05 * t], turn: [mix(82, 10, t) * DEG, (91 + 3 * t) * DEG],
     length: [0.2 + 0.11 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.62), 0.17 + 0.08 * t], width: 0.036, lift: -0.001 * t, color: BLUE,
   })),
   ...row(9, (t) => ({
-    s: [0.01 + (WRIST - 0.02) * t, 0.062 - 0.012 * t], c: [0.005, 0.02 + 0.03 * t], turn: [mix(98, 84, t) * DEG, 92 * DEG],
+    s: [0.01 + (WRIST - 0.02) * t, -0.015 + 0.075 * t], c: [0.005, 0.02 + 0.03 * t], turn: [mix(98, 84, t) * DEG, 92 * DEG],
     length: [0.19, 0.17], width: 0.038, lift: 0.002, color: BLUE,
   })),
   // krovky shora: modrozelené, žluté a u náběžné hrany červené
   ...row(10, (t) => ({
-    s: [0.01 + 0.27 * t, 0.07 - 0.04 * t], c: [-0.004, 0.015 + 0.02 * t], turn: [mix(96, 45, t ** 2) * DEG, 92 * DEG],
+    s: [0.01 + 0.27 * t, -0.02 + 0.095 * t], c: [-0.004, 0.015 + 0.02 * t], turn: [mix(96, 45, t ** 2) * DEG, 92 * DEG],
     length: [0.115, 0.12], width: 0.042, lift: 0.006, color: TEAL,
   })),
   ...row(10, (t) => ({
-    s: [0.01 + 0.26 * t, 0.072 - 0.05 * t], c: [-0.008, 0.004 + 0.01 * t], turn: [mix(96, 55, t ** 2) * DEG, 92 * DEG],
+    s: [0.01 + 0.26 * t, -0.02 + 0.095 * t], c: [-0.008, 0.004 + 0.01 * t], turn: [mix(96, 55, t ** 2) * DEG, 92 * DEG],
     length: [0.078, 0.09], width: 0.042, lift: 0.009, color: YELLOW,
   })),
   ...row(9, (t) => ({
-    s: [0.005 + 0.26 * t, 0.075 - 0.065 * t], c: [-0.014, -0.008], turn: [mix(95, 60, t ** 2) * DEG, 92 * DEG],
+    s: [0.005 + 0.26 * t, -0.02 + 0.095 * t], c: [-0.014, -0.008], turn: [mix(95, 60, t ** 2) * DEG, 92 * DEG],
     length: [0.05, 0.065], width: 0.046, lift: 0.012, color: RED,
   })),
   // zespodu je křídlo u těla červené
@@ -218,6 +222,9 @@ function stalk(path: Vector3[], rings: number, radius: (t: number) => number, co
   return g;
 }
 
+/** Jak daleko před běháky je hrana ochozu, přes kterou se ohýbají přední prsty [m před zvětšením]. */
+const GRIP = 0.026;
+
 /** Krátké šupinaté běháky; papoušek má dva prsty dopředu a dva dozadu, s kloubky a zahnutými drápy. */
 function feet(): BufferGeometry {
   const scales = (ring: number) => (ring % 2 ? '#75706b' : '#4b4744');
@@ -225,9 +232,15 @@ function feet(): BufferGeometry {
   for (const x of [-1, 1]) {
     const foot = [stalk([v(0, 0.06, -0.006), v(0, 0.035, -0.003), v(0, 0.01, 0)], 10, (t) => 0.0095 + 0.0025 * Math.abs(2 * t - 1) ** 3, scales)];
     for (const [turn, length] of [[-0.12, 0.044], [0.42, 0.05], [Math.PI - 0.4, 0.042], [Math.PI + 0.3, 0.032]]) {
-      const toe = stalk([v(0, 0.011, 0), v(0, 0.0125, length * 0.4), v(0, 0.0085, length * 0.75), v(0, 0.008, length)], 12,
+      const front = Math.abs(turn) < 1;
+      const edge = GRIP / Math.cos(turn + 0.15) + 0.007;
+      const toe = stalk(front
+        ? [v(0, 0.011, 0), v(0, 0.0125, edge * 0.55), v(0, 0.006, edge - 0.001), v(0, -0.006, edge + 0.0015), v(0, edge - length, edge)]
+        : [v(0, 0.011, 0), v(0, 0.0125, length * 0.4), v(0, 0.0085, length * 0.75), v(0, 0.008, length)], 12,
         (t) => mix(0.0088, 0.0055, t) * (1 + 0.13 * Math.cos(t * 6 * Math.PI)), scales);
-      const claw = stalk([v(0, 0.0085, length - 0.003), v(0, 0.0095, length + 0.007), v(0, 0.005, length + 0.015), v(0, -0.001, length + 0.017)], 6,
+      const claw = stalk(front
+        ? [v(0, edge - length + 0.003, edge), v(0, edge - length - 0.007, edge + 0.0015), v(0, edge - length - 0.015, edge - 0.002), v(0, edge - length - 0.017, edge - 0.006)]
+        : [v(0, 0.0085, length - 0.003), v(0, 0.0095, length + 0.007), v(0, 0.005, length + 0.015), v(0, -0.001, length + 0.017)], 6,
         (t) => 0.0043 * (1 - t) ** 0.7 + 0.0002, () => '#171412');
       foot.push(toe.rotateY(x * turn), claw.rotateY(x * turn));
     }
@@ -240,7 +253,7 @@ function feet(): BufferGeometry {
 function thighPlumage(): BufferGeometry {
   const plumage = new Plumage();
   for (const x of [-1, 1]) {
-    for (let line = 0; line < 5; line++) {
+    for (let line = 1; line < 5; line++) {
       const down = 0.5 + line * 0.5;
       for (let i = 0; i < 10; i++) {
         const a = ((i + (line % 2) / 2 + 0.3 * Math.random()) / 10) * 2 * Math.PI;
@@ -253,7 +266,14 @@ function thighPlumage(): BufferGeometry {
   return plumage.build();
 }
 
-const FACE = { radius: 0.034, x: 0.0125, y: -0.003, z: 0.02 };
+const FACE = { radius: 0.0325, x: 0.0135, y: -0.004, z: 0.013 };
+
+/** Ploché kolečko oka přiložené k tváři na straně `x`, o `rise` nad jejím povrchem. */
+function eye(x: number, size: number, color: string, rise: number): BufferGeometry {
+  const normal = v(x * 0.86, 0.36, 0.36).normalize();
+  const at = normal.clone().multiply(v(1, 0.95, 1.1)).multiplyScalar(FACE.radius).add(v(x * FACE.x, FACE.y, FACE.z)).addScaledVector(normal, rise);
+  return ball(size, color, [0, 0, 0], [1, 1, 0.3]).applyQuaternion(new Quaternion().setFromUnitVectors(v(0, 0, 1), normal)).translate(at.x, at.y, at.z);
+}
 
 function headPlumage(): BufferGeometry {
   const plumage = new Plumage();
@@ -264,7 +284,10 @@ function headPlumage(): BufferGeometry {
       const a = i * 2.39996;
       const normal = v(Math.cos(a) * Math.sqrt(1 - y * y), y, Math.sin(a) * Math.sqrt(1 - y * y));
       const at = normal.clone().multiply(size).add(center);
-      if (at.z > 0.043 || Math.hypot(Math.abs(at.x) - FACE.x, at.y - FACE.y, at.z - FACE.z) < FACE.radius) continue;
+      const x = Math.abs(at.x);
+      if ((at.z > 0.043 && at.y < 0.022) || at.z > 0.051 || Math.hypot(x - FACE.x, at.y - FACE.y, at.z - FACE.z) < FACE.radius * 1.08) continue;
+      // ani pírko od čela nesmí přesahovat přes oko
+      if (Math.hypot(x - 0.038, at.y - 0.012, at.z - 0.034) < 0.023) continue;
       plumage.add(at, v(0, -0.45, -1), normal, 0.024, 0.015, RED);
     }
   };
@@ -286,6 +309,8 @@ export class Parrot {
   readonly root = new Group();
   /** Zavolá se, když začne mluvit, s pořadím náhodně vybrané nahrávky. */
   onTalk: ((take: number) => void) | null = null;
+  /** Zavolá se, když si sedne na ochoz. */
+  onSeated: (() => void) | null = null;
   /** Zavolá se, když zmizí za dveřmi. */
   onLeft: (() => void) | null = null;
   /** Která místa na ochozu jsou teď na obrazovce vidět; sedne si na některé z nich. */
@@ -327,6 +352,7 @@ export class Parrot {
   private readonly ahead = new Vector3();
   private readonly along = new Vector3();
   private readonly normal = new Vector3();
+  private readonly outward = new Vector3();
 
   /** `vane` je kresba pera, `vest` rozvinutá vesta. */
   constructor(vane: Texture, vest: Texture) {
@@ -348,8 +374,7 @@ export class Parrot {
 
     const face = [-1, 1].flatMap((x) => [
       ball(FACE.radius, '#efe8df', [x * FACE.x, FACE.y, FACE.z], [1, 0.95, 1.1]),
-      ball(0.0075, '#ead77c', [x * 0.042, 0.009, 0.03], [0.5, 1, 1]),
-      ball(0.0052, '#050505', [x * 0.0445, 0.009, 0.031], [0.5, 1, 1]),
+      ...[[0.0082, '#2a2320', 0.0002], [0.0072, '#ead77c', 0.0009], [0.0043, '#050505', 0.0022]].map(([size, color, rise]) => eye(x, size as number, color as string, rise as number)),
     ]);
     const beak = horn(0.036, 1.95, 0.03, '#eadfc4').translate(0, 0.004, 0.045);
     this.skull.add(new Mesh(mergeGeometries([ball(0.047, RED, [0, 0.004, 0], [0.95, 1, 1.12]), ball(0.05, RED, [0, -0.03, -0.004], [0.95, 1, 0.95]), ...face, beak]), skin), new Mesh(headPlumage(), plume));
@@ -373,6 +398,10 @@ export class Parrot {
   /** Je v hale vidět. */
   get here(): boolean {
     return this.state !== 'away';
+  }
+
+  get seated(): boolean {
+    return this.state === 'watching';
   }
 
   get talking(): boolean {
@@ -418,7 +447,7 @@ export class Parrot {
   }
 
   private arrive(): void {
-    const places = PERCHES.map((x) => v(x, LEDGE + SEAT * SCALE, HALL.backZ - 0.03));
+    const places = PERCHES.map((x) => v(x, LEDGE + SEAT * SCALE, HALL.backZ + 0.02 - (GRIP + LEGS) * SCALE));
     const visible = places.filter(this.inView);
     const choice = visible.length ? visible : places;
     const perch = choice[Math.floor(Math.random() * choice.length)];
@@ -450,7 +479,7 @@ export class Parrot {
   /** Posune ho po dráze letu; na ochoz dosedá zvolna a stejně zvolna z něj odlétá. */
   private fly(dt: number): void {
     const { position } = this.root;
-    let heading = Math.atan2(-position.x, 6);
+    let heading = Math.atan2(-position.x, 12);
     if (this.state !== 'watching') {
       this.flown = Math.min(1, this.flown + dt / this.flight);
       const arriving = this.state === 'arriving';
@@ -463,6 +492,7 @@ export class Parrot {
           this.state = 'watching';
           this.wait = between(STAY);
           this.chat = this.wait * between([0.15, 0.5]);
+          this.onSeated?.();
         } else {
           this.state = 'away';
           this.wait = between(AGAIN);
@@ -500,7 +530,10 @@ export class Parrot {
     torso.position.y = lift;
     torso.rotation.set(-this.upright, 0, this.bank);
     this.legs.visible = perched || fromPerch < 0.5;
-    this.legs.position.set(0, -SEAT, perched ? 0.02 : 0.05);
+    this.legs.position.set(0, -SEAT, perched ? LEGS : 0.05);
+    // nohy drží kolmo na hranu, ke střelci se natáčí jen tělo
+    const twist = (perched ? -this.yaw : 0) - this.legs.rotation.y;
+    this.legs.rotation.y += Math.atan2(Math.sin(twist), Math.cos(twist)) * ease(10);
     this.wings();
     this.tail();
     this.gaze(dt, watched, perched, talk);
@@ -529,11 +562,15 @@ export class Parrot {
         // pero leží v rovině křídla, vějíř míří ven a dozadu
         this.along.set(side * Math.cos(turn) * Math.cos(angle), Math.cos(turn) * Math.sin(angle), -Math.sin(turn));
         this.normal.set(-side * Math.sin(angle), Math.cos(angle), 0);
-        // složené křídlo obepíná tělo, konce per se k sobě vzadu sbíhají
-        this.along.addScaledVector(this.normal, -0.07 * fold).normalize();
-        this.spot.addScaledVector(this.normal, f.lift);
-        const chest = 0.076 ** 2 * (1 - ((this.spot.z - 0.02) / 0.19) ** 2) - this.spot.y ** 2;
-        this.spot.x = mix(this.spot.x, side * (Math.sqrt(Math.max(0, chest)) + 0.008 + 1.6 * f.lift), fold);
+        this.spot.addScaledVector(this.normal, f.lift * open);
+        // složené křídlo obepíná tělo i s vestou; pera se kryjí jako tašky na střeše a vzadu se sbíhají
+        const girth = 0.09 * Math.sqrt(Math.max(0, 1 - ((this.spot.z - 0.03) / 0.12) ** 2));
+        const round = Math.asin(limit(this.spot.y / 0.09, 1));
+        const out = girth + 0.008 + 0.8 * f.lift;
+        this.spot.x = mix(this.spot.x, side * Math.cos(round) * out, fold);
+        this.spot.y = mix(this.spot.y, Math.sin(round) * out, fold);
+        this.normal.lerp(this.outward.set(side * Math.cos(round + TILE), Math.sin(round + TILE), 0), fold).normalize();
+        this.along.addScaledVector(this.normal, -0.1 * fold).normalize();
         this.place(i++, length, f.width);
       }
     }

@@ -10,6 +10,7 @@ Jak vznikly nahrávky `sound_shout.mp3` (hráč), `sound_parrot.mp3` („Hudry, 
 - **Křik nestačí napsat s vykřičníkem.** Rozhoduje předloha, která sama křičí, a úprava `--shout`.
 - **Smích z modelu nefungoval** (hluboký, pomalý). Dobré jsou skutečné nahrávky „evil laugh“ z [Freesoundu](https://freesound.org) s licencí CC0; nejlépe vyšly ty se 4 až 5 „ha“ za vteřinu.
 - Model dává pokaždé něco jiného, proto se dělá víc návrhů a vybírá se poslechem. Předvýběr usnadní přepis řeči (faster-whisper): co nepozná, tomu nerozumí ani hráč. Dělá to příkaz `check` a stránku k poslechu připraví `page`.
+- **Useknuté konce dělala knihovna.** OmniVoice sama ztlumí prvních a posledních 100 ms, jenže hlas často zní až do konce zadané délky. Pomáhá delší `--length` (o 0,3 až 0,5 s) a víc návrhů: vyberte ten, který domluví dřív, než čas vyprší. Umělé doznívání zní roboticky a vypnuté ztlumení také nepomohlo, obojí uživatel odmítl.
 - Celý postup i s výběrem popisuje skill `.claude/skills/pridat-zvuk`.
 
 ## Příprava
@@ -27,10 +28,14 @@ Když si `omnivoice` stěžuje na balíček `kernels`, odinstalujte ho a nastavt
 
 1. `python tools/voices.py say "Nová hláška!" --length 1.4` uloží pět návrhů do `shots/voices/`. Délka je asi 1 s na dvě až tři slova; jiný `--seed` dá jiné návrhy.
 2. Vyberte jeden poslechem a dejte mu hlasitost křiku: `python tools/voices.py finish shots/voices/say-2.wav nova.wav`.
-3. `python tools/voices.py pack public/assets/sound_shout.mp3 --add nova.wav` ji připojí na konec a vypíše úsek `[začátek, délka]`.
-4. Řádek s textem a úsekem přidejte v `src/lines.ts` do `CALLS` (volání, ať se rozsvítí) nebo k hláškám po minutém hodu; kdy zazní, určuje `remark`.
+3. Vybraný návrh (před úpravou křiku) uložte: `python tools/voices.py keep "Nová hláška!" shots/voices/say-2.wav`.
+4. Řádek s textem a prázdným úsekem `take: [0, 0]` přidejte v `src/lines.ts` do `CALLS` (volání, ať se rozsvítí) nebo k hláškám po minutém hodu; kdy zazní, určuje `remark`.
 
-Při každém `--add` se celý soubor znovu komprimuje. Po několika přidáních je lepší složit ho z WAV znovu, viz tabulka.
+5. `python tools/voices.py build` složí `sound_shout.mp3` ze všech originálů a úseky v `src/lines.ts` doplní sám.
+
+## Originály
+
+V `tools/voices/originals/` jsou bezeztrátově (FLAC) všechny vybrané nahrávky: `hrac/` přímo z modelu před úpravou křiku, i ty později vyřazené, `papousek/` a `smich/`. MP3 se skládá vždy celé z nich, nikdy se k němu nepřipojuje, jinak by se starší hlášky při každém přidání znovu komprimovaly a zhoršovaly.
 
 ## Papoušek a smích
 
@@ -60,10 +65,28 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Jdeme do béčka! | `--length 1.35 --seed 21 --count 12` | 9 |
 | Už se těším do besedy! | `--length 1.6 --seed 11 --count 8` | 6 |
 | Kdo prohraje, platí panáky! | `--length 1.9 --seed 12 --count 8` | 5 |
+| Já se na to… | `--length 1 --seed 31 --count 8` | 4 |
+| To snad není možný! | `--length 1.35 --seed 31 --count 8` | 2 |
+| Ten koš je nějakej malej! | `--length 1.75 --seed 31 --count 8` | 4 |
+| To je tím míčem! | `--length 1.2 --seed 31 --count 8` | 0 |
+| Teď v tom brouzdám, teď v tom brouzdám! | `--length 2.5 --seed 31 --count 8` | 6 |
+| No konečně! | `--length 1 --seed 31 --count 8` | 0 |
+| Padá to tam samo! | `--length 1.4 --seed 31 --count 8` | 2 |
+| Dneska mi to lepí! | `--length 1.35 --seed 31 --count 8` | 1 |
+| To může hrát koza s prasetem! | `--length 2 --seed 31 --count 8` | 2 |
+| To bych dal i po pěti pivech! | `--length 1.95 --seed 31 --count 8` | 5 |
+| Říkejte mi Majkl Džordn! | `--length 1.8 --seed 31 --count 8` | 2 |
+| Hotovej Majkl Džordn! | `--length 1.6 --seed 31 --count 8` | 0 |
+| Tak jsem to chtěl! | `--length 1.9 --seed 61 --count 8` | 7 |
+| Pěkně čistej! | `--length 1.4 --seed 62 --count 8` | 5 |
+| Taková veverka! | `--length 1.9 --seed 62 --count 8` | 0 |
+| Dobrý den, pane správče! | `--length 1.7 --seed 41 --count 8` | 7 |
+| Pane správče, dal bych si uzenku! | `--length 2.15 --seed 41 --count 8` | 2 |
+| Pane správče, jedno pivečko! | `--length 1.95 --seed 41 --count 8` | 3 |
 | Hudry, hudry! (25) | `--deeper 1.06 --length 0.75 --seed 279` | 2 |
 | Hudry, hudry! (28) | `--voice mlady --deeper 1.1 --length 0.75 --seed 280` | 2 |
 
-Hráč se dokončil příkazem `finish` beze změn, papoušek s `--shout 2.2`. V souborech zůstaly i úseky vyřazených hlášek, hra je nepoužívá.
+Hráč se dokončil příkazem `finish` beze změn, papoušek s `--shout 2.2`. Originály `papousek/25` a `28` jsou před touto úpravou, `23` (vyřazená) a smích po ní.
 
 | Smích | Zdroj | Úsek (`--start`, `--length`) |
 | --- | --- | --- |

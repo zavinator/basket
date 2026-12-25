@@ -84,6 +84,12 @@ export class Replay {
     this.frames.push({ time, pos: sim.ball.pos.clone(), quat: sim.ball.quat.clone(), rim: sim.rim.angle, net });
   }
 
+  /** Míč do koše dotancoval po obruči nebo se tam dokodrcal od desky; děje se to asi u každého osmého koše. */
+  messy(sim: Simulation): boolean {
+    const { firstTouch, scoredAt, rimHits } = this;
+    return scoredAt !== null && (rimHits >= 3 || scoredAt - (firstTouch ?? scoredAt) > 0.7 || (sim.touchedBoard && rimHits >= 2));
+  }
+
   /** Volá se chvíli po vyhodnocení hodu; vrátí true, když se začne přehrávat. */
   start(sim: Simulation, spin: boolean): boolean {
     this.sinceLast++;

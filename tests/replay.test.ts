@@ -12,6 +12,27 @@ test('zajímavý koš se pozná podle průběhu', () => {
   expect(isSpecial({ ...plain, rimHits: 5, hang: 0.8 })).toBe(true);
 });
 
+test('komplikovaný koš je jen ten, který po obruči tancoval nebo se dokodrcal od desky', () => {
+  const messy = (hits: number[], board: boolean, scored = true) => {
+    const replay = new Replay();
+    const sim = new Simulation();
+    if (board) replay.impact('board', 1);
+    for (const time of hits) replay.impact('rim', time);
+    Object.assign(sim, { scored, touchedBoard: board, time: 1.5 });
+    replay.record(sim, []);
+    return replay.messy(sim);
+  };
+  expect(messy([], false)).toBe(false);
+  expect(messy([], true)).toBe(false);
+  expect(messy([1.1, 1.3], false)).toBe(false);
+  expect(messy([1.1], true)).toBe(false);
+  expect(messy([1.1, 1.3], true)).toBe(true);
+  expect(messy([1.1, 1.2, 1.3], false)).toBe(true);
+  // dlouho se rozmýšlel
+  expect(messy([0.7], false)).toBe(true);
+  expect(messy([1.1, 1.2, 1.3], false, false)).toBe(false);
+});
+
 /** Odehraje koš, který `hits`krát ťukl do obruče. */
 function play(replay: Replay, hits = 5): boolean {
   const sim = new Simulation();

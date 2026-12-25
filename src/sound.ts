@@ -79,6 +79,8 @@ function hallImpulse(rate: number): AudioBuffer {
 export class Sound {
   private readonly last = new Map<Clip, number>();
   private laughed = -1;
+  /** Hlasitost poslední hlášky hráče. */
+  private voice: GainNode | null = null;
 
   private readonly output: AudioNode;
 
@@ -108,9 +110,10 @@ export class Sound {
     this.play('parrot', LOUDEST, { index: take });
   }
 
-  /** Hráč něco zavolá. */
+  /** Hráč něco zavolá; nedořečenou hlášku tím přeruší. */
   shout(line: Line): void {
-    this.play('shout', LOUDEST, { index: LINES.indexOf(line) });
+    this.voice?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+    this.voice = this.play('shout', LOUDEST, { index: LINES.indexOf(line) });
   }
 
   /** Správce se za dveřmi zasměje, pokaždé jinak než minule. */
@@ -154,11 +157,11 @@ export class Sound {
     thud.stop(now + 0.25);
   }
 
-  private play(clip: Clip, speed: number, { lowpass, index, delay = 0 }: { lowpass?: number; index?: number; delay?: number } = {}): void {
+  private play(clip: Clip, speed: number, { lowpass, index, delay = 0 }: { lowpass?: number; index?: number; delay?: number } = {}): GainNode | null {
     const { ctx } = this;
     const now = ctx.currentTime + delay;
     const level = VOLUME[clip] * Math.min(1, speed / LOUDEST) ** 1.2;
-    if (level < 0.015 || now - (this.last.get(clip) ?? -1) < GAP) return;
+    if (level < 0.015 || now - (this.last.get(clip) ?? -1) < GAP) return null;
     this.last.set(clip, now);
 
     const options = this.takes[clip];
@@ -180,5 +183,6 @@ export class Sound {
     }
     tail.connect(gain).connect(this.output);
     source.start(now);
+    return gain;
   }
 }

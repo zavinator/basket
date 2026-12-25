@@ -825,7 +825,7 @@ export const CAMERA_VIEWS = {
     track: 0.15,
   },
   bench: {
-    label: 'Od lavice',
+    label: 'Od lavičky',
     landscape: [{ at: [-7.3, 2.1, 6.6], look: [1.2, 2.1, 2.2], fov: 50 }, { at: [-7, 2.2, 5.8], look: [0.6, 2.3, 1.5], fov: 44 }],
     portrait: [{ at: [-6.9, 2.4, 8.5], look: [-0.23, 2.1, 4.08], fov: 72 }, { at: [-6.8, 2.4, 8.3], look: [-0.5, 2.4, 3.7], fov: 70 }],
     lefty: {
