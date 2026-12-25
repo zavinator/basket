@@ -703,10 +703,12 @@ export class Shooter {
     let balance = 0;
     if (this.kick !== null && !this.waving) {
       const { kick } = this;
-      // ruce míč předpaží, pustí a rozpaží se do rovnováhy, po ráně se zatnou v pěst
+      // ruce míč předpaží, pustí a rozpaží se do rovnováhy
       const reach = during(kick, [0, KICK_READY]);
       const held = kickBall(Math.min(kick, KICK_DROP));
-      balance = during(kick, [KICK_DROP, KICK_DROP + 0.14]) - during(kick, [2.3, KICK_END]);
+      // levá ruka pouští míč dřív a rozpaží se, pravá ho vede až k puštění
+      const spread = [KICK_DROP, KICK_DROP - 0.12].map((from) => during(kick, [from, from + 0.2]) - during(kick, [2.3, KICK_END]));
+      balance = spread[0];
       if (this.holding) {
         this.ballPos.lerp(kickBall(kick), reach);
         const hands = kick < KICK_DROP ? this.ballPos : held;
@@ -715,16 +717,15 @@ export class Shooter {
         rightWrist = wristOnBall(hands, rightQuat);
         leftWrist = wristOnBall(hands, leftQuat);
       }
-      const fist = during(kick, [1.2, 1.5]) - during(kick, [1.95, 2.4]);
       const arms = [[rightWrist, rightShoulder, rightQuat, 'rightArm', -1], [leftWrist, leftShoulder, leftQuat, 'leftArm', 1]] as const;
       arms.forEach(([wrist, shoulder, quat, part, inward], i) => {
         const arm = kickPose(kick, part);
-        wrist.lerp(shoulder.clone().add(arm), balance);
+        wrist.lerp(shoulder.clone().add(arm), spread[i]);
         // ruka pokračuje ve směru paže, dlaň míří dolů a k tělu
         const fingers = arm.normalize();
         const palm = v(inward * 0.7, -0.7, 0);
-        quat.slerp(hand(palm.addScaledVector(fingers, -palm.dot(fingers)), fingers), balance);
-        curls[i] = lerp(curls[i], lerp(0.25, 1.15, fist), balance);
+        quat.slerp(hand(palm.addScaledVector(fingers, -palm.dot(fingers)), fingers), spread[i]);
+        curls[i] = lerp(curls[i], 0.25, spread[i]);
       });
     }
 

@@ -862,11 +862,9 @@ interface Mounted {
   height: number;
 }
 
-/** Nakopnutí míče: zboku zezadu, aby byl v záběru hráč i celý let míče do desky. */
-const KICK_SHOT: Record<'landscape' | 'portrait', Shot> = {
-  landscape: { at: [5.2, 1.9, 7.3], look: [0, 1.85, 1.9], fov: 41 },
-  portrait: { at: [3.1, 1.9, 9], look: [0, 1.95, 2.2], fov: 60 },
-};
+/** Než hráč nakopne míč, zvolený pohled se o kousek zúží a natočí k němu. */
+const KICK_ZOOM = 0.86;
+const KICKER = new Vector3(-0.17, 1, 4.2);
 
 /** Kamera zvoleného pohledu; po vypuštění se přiblíží ke koši a sleduje míč. */
 export class CameraRig {
@@ -946,7 +944,7 @@ export class CameraRig {
   }
 
   reset(): void {
-    const home = this.kicking ? KICK_SHOT[this.camera.aspect < 1 ? 'portrait' : 'landscape'] : this.shots[0];
+    const [home] = this.shots;
     this.camera.position.set(...home.at);
     this.camera.fov = home.fov;
     this.camera.updateProjectionMatrix();
@@ -955,18 +953,19 @@ export class CameraRig {
 
   update(dt: number, followedBall: Vector3 | null): void {
     const { camera } = this;
-    const shot = this.kicking ? KICK_SHOT[camera.aspect < 1 ? 'portrait' : 'landscape']
-      : this.subject ? this.frame(this.subject) : this.shots[followedBall ? 1 : 0];
+    const shot = this.subject ? this.frame(this.subject) : this.shots[followedBall ? 1 : 0];
+    // přes rameno je hráč tak blízko, že by ho přiblížení vytlačilo z obrazu
+    const closer = this.kicking && !followedBall && this.name !== 'shoulder';
     this.goalLook.set(...shot.look);
-    if (followedBall) this.goalLook.lerp(followedBall, this.kicking ? 0.3 : CAMERA_VIEWS[this.name].track);
-    // za míčem, který proletí zpátky kolem kamery, se neotáčí
+    if (closer) this.goalLook.lerp(KICKER, 0.2);
+    if (followedBall) this.goalLook.lerp(followedBall, CAMERA_VIEWS[this.name].track);
+    // za nakopnutým míčem, který proletí zpátky kolem kamery, se neotáčí
     if (this.kicking) this.goalLook.z = Math.min(this.goalLook.z, 5);
-    const quick = this.kicking || this.subject;
-    const ease = 1 - Math.exp((quick ? -3.5 : -1.4) * dt);
+    const ease = 1 - Math.exp((this.subject ? -3.5 : -1.4) * dt);
     camera.position.lerp(this.goal.set(...shot.at), ease);
-    camera.fov += (shot.fov - camera.fov) * ease;
+    camera.fov += (shot.fov * (closer ? KICK_ZOOM : 1) - camera.fov) * ease;
     camera.updateProjectionMatrix();
-    this.look.lerp(this.goalLook, 1 - Math.exp((quick ? -5 : -2.5) * dt));
+    this.look.lerp(this.goalLook, 1 - Math.exp((this.subject ? -5 : -2.5) * dt));
     camera.lookAt(this.look);
   }
 }

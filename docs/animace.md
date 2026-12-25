@@ -18,7 +18,7 @@ Jak je postavený hráč, čím se jeho pohyb řídí, jak ho upravit a zkontrol
 | Čekání na míč | `src/shooter.ts` | `DURATION.ready` (kolik před doletem se ruce zvednou), `REACH` (jak daleko jdou naproti) |
 | Gesta po hodu | `src/moves.ts` | klíčové pózy v `MOVES`; která gesta se k hlášce hodí, určuje `moves` v `src/lines.ts`, hra z nich jedno vybere |
 | Zamávání na pozdrav | `src/moves.ts` | gesto `hello`; míč jde do podpaží jako při salutování (`tuck` v `src/shooter.ts`) a před hodem, kopem i salutem se nejdřív za 0,25 s vrátí do rukou |
-| Nakopnutí | `src/kick.ts` | tabulka `KEYS` |
+| Nakopnutí | `src/kick.ts` | tabulka `KEYS`; čas a místo nárazu (`KICK_HIT`, `KICK_FROM`) neměnit, určují let míče |
 | Zasalutování | `src/shooter.ts` | `SALUTE` a okolní konstanty |
 
 Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění, 5 spuštěné ruce, 6 držení chyceného míče. Mezi nimi se přechází plynule, `stage` je proto desetinné číslo. Přes to se přičítá dýchání, přenášení váhy, pohled za míčem (`watched`) a gesto.
@@ -41,6 +41,8 @@ Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění,
 - **Klíčovou pózou se prochází, nezastavuje se v ní.** Zastavení uprostřed pohybu je hned vidět. Hladký průchod bez překmitu dělají `through`, `hermite` a `kickPose`.
 - **Ruka jde obloukem před tělem,** přímá cesta mezi pózami vede skrz trup.
 - **Hlava je zezadu málo vidět.** Zavrtění hlavou potřebuje natočení aspoň 0,7 rad, menší v herní kameře zanikne.
+- **Kop se navrhuje v úhlech kyčle a kolena,** polohy špičky se z nich dopočítají. Při odhadu od oka mělo koleno při nárazu jen 101° a noha se napnula, až když byl míč pryč. Teď má 149° a noha je nejrychlejší kolem nárazu.
+- **Úplně propnutá paže loktem cukne,** jakmile se začne krčit. Míč se proto před kopem drží blíž u těla (`held` v `kickBall`).
 - **Pohyb s míčem v rukou navazuje na `ballPos`,** ne na `BALL_IDLE`. Těsně po chycení se míč ještě zhoupne a jinak by při mávání, salutu nebo kopu poskočil.
 - **Loket určuje `pole`** (u gest `elbow`). Když paže vypadá zlomeně, bývá chyba v něm, ne v poloze zápěstí.
 - **Gesta jsou v délkách paže a poloměrech lebky,** aby seděla i na jinak velkou postavu. Popisuje se pravá paže, levá se zrcadlí.
@@ -65,7 +67,7 @@ Nástroj také vypíše největší skok a trhnutí kostí za 1/120 s. Hodnoty z
 | --- | --- | --- |
 | `cekani` | 15 | 14 (chycení) |
 | `hod` | 67 | 67 (pravý loket při vypuštění) |
-| `kop` | 70 | 44 |
+| `kop` | 60 | 22 |
 | `gesto:punch` | 47 | 11 |
 
 ### Srovnání se starší verzí
