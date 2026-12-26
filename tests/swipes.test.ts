@@ -16,14 +16,19 @@ function screen(spot: SpotName = 'free') {
   const element = { clientHeight: 800, setPointerCapture() {}, addEventListener: (type: string, f: (e: unknown) => void) => (listeners[type] = f) };
   const log: string[] = [];
   let travelled = 0;
+  let delay = 0;
   const swipes = listenForSwipes(element as unknown as HTMLElement, () => DIFFICULTIES.medium, () => SPOTS[spot], {
     aims: ({ x }) => x >= 300,
-    onPress: (samples, aimed) => {
+    onPress: (samples, aimed, late) => {
+      delay = late;
       log.push(aimed ? 'míří' : 'klepe');
       pressed = samples;
     },
     onMove: () => {},
-    onShoot: (_, timedOut) => log.push(timedOut ? 'hod po limitu' : 'hod'),
+    onShoot: (_, timedOut, late) => {
+      log.push(timedOut ? 'hod po limitu' : 'hod');
+      delay = late;
+    },
     onCancel: () => {
       log.push('zrušeno');
       travelled = Math.hypot(pressed[pressed.length - 1].x - pressed[0].x, pressed[pressed.length - 1].y - pressed[0].y);
@@ -31,16 +36,16 @@ function screen(spot: SpotName = 'free') {
   });
   let pressed: { x: number; y: number }[] = [];
   let time = 0;
-  const send = (type: string, pointerId: number, x: number, y: number, wait = 16) => {
+  const send = (type: string, pointerId: number, x: number, y: number, wait = 16, timeStamp?: number) => {
     vi.advanceTimersByTime(wait);
-    listeners[`pointer${type}`]({ pointerId, clientX: x, clientY: y, button: 0, timeStamp: (time += wait) });
+    listeners[`pointer${type}`]({ pointerId, clientX: x, clientY: y, button: 0, timeStamp: timeStamp ?? (time += wait) });
   };
   const swipe = (id: number, x: number) => {
     send('down', id, x, 700);
     for (let i = 1; i <= 5; i++) send('move', id, x, 700 - i * 54);
     send('up', id, x, 430);
   };
-  return { swipes, log, send, swipe, travelled: () => travelled };
+  return { swipes, log, send, swipe, travelled: () => travelled, delay: () => delay };
 }
 
 test('hází jen tah, který začal u ukazatele; skončit smí kdekoli', () => {
@@ -114,4 +119,15 @@ test('limit na tah běží dál a pauza rozdělaný tah zruší', () => {
   expect(log.slice(2)).toEqual(['míří', 'zrušeno']);
   send('up', 2, 350, 430);
   expect(log.length).toBe(4);
+});
+
+test('hra pozná, před jakou dobou prst dopadl a kdy se zvedl', () => {
+  const { send, log, delay } = screen();
+  send('down', 1, 350, 700, 16, performance.now() + 16 - 20);
+  expect(delay()).toBeCloseTo(0.02, 6);
+  send('move', 1, 350, 560);
+  const sent = performance.now() + 16;
+  send('up', 1, 350, 430, 16, sent - 30);
+  expect(log).toEqual(['míří', 'hod']);
+  expect(delay()).toBeCloseTo(0.03, 6);
 });

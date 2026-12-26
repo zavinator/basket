@@ -51,15 +51,16 @@ export interface JumpShot {
 /**
  * Hod z výskoku podle tahu a načasování. Ve správné chvíli rozhoduje jen tah, aby zelený tah v zeleném úseku výskoku
  * vždycky padl; mimo ni si míč bere část svislé rychlosti těla: cestou nahoru letí dál, v pádu nedoletí. Výšku, ze které odlétá, hráč vyrovná sám.
+ * Paže se začne natahovat, až když se hra o konci tahu dozví (`noticed`), načasování se posuzuje podle prstu (`held`).
  */
-export function jumpShot(swipe: Launch, held: number, d: Difficulty, spot: Spot): JumpShot {
+export function jumpShot(swipe: Launch, held: number, d: Difficulty, spot: Spot, noticed = held): JumpShot {
   const time = releaseTime(held);
   const beat = timing(time);
   const [low, high] = beatZone(d, spot);
   const good = beat >= low && beat <= high;
   const shake = good ? 1 : 1 + UNSTEADY * beat ** 2;
   const from = spot.release.clone();
-  from.y += jumpHeight(time) - jumpHeight(APEX);
+  from.y += jumpHeight(releaseTime(noticed)) - jumpHeight(APEX);
   const power = (swipe.speed / spot.nominal - 1) * shake + (good ? 0 : bodyPower(beat, d));
   return {
     from,

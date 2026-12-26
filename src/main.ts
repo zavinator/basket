@@ -330,7 +330,9 @@ async function start(): Promise<void> {
   /** Prst na displeji a jak dlouho už leží, aniž by hráč mohl nebo začal skákat [s]. */
   let finger: Sample[] = [];
   let rested = 0;
-  const shoot = (l: Launch, timedOut = false) => {
+  /** O kolik dřív, než se výskok rozběhl, se prst dotkl displeje [s]; kroužek i načasování se řídí prstem. */
+  let ahead = 0;
+  const shoot = (l: Launch, timedOut = false, late = 0) => {
     if (!game.playing || launch || busy()) return;
     aim = l;
     tooSlow = timedOut;
@@ -338,8 +340,9 @@ async function start(): Promise<void> {
     if (game.spot.jump) {
       const wait = sinceFrame();
       shooter.startJump(wait);
-      const held = (shooter.jumpTime ?? 0) + wait;
-      jumped = jumpShot(l, held, game.difficulty, game.spot);
+      const now = (shooter.jumpTime ?? 0) + wait;
+      const held = Math.max(0, now + ahead - late);
+      jumped = jumpShot(l, held, game.difficulty, game.spot, now);
       launch = bend(jumped.from, jumped.launch);
       shooter.shoot(launch, wait);
       guide.jump(held);
@@ -394,11 +397,11 @@ async function start(): Promise<void> {
   }
   const swipes = listenForSwipes(canvas, () => game.difficulty, () => game.spot, {
     aims: (start) => guide.covers(start, nearby()),
-    onPress: (samples, aimed) => {
+    onPress: (samples, aimed, late) => {
       // stisk, který jen zavře ukázku nebo přijde za letu, se nesmí vyhodnotit jako předchozí klepnutí
       pressed = [];
       finger = samples;
-      rested = 0;
+      rested = ahead = 0;
       if (replay.playing) return endReplay();
       if (zoomed !== null) return endClip();
       if (game.active && onParrot(samples[0])) {
@@ -410,7 +413,10 @@ async function start(): Promise<void> {
       game.clearMessage();
       if (!aimed) return;
       // na dres a nástěnku se klepe; hráč se tam začne chystat až ve chvíli, kdy je jasné, že jde o tah
-      if (game.hurry || ![JERSEY, CORKBOARD, BEER].some((it) => rig.hits(it, samples[0]))) press();
+      if (game.hurry || ![JERSEY, CORKBOARD, BEER].some((it) => rig.hits(it, samples[0]))) {
+        press();
+        ahead = late;
+      }
       guide.track(samples, null);
     },
     onMove: (samples, l) => {
@@ -494,11 +500,12 @@ async function start(): Promise<void> {
     if (game.spot.jump && swipes.down && game.active && !launch && !busy() && shooter.jumpTime === null && (rested += dt) > TAP) {
       game.clearMessage();
       guide.track(finger, null);
+      ahead = 0;
       shooter.startJump();
     }
     const held = launch ? null : shooter.jumpTime;
     if (held !== null && !shooter.landing) {
-      guide.jump(held);
+      guide.jump(held + ahead);
       if (held > LAST_HOLD) swipes.finish();
     }
     shooter.watched = flying ? sim.ball.pos : call?.light || shooter.waving ? parrot.whereabouts : null;

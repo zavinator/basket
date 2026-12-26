@@ -56,6 +56,20 @@ it('zelený tah v zeleném úseku výskoku padne vždycky, i na okrajích obou z
   }
 });
 
+it('zpoždění telefonu zelený hod nezkazí ani nezachrání pozdní', () => {
+  for (const d of levels) for (const late of [0.02, 0.05]) {
+    for (const edge of beatZone(d, three)) {
+      const held = BEST - edge * 0.99 * (APEX - JUMP.up);
+      const { from, launch, timing } = jumpShot(swipe(), held, d, three, held + late);
+      expect(fly(from, launch).scored, `${d.label} ${edge} ${late}`).toBe(true);
+      expect(timing).toBe(jumpShot(swipe(), held, d, three).timing);
+      expect(from.y - three.release.y).toBeCloseTo(jumpHeight(held + late + PUSH) - jumpHeight(APEX), 6);
+    }
+    const { from, launch } = jumpShot(swipe(), LAST_HOLD - late, d, three, LAST_HOLD);
+    expect(fly(from, launch).scored).toBe(false);
+  }
+});
+
 it('uspěchaný hod přeletí, předržený nedoletí a rada to řekne', () => {
   for (const d of levels) {
     const early = shoot(0.1, 0, d);

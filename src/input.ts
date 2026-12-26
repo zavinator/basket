@@ -134,16 +134,20 @@ function clamp(value: number, limit: number): number {
 export interface SwipeHandlers {
   /** Smí tady začít tah? Jinde se jen klepe na věci v hale. */
   aims(start: Sample): boolean;
-  onPress(samples: Sample[], aimed: boolean): void;
+  /** `late`: před jakou dobou se prst opravdu dotkl [s], na telefonu to hra zjistí se zpožděním. */
+  onPress(samples: Sample[], aimed: boolean, late: number): void;
   /** Hod, který by vznikl, kdyby hráč pustil právě teď. */
   onMove(samples: Sample[], launch: Launch | null): void;
-  /** `timedOut`: tah nestihl časový limit. */
-  onShoot(launch: Launch, timedOut: boolean): void;
+  /** `timedOut`: tah nestihl časový limit; `late`: před jakou dobou se prst opravdu zvedl [s]. */
+  onShoot(launch: Launch, timedOut: boolean, late: number): void;
   onCancel(): void;
 }
 
 /** Než se začne táhnout, smí prst při výskoku ležet a trochu se posouvat; tah začíná tam, kde byl před touto dobou [ms]. */
 const DWELL = 120;
+
+/** Jak je událost stará [s]. */
+const age = (e: PointerEvent) => Math.min(0.05, Math.max(0, (performance.now() - e.timeStamp) / 1000));
 
 /** `cancel` rozdělaný tah zruší, `finish` ho ukončí, jako kdyby vypršel čas; `down` říká, že leží prst, kterým se hází. */
 export function listenForSwipes(element: HTMLElement, difficulty: () => Difficulty, spot: () => Spot, handlers: SwipeHandlers): { cancel(): void; finish(): void; readonly down: boolean } {
@@ -165,12 +169,12 @@ export function listenForSwipes(element: HTMLElement, difficulty: () => Difficul
     const launch = swipeToLaunch(samples[0], samples[samples.length - 1], element.clientHeight, difficulty(), spot());
     return launch && { ...launch, sidespin: swipeSpin(samples, difficulty()) };
   };
-  const finish = (timedOut: boolean) => {
+  const finish = (timedOut: boolean, late = 0) => {
     pointer = null;
     clearTimeout(limit);
     limit = 0;
     const launch = aimed && preview();
-    if (launch) handlers.onShoot(launch, timedOut);
+    if (launch) handlers.onShoot(launch, timedOut, late);
     else handlers.onCancel();
   };
 
@@ -185,7 +189,7 @@ export function listenForSwipes(element: HTMLElement, difficulty: () => Difficul
     samples = [];
     times = [];
     add(e);
-    handlers.onPress(samples, aimed);
+    handlers.onPress(samples, aimed, age(e));
   });
   element.addEventListener('pointermove', (e) => {
     if (e.pointerId !== pointer) return;
@@ -198,7 +202,7 @@ export function listenForSwipes(element: HTMLElement, difficulty: () => Difficul
   element.addEventListener('pointerup', (e) => {
     if (e.pointerId !== pointer) return;
     add(e);
-    finish(false);
+    finish(false, age(e));
   });
   const cancel = () => {
     if (pointer === null) return;
