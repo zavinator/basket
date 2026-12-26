@@ -513,10 +513,10 @@ export class Game {
   }
 }
 
-/** Označení verze v menu a seznam změn po vydáních. */
+/** Označení verze v menu a změny v posledních pěti vydáních; starší jsou jen v CHANGELOG.md. */
 function renderNews(): void {
-  byId('news-open').textContent = `${__RELEASED__ ? 'Verze' : 'Náhled po verzi'} ${RELEASES[0].date} · Co je nového`;
-  byId('news-list').replaceChildren(...RELEASES.flatMap(({ date, changes }) => {
+  byId('news-open').textContent = `${__RELEASED__ ? 'Verze' : 'Náhled po'} ${RELEASES[0].date} · Novinky a autor`;
+  byId('news-list').replaceChildren(...RELEASES.slice(0, 5).flatMap(({ date, changes }) => {
     const list = document.createElement('ul');
     list.append(...changes.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
     return [Object.assign(document.createElement('h2'), { textContent: date }), list];
