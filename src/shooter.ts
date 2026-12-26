@@ -338,8 +338,8 @@ export class Shooter {
 
   /** Jak zvolený hráč střílí tam, kde právě stojí. */
   private get own(): Style {
+    if (this.depth) return jumper(this.look);
     const style = STYLES[this.look];
-    if (this.depth) return jumper(style);
     return this.hurry ? hurried(style) : style;
   }
 
@@ -572,8 +572,7 @@ export class Shooter {
         left -= wait;
         continue;
       }
-      const [toDip, toSet] = this.jump === null ? [this.style.toDip, this.style.toSet] : [JUMP.dip, JUMP.set - JUMP.dip];
-      const duration = [toDip, toSet, this.style.push, DURATION.follow, DURATION.relax][base];
+      const duration = [this.style.toDip, this.style.toSet, this.style.push, DURATION.follow, DURATION.relax][base];
       const need = (base + 1 - this.stage) * duration;
       if (left < need) {
         this.stage += left / duration;
@@ -698,7 +697,8 @@ export class Shooter {
     const rise = ankles[0].y - this.legs[0].ankle.y;
     const push = this.legs[0].ankle.z + shift(0).z - ankles[0].z;
 
-    const crouch = mix('crouch') + this.sunk + extra('crouch') + 0.045 * reaching + 0.025 * give;
+    const deep = style.deep * (during(jump, [0, JUMP.dip]) - during(jump, [JUMP.dip, JUMP.up]));
+    const crouch = mix('crouch') + deep + this.sunk + extra('crouch') + 0.045 * reaching + 0.025 * give;
     const hips = this.bones.get('Bip01')!;
     // model je otočený čelem ke koši, takže jeho +Z je směr ke koši
     hips.position.y += (rise - crouch + breath + air) * 100;
@@ -708,7 +708,7 @@ export class Shooter {
     hips.position.x += (sway - aside([0.1, 0.7], [2.05, 2.8])) * 100;
     this.root.updateMatrixWorld(true);
 
-    const lean = mix('lean') + extra('lean') + 0.06 * reaching;
+    const lean = mix('lean') + deep + extra('lean') + 0.06 * reaching;
     rotateWorld(hips, X, -lean);
     rotateWorld(hips, Y, trunk.y);
     rotateWorld(this.bone('Spine1'), Y, trunk.z * 0.5);
@@ -762,7 +762,7 @@ export class Shooter {
     const base = { heel: 0, crouch: 0 };
     if (jumping) for (const key of ['heel', 'crouch'] as const) base[key] = swing(key);
     const settled = from === STAGE.set ? 1 - e : from === STAGE.release ? e : 1;
-    const higher = jumping ? air + (rise - mix('crouch') - this.heelRise(base.heel) + base.crouch) * settled : 0;
+    const higher = jumping ? air + (rise - mix('crouch') - deep - this.heelRise(base.heel) + base.crouch) * settled : 0;
     this.poseArms(from, t, e, reaching, move && { ...move, weight: moved }, higher);
     if (this.salute || yaw) {
       this.root.rotation.y = yaw;
@@ -832,7 +832,7 @@ export class Shooter {
     else if (from === STAGE.dip) this.ball.copy(hermite(style.dip, rest, style.set, passing, style.toSet, t));
     // tlak: dráha končí přesně v bodě a rychlosti, se kterou míč přebírá simulace
     else if (from === STAGE.set) {
-      this.ball.copy(hermite(style.set, passing, RELEASE, velocity, style.push, t));
+      this.ball.copy(hermite(style.set, passing, RELEASE, velocity, style.push, t)).addScaledVector(style.arc, 16 * t * t * (1 - t) ** 2);
       if (this.launch) this.ballQuat.setFromAxisAngle(X, this.launch.backspin * style.push * 0.5 * t * t).multiply(this.grip);
     }
 

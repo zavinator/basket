@@ -88,12 +88,14 @@ Nástroj také vypíše největší skok a trhnutí kostí za 1/120 s. Hodnoty �
 | --- | --- | --- |
 | `cekani` | 15 | 14 (chycení) |
 | `hod` | 75 | 50 (pravý loket při vypuštění); Stanley 103 a 92, Tejdy 77 a 49, Fík 77 a 77 |
-| `vyskok` | 77 | 36 |
-| `vyskok:0.1` (hod hned při odrazu) | 81 | 65 |
-| `vyskok:0.8` (hod v pádu) | 83 | 92 |
+| `vyskok` | 80 | 85 |
+| `vyskok:0.1` (hod hned při odrazu) | 68 | 31 |
+| `vyskok:0.8` (hod v pádu) | 69 | 78 |
 | `kop` | 61 | 16 |
 | `salut` | 23 | 2 |
 | `gesto:punch` | 47 | 11 |
+
+Trhnutí u výskoku dělá loket při vypuštění a záleží na tom, jak do něj padne krok 1/120 s: stejná střela vyjde jednou 35, podruhé 85 mm. Dvě verze proto porovnávejte na víc dobách držení, ne podle jednoho čísla.
 
 ### Srovnání se starší verzí
 
@@ -110,4 +112,4 @@ Poslední příkaz se spouští z kořene projektu. Složku po srovnání smažt
 
 ## S čím se počítá do budoucna
 
-Zatím se nedělá, ale úpravy by tomu neměly bránit: vlastní střela z výskoku pro každého hráče a různě velcí a silní hráči. Nové polohy rukou proto odvozujte od ramen, hlavy nebo míče, ne od pevných bodů v prostoru, a nepředpokládejte, že střílí vždy pravá.
+Zatím se nedělá, ale úpravy by tomu neměly bránit: různě velcí a silní hráči. Nové polohy rukou proto odvozujte od ramen, hlavy nebo míče, ne od pevných bodů v prostoru, a nepředpokládejte, že střílí vždy pravá.

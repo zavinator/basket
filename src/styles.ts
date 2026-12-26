@@ -43,6 +43,10 @@ export interface Style {
   bulge: Vector3;
   /** Rychlost, se kterou míč projde bodem `set`, aby se tam pohyb nezastavil [m/s]. */
   passing: Vector3;
+  /** O kolik se dráha míče při natažení paže vyklene [m]; z výskoku by jinak míč šel hlavou. */
+  arc: Vector3;
+  /** O kolik hlouběji se před výskokem pokrčí [m]. */
+  deep: number;
   /** Dlaně střílející a druhé ruky. */
   right: Record<number, Quaternion>;
   left: Record<number, Quaternion>;
@@ -71,6 +75,8 @@ const cepa: Style = {
   set: v(-0.005, 1.75, 4.18),
   bulge: v(0, 0, 0),
   passing: v(0.03, 1.5, -0.4),
+  arc: v(0, 0, 0),
+  deep: 0,
   right: {},
   left: {},
   early: false,
@@ -139,15 +145,14 @@ export const STYLES: Record<LookName, Style> = {
   },
 };
 
-/** Z výskoku zatím střílejí všichni stejně: stojí dál od osy a míč jde vedle hlavy. Jen levák zrcadlově. */
-export const jumper = ({ lefty }: Style): Style => ({
-  ...cepa,
-  lefty,
-  stand: -0.17,
-  dip: v(-0.08, 1.0, 4.12),
-  set: v(0.05, 1.74, 4.22),
-  helper: [v(-0.19, 1.9, 4.16), v(-0.24, 1.78, 4.13)],
-});
+/** Čím se střela z výskoku liší od trestného hodu téhož hráče. `toDip` a `toSet` dají dohromady `JUMP.set`, aby se nezměnilo načasování. */
+const JUMPS: Record<LookName, Partial<Style>> = {
+  cepa: { toDip: 0.22, toSet: 0.18, set: v(0, 1.77, 4.155), arc: v(0, 0.14, -0.13) },
+  stanley: { toDip: 0.3, toSet: 0.1, leave: 6, dip: v(-0.085, 1.8, 4.44), set: v(-0.08, 1.8, 4.45), arc: v(0, 0.14, -0.13) },
+  tejdy: { toDip: 0.2, toSet: 0.2, deep: 0.09, set: v(0, 1.78, 4.14), arc: v(0, 0.14, -0.13) },
+  fik: { toDip: 0.22, toSet: 0.18, set: v(0, 1.78, 4.11), arc: v(0, 0.14, -0.13) },
+};
+export const jumper = (look: LookName): Style => ({ ...STYLES[look], push: PUSH, dwell: 0, sink: 0, ...JUMPS[look] });
 
 /** Při hře na čas nesmí hráče zdržovat jeho styl: od stisku po natažení paže má nejvýš tolik času jako Čépa. */
 export function hurried(style: Style): Style {

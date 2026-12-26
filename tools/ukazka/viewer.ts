@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { loadDetail, wantsDetail } from '../../src/detail';
-import { BACKSPIN, ELEVATION, NOMINAL_SPEED, RELEASE } from '../../src/input';
+import { BACKSPIN, DIFFICULTIES, SPOTS, type SpotName } from '../../src/input';
+import { APEX, jumpShot, PUSH } from '../../src/jump';
 import { LOOKS, type LookName } from '../../src/looks';
 import { BALL, DT } from '../../src/physics/constants';
 import { Simulation, type Launch } from '../../src/physics/simulation';
@@ -16,13 +17,15 @@ const byId = (id: string) => document.getElementById(id)!;
 const ABOUT: Record<LookName, string> = {
   cepa: 'Střílí klasicky pravou, míč jde od pasu nad čelo.',
   stanley: 'Míč zvedne těsně nad hlavu současně s pokrčením nohou a z této pozice vystřelí.',
-  tejdy: 'Hluboko se pokrčí, dole s míčem krátce setrvá a vystřelí levou rukou.',
+  tejdy: 'Hluboko se pokrčí s míčem nízko u kolen a vystřelí levou rukou.',
   fik: 'Střílí skoro obouruč: levá ruka je napůl za míčem a tlačí až do vypuštění.',
 };
 // úhel kolem hráče [rad], sklon a vzdálenost kamery a výška, na kterou míří [m]; u leváka se zrcadlí, aby byla vidět střílející ruka
 const VIEWS = { 'Jako ve hře': null, 'Zboku': [Math.PI / 2, 0.02, 4.6, 1.22], 'Zepředu': [Math.PI - 0.45, 0.02, 4.6, 1.22], 'Zezadu': [0.35, 0.08, 4.6, 1.22], 'Obličej': [Math.PI - 0.5, 0, 1.3, 1.64] } as const;
 const SPEEDS = { 'Normálně': 1, 'Zpomaleně': 0.35, 'Velmi pomalu': 0.12 } as const;
-const SHOT: Launch = { speed: NOMINAL_SPEED, elevation: ELEVATION, azimuth: 0, backspin: BACKSPIN };
+const KINDS: Record<SpotName, string> = { free: 'Šestka', three: 'Trojka' };
+/** Z výskoku se míč vypouští těsně před vrcholem. */
+const HELD = APEX - PUSH - 0.02;
 
 async function start(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -35,11 +38,15 @@ async function start(): Promise<void> {
   const { camera } = rig;
   await world.prepare(camera);
   const view = new View(renderer, world, camera);
-  world.aimLights(0);
   const sim = new Simulation();
   let look: LookName = 'cepa';
   let shown: keyof typeof VIEWS = 'Zboku';
   let speed: keyof typeof SPEEDS = 'Normálně';
+  let kind: SpotName = 'three';
+  let jumped = 0;
+  const shot = (): Launch => ({ speed: SPOTS[kind].nominal, elevation: SPOTS[kind].elevation, azimuth: 0, backspin: BACKSPIN });
+  let from = SPOTS[kind].release;
+  let launch = shot();
   const orbit = { yaw: 0, pitch: 0, far: 4, high: 1.22 };
   const goal = { ...orbit };
 
@@ -53,8 +60,9 @@ async function start(): Promise<void> {
       return;
     }
     const tall = innerHeight / innerWidth;
-    const far = orbit.far * (tall > 1 ? 1 + 0.25 * (tall - 1) : 1);
-    const at = new Vector3(0, orbit.high, 4.35);
+    const jumping = SPOTS[kind].jump && shown !== 'Obličej';
+    const far = orbit.far * (tall > 1 ? 1 + 0.25 * (tall - 1) : 1) * (jumping ? 1.15 : 1);
+    const at = new Vector3(0, orbit.high + (jumping ? 0.2 : 0), 4.35 + SPOTS[kind].depth);
     camera.position.set(at.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * far, Math.max(0.1, at.y + Math.sin(orbit.pitch) * far), at.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * far);
     camera.fov = 34;
     camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (innerHeight > 480 ? -0.02 : 0.03), innerWidth, innerHeight);
@@ -90,6 +98,15 @@ async function start(): Promise<void> {
     sim.resetShot();
     shooter.reset(caught ? sim.ball.quat : undefined);
   };
+  const play = (name: SpotName) => {
+    kind = name;
+    const { depth, jump } = SPOTS[kind];
+    shooter.place(depth);
+    world.aimLights(depth);
+    rig.three = jump;
+    ready(false);
+    show(shown);
+  };
   const select = (name: LookName) => {
     look = name;
     shooter.wear(name);
@@ -102,14 +119,26 @@ async function start(): Promise<void> {
     clock += dt;
     if (!thrown && clock > 0.7) {
       thrown = true;
-      shooter.press();
-      shooter.shoot(SHOT);
+      launch = shot();
+      from = SPOTS[kind].release;
+      if (SPOTS[kind].jump) shooter.startJump();
+      else {
+        shooter.press();
+        shooter.shoot(launch);
+      }
+      jumped = 0;
+    }
+    const held = shooter.jumpTime;
+    if (!jumped && held !== null && held >= HELD) {
+      jumped = held;
+      ({ from, launch } = jumpShot(launch, held, DIFFICULTIES.medium, SPOTS[kind]));
+      shooter.shoot(launch);
     }
     shooter.watched = flying ? sim.ball.pos : null;
     shooter.incoming = route?.length === 1 ? sim.passLeft : null;
     const since = shooter.update(dt);
     if (since !== null) {
-      sim.launch(RELEASE, SHOT);
+      sim.launch(from, launch);
       sim.ball.quat.copy(shooter.ballQuat);
       previous.copy(sim.ball.pos);
       flying = true;
@@ -160,6 +189,7 @@ async function start(): Promise<void> {
   };
   function draw(): void {
     byId('views').replaceChildren(...(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((n) => button(n, n === shown, () => show(n))));
+    byId('kinds').replaceChildren(...(Object.keys(KINDS) as SpotName[]).map((k) => button(KINDS[k], k === kind, () => play(k))));
     byId('about').textContent = ABOUT[look];
     byId('speeds').replaceChildren(...(Object.keys(SPEEDS) as (keyof typeof SPEEDS)[]).map((n) => button(n, n === speed, () => { speed = n; draw(); })));
     byId('players').replaceChildren(...(Object.keys(LOOKS) as LookName[]).map((p) => button(LOOKS[p].label, p === look, () => select(p))));
@@ -167,7 +197,8 @@ async function start(): Promise<void> {
 
   await step('Připravuji hráče', 0.95);
   if (wantsDetail) await loadDetail(renderer, shooter.textures, (task) => task()).catch(console.warn);
-  select('stanley');
+  select('cepa');
+  play(kind);
   show('Zboku', true);
   view.render(0);
   byId('loading').hidden = true;
@@ -210,7 +241,7 @@ async function start(): Promise<void> {
     view.catchUp();
     view.render(dt);
   });
-  Object.assign(window, { strely: { show, select, orbit, goal, shooter, sim, world, camera, advance, frame, SHOT, pause: (p: boolean) => (paused = p) } });
+  Object.assign(window, { strely: { show, select, orbit, goal, shooter, sim, world, camera, advance, frame, play, pause: (p: boolean) => (paused = p) } });
 }
 
 start().catch((error) => {
