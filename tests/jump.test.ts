@@ -22,6 +22,18 @@ function shoot(held: number, power = 0, d = DIFFICULTIES.medium) {
   return { jump, sim: fly(jump.from, jump.launch), rush: rushOf(jump, d, three) };
 }
 
+it('měřič 24 vteřin trefí jen přestřelená trojka a další hod začíná znovu', () => {
+  expect(fly().touchedClock).toBe(false);
+  const powers = Array.from({ length: 41 }, (_, i) => i / 200);
+  const hits = powers.filter((p) => fly(undefined, {}, p).touchedClock);
+  expect(hits.length).toBeGreaterThan(2);
+  expect(Math.min(...hits)).toBeGreaterThan(three.bank[1]);
+  const sim = fly(undefined, {}, hits[1]);
+  expect([sim.touchedClock, sim.scored]).toEqual([true, false]);
+  sim.resetShot();
+  expect(sim.touchedClock).toBe(false);
+});
+
 it('zóny trojky odpovídají simulaci', () => {
   for (const azimuth of [-three.aim, 0, three.aim]) for (const p of [...three.power, 0]) expect(fly(undefined, {}, p, azimuth).scored, `${p} ${azimuth}`).toBe(true);
   for (const p of three.bank) expect(fly(undefined, {}, p).touchedBoard && fly(undefined, {}, p).scored, `deska ${p}`).toBe(true);

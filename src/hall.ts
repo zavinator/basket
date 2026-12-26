@@ -746,13 +746,13 @@ export function buildHall(): Hall {
     // ramena desky a vzpěra
     for (const y of [2.9, 3.15]) cylinder('dark', 0.02, [x + 0.3, y - 0.12, z], [face + 0.03, y, z]);
     cylinder('dark', 0.014, [x + 0.3, 3.03, z], [x + 0.12, base + 0.14, z]);
-    // deska s černým rámem, výztuhami a obdélníkem
-    box('board', [face, y0, z - 0.55], [face + 0.025, y1, z + 0.55], ALL, 0.4);
+    // deska s obdélníkem; černý rám ji po obvodu překrývá, společná hrana by blikala
+    box('board', [face, y0 + 0.01, z - 0.54], [face + 0.025, y1 - 0.01, z + 0.54], ALL, 0.4);
     const frame = (za: number, ya: number, zb: number, yb: number, out = 0.004) => box('dark', [face - out, ya, z + za], [face + 0.03, yb, z + zb], ALL, 0.5);
     for (const y of [y0, y1 - 0.035]) frame(-0.55, y, 0.55, y + 0.035, 0.01);
     for (const e of [-0.55, 0.515]) frame(e, y0, e + 0.035, y1, 0.01);
-    for (const e of [-0.27, 0.23]) frame(e, y0 + 0.2, e + 0.04, y1 - 0.08);
-    for (const y of [2.94, 3.27]) frame(-0.23, y, 0.23, y + 0.03);
+    for (const e of [-0.27, 0.23]) frame(e, 2.92, e + 0.04, 3.3);
+    for (const y of [2.92, 3.27]) frame(-0.23, y, 0.23, y + 0.03);
     // obroučka se síťkou
     const [radius, cx] = [0.2, face - 0.24];
     const ring = new TorusGeometry(radius, 0.01, 6, 24);

@@ -175,6 +175,7 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #panel p { max-width: 70ch; margin: 2px auto 8px; }
   fieldset { margin-top: 6px; }
   fieldset label { padding: 6px 12px; }
+  #spots, #players { display: inline-flex; margin: 6px 10px 0; vertical-align: top; }
   #rounds { grid-template-columns: repeat(6, auto); gap: 6px; }
   #rounds label { padding: 6px 7px; font-size: 14px; }
   #panel #mode-text { margin: 6px auto; }

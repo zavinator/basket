@@ -75,6 +75,8 @@ export class Simulation {
   touchedFront = false;
   /** Míč trefil desku u některého z rohů. */
   touchedCorner = false;
+  /** Míč trefil měřič 24 vteřin. */
+  touchedClock = false;
   /** Součet rychlostí nárazů do koše [m/s]. */
   private knocks = 0;
   /** Míč šel rovnou dovnitř: desky se nedotkl a obruč nanejvýš líznul, takže se od ní viditelně neodrazil. */
@@ -104,7 +106,7 @@ export class Simulation {
     this.time = 0;
     this.floorHits = 0;
     this.passLeft = this.knocks = 0;
-    this.scored = this.throughNet = this.touchedHoop = this.touchedBoard = this.touchedRim = this.touchedFront = this.touchedCorner = this.inHoop = this.fromBelow = false;
+    this.scored = this.throughNet = this.touchedHoop = this.touchedBoard = this.touchedRim = this.touchedFront = this.touchedCorner = this.touchedClock = this.inHoop = this.fromBelow = false;
   }
 
   step(): void {
@@ -190,6 +192,7 @@ export class Simulation {
       if (nearSide && Math.min(pos.y - min[1], max[1] - pos.y) < CORNER) this.touchedCorner = true;
     }
     if (name === 'bracket') this.touchedRim = true;
+    if (name === 'clock') this.touchedClock = true;
     this.contact(n.divideScalar(dist), BALL.radius - dist, surface, name === 'board' ? 'board' : name === 'bracket' ? 'rim' : 'wall');
   }
 

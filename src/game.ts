@@ -5,7 +5,8 @@ import { beatZone, type JumpShot } from './jump';
 import { KickOffer } from './kick';
 import { Mood, type Reach } from './lines';
 import { RELEASES } from './changelog';
-import { MEDAL_GROUPS, Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
+import { LOOKS, type LookName } from './looks';
+import { MEDAL_GROUPS, Medals, MEDALS, type Award, type Discovery, type Medal, type ShotResult } from './medals';
 import type { Launch, Simulation } from './physics/simulation';
 import { load, save } from './storage';
 import type { BoardState } from './textures';
@@ -40,6 +41,7 @@ const RECENT = 10;
 const BEST_KEY = 'basket.best.';
 const LEVEL_KEY = 'basket.level';
 const SPOT_KEY = 'basket.spot';
+const LOOK_KEY = 'basket.player';
 const ROUND_KEY = 'basket.round';
 const SOUND_KEY = 'basket.sound';
 const MUSIC_KEY = 'basket.music';
@@ -63,6 +65,12 @@ const PEAK = 0.08;
 const PAGES = ['help', 'medals', 'settings', 'news'];
 
 const byId = (id: string) => document.getElementById(id)!;
+
+/** Naposledy zvolený hráč. */
+export function savedLook(): LookName {
+  const look = load(LOOK_KEY);
+  return look && look in LOOKS ? (look as LookName) : 'cepa';
+}
 
 /** Nejdelší řada košů za sebou. */
 export function longestStreak(results: boolean[]): number {
@@ -112,6 +120,7 @@ export class Game {
   private kickScored = false;
   private level: Level = 'medium';
   private spotName: SpotName = 'free';
+  private look = savedLook();
   private modeName: ModeName = '10';
   private clock = 0;
   private readonly medals = new Medals();
@@ -124,8 +133,8 @@ export class Game {
   });
   private toasting = false;
 
-  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli, `onMusic` při změně nastavení hudby. */
-  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void, onMusic: () => void) {
+  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli, `onMusic` při změně nastavení hudby, `onLook` při výběru hráče. */
+  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void, onMusic: () => void, onLook: (look: LookName) => void) {
     const level = load(LEVEL_KEY);
     if (level && level in DIFFICULTIES) this.level = level as Level;
     const spot = load(SPOT_KEY);
@@ -134,6 +143,10 @@ export class Game {
     if (mode && mode in MODES) this.modeName = mode as ModeName;
     const labels = (all: Record<string, { label: string }>) => Object.fromEntries(Object.entries(all).map(([key, d]) => [key, d.label]));
     renderOptions('spots', SPOT_LABELS, this.spotName, (value) => save(SPOT_KEY, (this.spotName = value)));
+    renderOptions('players', labels(LOOKS) as Record<LookName, string>, this.look, (value) => {
+      save(LOOK_KEY, (this.look = value));
+      onLook(value);
+    });
     renderOptions('levels', labels(DIFFICULTIES) as Record<Level, string>, this.level, (value) => save(LEVEL_KEY, (this.level = value)));
     renderOptions('rounds', labels(MODES) as Record<ModeName, string>, this.modeName, (value) => {
       save(ROUND_KEY, (this.modeName = value));
@@ -316,8 +329,8 @@ export class Game {
     if (this.playing) this.celebrate(this.medals.lights(on, this.level));
   }
 
-  /** Hráč objevil překvapení v hale. */
-  found(id: 'beer' | 'george' | 'board' | 'parrot'): void {
+  /** Hráč objevil překvapení v hale nebo si poprvé zahrál za vybraného hráče. */
+  found(id: Discovery): void {
     this.celebrate(this.medals.found(id, this.level));
   }
 
@@ -354,6 +367,7 @@ export class Game {
     byId('advice').textContent = advice;
     message.className = shot.scored ? 'show made' : 'show';
     if (!this.mode.duel) this.celebrate(this.medals.record(shot, this.level));
+    this.found(this.look);
   }
 
   /** Připraví další hod; vrací false, když kolo skončilo. */

@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import './style.css';
 import { loadDetail, wantsDetail } from './detail';
 import { Clip } from './clip';
-import { Game, reach } from './game';
+import { Game, reach, savedLook } from './game';
 import { Guide } from './guide';
 import { vibrateBasket, vibrateImpact } from './haptics';
 import { BEER, CORKBOARD, JERSEY } from './hall';
@@ -60,6 +60,7 @@ async function start(): Promise<void> {
   const parrot = new Parrot(featherVane(), vest());
   scene.add(shooter.root, parrot.root);
   const rig = new CameraRig();
+  await shooter.wear(savedLook());
   await step('Rozsvěcím', 0.8);
   await world.prepare(rig.camera);
   const view = new View(renderer, world, rig.camera);
@@ -204,7 +205,7 @@ async function start(): Promise<void> {
     prepare();
     shooter.dress(false);
     guide.hide();
-  }, (state) => scoreboard.show(state), () => playMusic());
+  }, (state) => scoreboard.show(state), () => playMusic(), (look) => shooter.wear(look, (head) => world.compile(head, rig.camera)));
   const guide = new Guide(document.querySelector<HTMLCanvasElement>('#guide')!, kickButton, game.difficulty);
 
   /** Čas od klepnutí na nástěnku [s]; null, když se na ni kamera nedívá. */
@@ -582,6 +583,10 @@ async function start(): Promise<void> {
     shooter.feet(floor.blockers[1], floor.blockers[2]);
     guide.draw();
 
+    if (sim.touchedClock && flying && !route) {
+      sim.touchedClock = false;
+      game.found('clock');
+    }
     if (kick !== null && flying && !route) {
       if (sim.scored) game.praiseKick();
       if (!replayOffered && replay.kickOver(sim.time)) {

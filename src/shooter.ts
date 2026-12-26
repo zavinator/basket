@@ -1,10 +1,11 @@
 import {
-  Bone, Group, LoadingManager, Quaternion, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, type MeshStandardMaterial, type Texture,
+  Bone, Group, LoadingManager, type Object3D, Quaternion, SkinnedMesh, SRGBColorSpace, TextureLoader, Vector3, type MeshStandardMaterial, type Texture,
 } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { RELEASE } from './input';
 import { JUMP, jumpHeight, jumpPose, jumpVelocity, PUSH } from './jump';
 import { KICK_DROP, KICK_END, KICK_HIT, KICK_READY, kickBall, kickPose } from './kick';
+import { Wardrobe, type LookName } from './looks';
 import { moveAt, moveLength, type Arm, type Move } from './moves';
 import { BALL } from './physics/constants';
 import { launchVelocity, type Launch } from './physics/simulation';
@@ -251,6 +252,7 @@ export class Shooter {
   /** Textury, které mají i jemnější verzi. */
   readonly textures = new Map<string, Texture>();
   private body!: MeshStandardMaterial;
+  private wardrobe!: Wardrobe;
 
   async load(): Promise<void> {
     const loader = new TextureLoader();
@@ -289,6 +291,7 @@ export class Shooter {
     });
     model.children.filter((c) => c.type === 'AmbientLight').forEach((c) => c.removeFromParent());
     this.root.updateMatrixWorld(true);
+    this.wardrobe = new Wardrobe(meshes[0], this.bone('Head'));
 
     this.shoulders = ['R', 'L'].map((side) => new JointHelper(this.bone(`${side}_UpperArm`), meshes));
     this.headRest = worldQuat(this.bone('Head')).invert();
@@ -313,6 +316,11 @@ export class Shooter {
   /** Domácí hrají v bílém dresu, hosté v tmavém. */
   dress(away: boolean): void {
     this.body.map = this.textures.get(`player_${away ? 'away' : 'body'}_color.webp`)!;
+  }
+
+  /** Hlava zvoleného hráče: vlasy, vousy, brýle. S `compile` se vymění, až budou přeložené shadery. */
+  wear(look: LookName, compile?: (object: Object3D) => Promise<void>): Promise<void> {
+    return this.wardrobe.wear(look, compile);
   }
 
   /** Postaví hráče o `depth` dál od koše než na čáru trestného hodu. */

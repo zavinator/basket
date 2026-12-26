@@ -1,4 +1,5 @@
 import type { Level } from './input';
+import { LOOKS, type LookName } from './looks';
 import { load, save } from './storage';
 
 export type Tier = 'bronze' | 'silver' | 'gold';
@@ -55,6 +56,10 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
     ],
   },
   {
+    name: 'Hráči',
+    medals: (Object.keys(LOOKS) as LookName[]).map((id) => ({ id, tier: 'bronze', mark: LOOKS[id].label[0], name: LOOKS[id].label, text: `Zahraj si za ${LOOKS[id].whom}`, anyLevel: true })),
+  },
+  {
     name: 'Co se v hale semele',
     medals: [
       ...series('total', 'Dříč', 'koše celkem', 'košů celkem', [[50, 'bronze'], [250, 'silver'], [1000, 'gold']]).map((m) => ({ ...m, anyLevel: true })),
@@ -64,6 +69,7 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
       { id: 'single', tier: 'bronze', mark: '🤦', name: 'Trapáro jednoboďáro', text: 'Dej za celé kolo jediný koš', anyLevel: true },
       { id: 'airball', tier: 'bronze', mark: '💨', name: 'Airball', text: 'Netref ani desku, ani obruč', anyLevel: true },
       { id: 'corner', tier: 'bronze', mark: '◥', name: 'Na roh desky', text: 'Tref míčem roh desky', anyLevel: true },
+      { id: 'clock', tier: 'silver', mark: '24', name: 'Čtyřiadvacítka', text: 'Přestřel trojku až do měřiče 24 vteřin nad košem', anyLevel: true },
       { id: 'kick', tier: 'bronze', mark: '⚡', name: 'Nervy', text: 'Nakopni míč, když se nedaří', anyLevel: true },
       { id: 'kickin', tier: 'silver', mark: '⚽', name: 'Fotbalista', text: 'Dej koš nohou, stačí slabší kop' },
       { id: 'dark', tier: 'bronze', mark: '☾', name: 'Kdo zhasnul?', text: 'Zažij, jak správce Papoušek zhasne', anyLevel: true },
@@ -77,6 +83,9 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
   },
 ];
 export const MEDALS = MEDAL_GROUPS.flatMap((g) => g.medals);
+
+/** Medaile za to, na co hráč v hale narazí a za koho si zahraje. */
+export type Discovery = 'beer' | 'george' | 'board' | 'parrot' | 'clock' | LookName;
 
 export interface ShotResult {
   scored: boolean;
@@ -166,8 +175,8 @@ export class Medals {
     return this.award([on ? 'light' : 'dark'], level);
   }
 
-  /** Medaile za objevené překvapení v hale. */
-  found(id: 'beer' | 'george' | 'board' | 'parrot', level: Level): Award[] {
+  /** Medaile za objevené překvapení v hale nebo za hru za některého hráče. */
+  found(id: Discovery, level: Level): Award[] {
     return this.award([id], level);
   }
 

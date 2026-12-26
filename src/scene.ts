@@ -1,6 +1,6 @@
 import {
   ACESFilmicToneMapping, Box3, BoxGeometry, BufferGeometry, Color, CurvePath, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, Frustum, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
-  MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry,
+  MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry,
   LatheGeometry, LineCurve3, PMREMGenerator, QuadraticBezierCurve3, Quaternion, RepeatWrapping, Scene, ShaderChunk, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, TubeGeometry, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget, type BufferAttribute, type Material, type MeshStandardMaterialParameters, type ShaderMaterial, type Texture,
 } from 'three';
@@ -72,6 +72,8 @@ export interface World {
   aimLights(depth: number): void;
   /** Přeloží shadery a zachytí okolí pro odlesky; volá se, až když je ve scéně i hráč. */
   prepare(camera: PerspectiveCamera): Promise<void>;
+  /** Přeloží shadery předmětu, který do haly teprve přijde, aby se obraz nezasekl. */
+  compile(object: Object3D, camera: PerspectiveCamera): Promise<void>;
   /** Vynechá půlky haly, které nejsou vidět v obrazu ani v odrazu; volá se před každým snímkem. */
   cull(camera: PerspectiveCamera): void;
   /** Nastaví světlo za okny podle času; sám pozná, že se nic podstatného nezměnilo. */
@@ -140,16 +142,19 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
     capture(scene);
     for (const o of others) o.visible = true;
   };
-  const prepare = async (camera: PerspectiveCamera) => {
-    // s prázdným okolím mají shadery už konečnou podobu, bez něj by se překládaly dvakrát
-    capture(new Scene());
+  const compile = async (object: Object3D, camera: PerspectiveCamera) => {
     // stejný druh cíle, do jakého se pak kreslí; přímo na plátno by vznikly jiné shadery
     const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
     renderer.setRenderTarget(target);
-    const compiled = renderer.compileAsync(scene, camera);
+    const compiled = renderer.compileAsync(object, camera, scene);
     renderer.setRenderTarget(null);
     await compiled;
     target.dispose();
+  };
+  const prepare = async (camera: PerspectiveCamera) => {
+    // s prázdným okolím mají shadery už konečnou podobu, bez něj by se překládaly dvakrát
+    capture(new Scene());
+    await compile(scene, camera);
     reflectHall();
   };
   // Three.js posuzuje díly podle opsané koule, a ta u půlky haly za kamerou sahá až před ni; kvádr je přesný
@@ -199,7 +204,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const net = new NetView();
   scene.add(net.mesh);
   const textures = new Map([['floor_wood.webp', planks], ['plywood.webp', plywood], ['plaster_nor.webp', plaster]]);
-  return { scene, ball, rim, net, floor, scoreboard, lamps, textures, aimLights, prepare, cull, updateSky };
+  return { scene, ball, rim, net, floor, scoreboard, lamps, textures, aimLights, prepare, compile, cull, updateSky };
 }
 
 /** Dvě půllitrové láhve vedle sebe na polici za lavicí; textura je celý povrch láhve rozvinutý do roviny. */

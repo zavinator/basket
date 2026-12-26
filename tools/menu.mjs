@@ -29,13 +29,15 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   };
   await page.goto(url);
   await page.locator('#start').waitFor();
-  const inside = await page.evaluate(() => ['title', 'levels', 'rounds', 'start', 'news-open'].every((id) => {
+  const inside = await page.evaluate(() => ['title', 'spots', 'players', 'levels', 'rounds', 'start', 'news-open'].every((id) => {
     const r = document.getElementById(id).getBoundingClientRect();
     return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
   }));
   check(`${mode}: menu se vejde na displej`, inside);
   await page.screenshot({ path: `shots/menu-${mode}-1.png` });
 
+  check(`${mode}: na výběr jsou čtyři hráči`, (await page.locator('#players input').count()) === 4 && await page.locator('input[value="cepa"]').isChecked());
+  await pick('stanley');
   await pick('20');
   await page.click('#start');
   check(`${mode}: 20 teček`, (await page.locator('#dots i').count()) === 20 && (await text('#shot')) === 'Hod 1 z 20');
@@ -93,7 +95,9 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   await page.keyboard.press('Escape');
   await page.click('#quit');
   await pick('unlimited');
+  await pick('fik');
   await page.reload();
+  check(`${mode}: zvolený hráč se pamatuje`, await page.locator('input[value="fik"]').isChecked());
   check(`${mode}: volba počtu hodů se pamatuje`, await page.locator('input[value="unlimited"]').isChecked());
 }));
 await browser.close();
