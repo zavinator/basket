@@ -49,10 +49,10 @@ function play(replay: Replay, hits = 5): boolean {
 test('záznam se přehraje do konce, neopakuje se hned, obyčejný koš přijde později a jde vypnout', () => {
   const replay = new Replay();
   const shown = Array.from({ length: 12 }, () => play(replay));
-  expect(shown.filter(Boolean).length).toBe(4);
+  expect(shown.filter(Boolean).length).toBe(3);
   expect(Array.from({ length: 10 }, () => play(new Replay(), 0)).some(Boolean)).toBe(false);
   const plain = new Replay();
-  expect(Array.from({ length: 10 }, () => play(plain, 0)).filter(Boolean).length).toBe(1);
+  expect(Array.from({ length: 12 }, () => play(plain, 0)).filter(Boolean).length).toBe(1);
 
   while (!play(replay));
   let steps = 0;

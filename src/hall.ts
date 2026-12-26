@@ -11,6 +11,7 @@ import { SILHOUETTES } from './silhouettes';
 export const MATERIALS = {
   floor: { albedo: [0.45, 0.22, 0.1] },
   white: { albedo: [0.72, 0.71, 0.68] },
+  ledge: { albedo: [0.36, 0.355, 0.34] },
   plywood: { albedo: [0.52, 0.31, 0.13] },
   ceiling: { albedo: [0.66, 0.53, 0.37] },
   louver: { albedo: [0.5, 0.46, 0.38] },
@@ -123,11 +124,10 @@ export const SIGNS = ([
 ] as { kind: SignKind; x: number; y: number; z: number; width: number; height: number; facing?: Facing }[])
   .map((s) => ({ facing: '+z' as Facing, ...s }));
 
-/** Tabule: střed zadní strany na zdi a směr, kterým svítí. Na podélných zdech visí stejně jako ve skutečné hale. */
+/** Tabule: střed zadní strany na zdi a směr, kterým svítí. Na podélné zdi visí stejně jako ve skutečné hale. */
 export const SCOREBOARDS: { x: number; y: number; z: number; facing: Facing }[] = [
   { x: SCOREBOARD.x, y: SCOREBOARD.y, z: HALL.backZ, facing: '+z' },
   { x: HALL.left - 0.4, y: 3.72, z: 1.7, facing: '+x' },
-  { x: HALL.right, y: 3.62, z: 3.4, facing: '-x' },
 ];
 
 /** Drátěné sítě: okna kabiny časoměřičů, klece tabulí a odpadkové koše. */
@@ -394,7 +394,9 @@ export function buildHall(): Hall {
   // levá strana: předsazené obložení, pilíře, závěsy a výsledková tabule
   const cladding = (from: number, to: number, x: number) => {
     panels(from, to, (a, b) => box('plywood', [x - 0.03, 0, a], [x, PLYWOOD_TOP, b], ['+x'], fine, [a, b]));
-    box('plywood', [left - T, PLYWOOD_TOP - 0.03, from], [x, PLYWOOD_TOP, to], ['+x', '+y'], fine);
+    box('plywood', [x - 0.03, PLYWOOD_TOP - 0.03, from], [x, PLYWOOD_TOP, to], ['+x', '+y'], fine);
+    // římsa za obložením je šedá, aby s ní nesplývala střecha kabiny; svítí na ni zářivky shora, proto je tmavší než zeď
+    box('ledge', [left - T, PLYWOOD_TOP - 0.03, from], [x - 0.03, PLYWOOD_TOP, to], ['+y'], fine);
   };
   const [bench1, bench2] = SHELVES;
   cladding(backZ, bench1.z0, left);

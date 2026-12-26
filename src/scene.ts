@@ -1,7 +1,7 @@
 import {
-  ACESFilmicToneMapping, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, Frustum, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
+  ACESFilmicToneMapping, Box3, BoxGeometry, BufferGeometry, Color, CurvePath, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, Frustum, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry,
-  LatheGeometry, PMREMGenerator, Quaternion, RepeatWrapping, Scene, ShaderChunk, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, Vector2, Vector3,
+  LatheGeometry, LineCurve3, PMREMGenerator, QuadraticBezierCurve3, Quaternion, RepeatWrapping, Scene, ShaderChunk, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, TubeGeometry, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget, type BufferAttribute, type Material, type MeshStandardMaterialParameters, type ShaderMaterial, type Texture,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -107,7 +107,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
     } else {
       for (const half of halves(geometry)) {
         const mesh = new Mesh(half, materials[name]);
-        mesh.receiveShadow = name === 'white' || name === 'plywood';
+        mesh.receiveShadow = name === 'white' || name === 'ledge' || name === 'plywood';
         scene.add(mesh);
         walls.push(mesh);
       }
@@ -367,6 +367,7 @@ function hallMaterials(plywood: Texture, plaster: Texture): Record<HallMaterial,
     white: baked({ color: '#dcdad4', roughness: 0.9, normalMap: plaster, normalScale: new Vector2(0.8, 0.8) }, BAKED),
     plywood: baked({ map: plywood, color: new Color('#ffd08a').multiplyScalar(1.35), roughness: 0.5, roughnessMap: plywood, bumpMap: plywood, bumpScale: 0.7 }, BAKED, SEAM),
     ceiling: baked({ map: boards, color: new Color(1.3, 1.44, 1.5), bumpMap: boards, bumpScale: 1.5, roughness: 0.34 }, 1, SLATS),
+    ledge: baked({ color: '#9f9d97', roughness: 0.95 }, BAKED),
     louver: baked({ map: tile(louverGrid(), 0.25, 0.25), roughness: 0.5 }),
     dark: baked({ color: '#26282a', roughness: 0.6 }),
     blue: baked({ ...satin, color: '#1a5296', roughness: 0.32 }),
@@ -463,17 +464,20 @@ function rimMaterial(): MeshStandardMaterial {
 /** Trubka obroučky; vzor laku obíhá obvod právě jednou, aby na něm nebyl šev. */
 const rimTube = (sides: number, segments: number) => metric(new TorusGeometry(RIM.radius, RIM.tube, sides, segments), 2.4, 0.1);
 
+/** Jak daleko od rohu se trubky začínají ohýbat [m]. */
+const BEND = 0.04;
+
 /** Vrátí skupinu s obručí, která se naklání kolem uchycení k desce. */
 function addHoop(scene: Scene): Group {
   const hoop = new Group();
   const orange = rimMaterial();
   // strukturu má i vrchní lak, jinak by ji jeho hladký odlesk překryl
   const { normalMap } = orange;
-  const soft = new Vector2(0.55, 0.55);
+  const soft = new Vector2(0.35, 0.35);
   const grain = { normalMap, normalScale: soft, clearcoatNormalMap: normalMap, clearcoatNormalScale: soft };
   const blue = new MeshPhysicalMaterial({ ...grain, color: '#185094', roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.15 });
   const padding = new MeshPhysicalMaterial({ ...grain, color: '#1660b0', roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35 });
-  const black = new MeshStandardMaterial({ normalMap, color: '#17181a', roughness: 0.45 });
+  const black = new MeshStandardMaterial({ normalMap, normalScale: new Vector2(0.15, 0.15), color: '#17181a', roughness: 0.45 });
   const steel = new MeshStandardMaterial({ color: '#a9adb0', roughness: 0.3, metalness: 0.9 });
   // pod trubkou jsou přivařená očka, na kterých visí síťka
   const eyes = Array.from({ length: NET.strings }, (_, i) => {
@@ -512,6 +516,32 @@ function addHoop(scene: Scene): Group {
     hoop.add(mesh);
   };
 
+  /** Souvislá trubka se zaoblenými ohyby. */
+  const pipe = (material: Material, radius: number, points: number[][]) => {
+    const path = new CurvePath<Vector3>();
+    const corners = points.map((p) => new Vector3(...p));
+    let from = corners[0];
+    for (let i = 1; i < corners.length; i++) {
+      const corner = corners[i];
+      const next = corners[i + 1];
+      if (!next) {
+        path.add(new LineCurve3(from, corner));
+        break;
+      }
+      const towards = (to: Vector3) => corner.clone().add(to.clone().sub(corner).setLength(BEND));
+      const [start, end] = [towards(from), towards(next)];
+      path.add(new LineCurve3(from, start));
+      path.add(new QuadraticBezierCurve3(start, corner, end));
+      from = end;
+    }
+    const length = path.getLength();
+    hoop.add(new Mesh(metric(new TubeGeometry(path, Math.ceil(length / 0.02), radius, 10), length, 2 * Math.PI * radius), material));
+    // víčka, trubka sama je na koncích otevřená
+    for (const [end, near] of [[corners[0], corners[1]], [corners[corners.length - 1], corners[corners.length - 2]]]) {
+      rod(material, radius, end.toArray(), end.clone().add(near.clone().sub(end).setLength(0.002)).toArray());
+    }
+  };
+
   // viditelné díly vycházejí ze stejných kvádrů, se kterými počítá fyzika
   for (const { name, min, max } of BOXES) {
     if (name === 'board') {
@@ -522,8 +552,7 @@ function addHoop(scene: Scene): Group {
     } else if (name === 'clock') {
       block(black, min, [max[0], max[1], max[2] - 0.006]);
       // čelo z tmavě rudého plexiskla v úzkém rámečku
-      const { panel, digits } = shotClock();
-      const plexi = new MeshStandardMaterial({ map: panel, emissive: '#ffffff', emissiveMap: digits, emissiveIntensity: 1.7, roughness: 0.22 });
+      const plexi = new MeshStandardMaterial({ map: shotClock(), roughness: 0.22 });
       const front = new Mesh(new PlaneGeometry(max[0] - min[0], max[1] - min[1]), plexi);
       front.position.set(0, (min[1] + max[1]) / 2, max[2] - 0.004);
       hoop.add(front);
@@ -533,15 +562,13 @@ function addHoop(scene: Scene): Group {
       // stojí na dvou ohnutých trubkách, které pokračují za sklem na rám desky
       const [low, rear] = [POSTS.low[1], POSTS.high[1]];
       for (const x of [-POSTS.x, POSTS.x]) {
-        const bend = [[x, 4.7, rear], [x, ...POSTS.high], [x, ...POSTS.low], [x, 2.94, low]];
-        for (let i = 1; i < bend.length; i++) rod(black, POSTS.radius, bend[i - 1], bend[i]);
+        pipe(black, POSTS.radius, [[x, 4.7, rear], [x, ...POSTS.high], [x, ...POSTS.low], [x, 2.94, low]]);
       }
       // houkačka na boku a kabel svázaný podél trubky
       const side = max[0];
       rod(black, 0.02, [side, 4.63, rear + 0.03], [side + 0.035, 4.63, rear + 0.03]);
       rod(black, 0.032, [side + 0.03, 4.63, rear + 0.03], [side + 0.05, 4.63, rear + 0.03]);
-      const cable = [[side + 0.02, 4.61, rear + 0.03], [side + 0.03, 4.5, rear - 0.01], [side - 0.002, 4.41, rear - 0.01], [0.222, 3.98, low - 0.004], [0.222, 3.8, low - 0.004]];
-      for (let i = 1; i < cable.length; i++) rod(black, 0.005, cable[i - 1], cable[i]);
+      pipe(black, 0.005, [[side + 0.02, 4.61, rear + 0.03], [side + 0.03, 4.5, rear - 0.01], [side - 0.002, 4.41, rear - 0.01], [0.222, 3.98, low - 0.004], [0.222, 3.8, low - 0.004]]);
     } else if (name === 'truss') {
       const x = (min[0] + max[0]) / 2;
       const t = 0.022;
