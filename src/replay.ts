@@ -8,13 +8,13 @@ export const SPEED = 0.3;
 const BEFORE = 0.3;
 const AFTER = 0.35;
 /** Kop, který nedal koš, se ukáže s touto pravděpodobností. */
-const KICK_CHANCE = 0.5;
+const KICK_CHANCE = 0.35;
 /** Za jak dlouho po koši a po nárazu bez koše záběr kopu začne [s]. */
 const KICK_SCORED = 0.5;
 const KICK_MISSED = 1.2;
-/** Zajímavý koš se ukáže nejdřív druhý hod po minulém záznamu, obyčejný až po delší době bez záznamu. */
-const PAUSE = 2;
-const PAUSE_PLAIN = 5;
+/** Zajímavý koš se ukáže nejdřív třetí hod po minulém záznamu, obyčejný až po delší době bez záznamu. */
+const PAUSE = 3;
+const PAUSE_PLAIN = 8;
 /** Dva údery o obruč blíž u sebe než takto [s] jsou jedno drnčení. */
 const SEPARATE = 0.07;
 

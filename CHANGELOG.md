@@ -2,6 +2,17 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 26. 12. 2026 18:01
+
+- Trojky: v menu si vybereš, jestli střílíš šestky, nebo trojky. Trojka se střílí z výskoku, podržením prstu vyskočíš a tahem hodíš; postup je v Jak hrát
+- Nové medaile za trojky i za načasování výskoku a přehlednější seznam medailí po skupinách
+- Koš nohou jde dát i z trojky, chce to jen o něco silnější kop
+- Správce Papoušek má novou reflexní vestu a novou hlášku
+- Hráč už za míčem tolik nekývá hlavou, hlavně po kopu
+- Úspornější kreslení, aby se telefon při delším hraní méně zahříval a hra neškubala
+- Zpomalené záběry jsou o něco vzácnější
+- O medaili za koš potmě rozhoduje světlo ve chvíli hodu, za letu míče už se může rozsvítit
+
 ## 26. 12. 2026 11:11
 
 - Správce Papoušek má vlastní hlas a dvě nové hlášky
