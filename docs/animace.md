@@ -15,6 +15,7 @@ Jak je postavený hráč, čím se jeho pohyb řídí, jak ho upravit a zkontrol
 | Pohyb | Kde | Čím se ladí |
 | --- | --- | --- |
 | Hod, spuštění rukou, chycení míče | `src/shooter.ts` | fáze `STAGE`, trvání `DURATION`, tělo `BODY`, dlaně `RIGHT_HAND` a `LEFT_HAND`, prsty `*_CURL`, míč `BALL_*` |
+| Trojka z výskoku | `src/jump.ts`, `src/shooter.ts` | časy a rychlost odrazu `JUMP`, natažení paže `PUSH`, pózy v `jumpPose`; paže a míč jedou po stejných fázích jako u hodu ze země |
 | Čekání na míč | `src/shooter.ts` | `DURATION.ready` (kolik před doletem se ruce zvednou), `REACH` (jak daleko jdou naproti) |
 | Gesta po hodu | `src/moves.ts` | klíčové pózy v `MOVES`; která gesta se k hlášce hodí, určuje `moves` v `src/lines.ts`, hra z nich jedno vybere. Někdy hráč hlášku neřekne a udělá jen gesto, jak často, určuje `reaction`; když některé beze slov nedává smysl, uvádí se náhradní v `quiet` |
 | Zamávání na pozdrav | `src/moves.ts` | gesto `hello`; míč jde do podpaží jako při salutování (`tuck` v `src/shooter.ts`) a před hodem, kopem i salutem se nejdřív za 0,25 s vrátí do rukou |
@@ -28,6 +29,7 @@ Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění,
 ## Co se nesmí rozbít
 
 - **Vypuštění míče.** Dráha ruky končí přesně v bodě `RELEASE` a s rychlostí, se kterou míč přebírá simulace. Změna by změnila obtížnost.
+- **Jmenovitý hod z výskoku.** `RELEASE` u trojky posouvá `SPOTS.three` a výška vypuštění závisí na okamžiku skoku. Po změně `JUMP` nebo `PUSH` je nutné přepočítat zóny v `SPOTS.three`, hlídá je `tests/jump.test.ts`.
 - **Chycení.** Při něm `reset` skočí do fáze 0. Fáze 6 proto musí být stejná póza jako 0 a všechno přidané navíc se do té chvíle musí vrátit na nulu, jinak ruce cuknou.
 - **Délka gesta.** Od minutého hodu do chycení jsou asi 2 s, gesto smí trvat nejvýš 1,8 s (hlídá test). Přihrávka ho za 0,35 s utlumí.
 - **Zpomalený záběr kopu** ukazuje hráče podle času (`showKick`) a pak ho vrací do původního stavu.
@@ -47,6 +49,17 @@ Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění,
 - **Loket určuje `pole`** (u gest `elbow`). Když paže vypadá zlomeně, bývá chyba v něm, ne v poloze zápěstí.
 - **Gesta jsou v délkách paže a poloměrech lebky,** aby seděla i na jinak velkou postavu. Popisuje se pravá paže, levá se zrcadlí.
 
+## Z čeho vychází střela z výskoku
+
+Čísla v `src/jump.ts` jsou z měření skutečných hráčů:
+
+- Daleké střely se vypouštějí těsně před vrcholem výskoku nebo na něm. Pohyb těla vzhůru pomůže míči dál, ale čím dřív se hodí, tím hůř se míří ([Okazaki a Rodacki 2012](https://pmc.ncbi.nlm.nih.gov/articles/PMC3737873)). Proto předčasný hod ve hře přeletí, hod v pádu nedoletí a oba zvětší nepřesnost tahu.
+- Trojka ze 6,75 m odchází rychlostí asi 8,7 m/s pod úhlem 50°, trestný hod 7,0 m/s pod 53°. Boky se při trojce zvednou o 0,52 m, při šestce o 0,28 m ([Slegers a kol. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8256521/)).
+- Trup je při vypuštění skoro svisle a koleno v podřepu mívá kolem 104°. Při vypuštění trojky je koleno skoro propnuté, 165 až 172° ([Frontiers 2026](https://www.frontiersin.org/journals/sports-and-active-living/articles/10.3389/fspor.2026.1732293/full)).
+- Odraz dokončují kotníky: špička opouští zem poslední a ve vzduchu míří chodidlo dolů o 50 až 60°. Odečteno z [časosběru výskoku](https://commons.wikimedia.org/wiki/File:Jump-shot.gif) a fotek hráčů na Wikimedia Commons. S chodidlem skloněným jen o 35° a pokrčeným kolenem vypadal výskok nedotaženě.
+
+Výskok trvá od stisku stejně dlouho, ať hráč drží prst jakkoli. Dobou držení si vybírá okamžik vypuštění, ne sílu odrazu.
+
 ## Jak pohyb zkontrolovat
 
 Z jednoho snímku se pohyb posoudit nedá. S běžícím `npm run dev`:
@@ -54,6 +67,7 @@ Z jednoho snímku se pohyb posoudit nedá. S běžícím `npm run dev`:
 ```
 node tools/film.mjs cekani          # od přihrávky po chycení
 node tools/film.mjs hod             # podřep, hod a spuštění rukou
+node tools/film.mjs vyskok:0.59     # trojka; číslo je doba držení prstu [s]
 node tools/film.mjs kop
 node tools/film.mjs gesto:punch     # název z `Move` v src/moves.ts
 node tools/poses.mjs                # fáze střely ve větším rozlišení
@@ -67,6 +81,9 @@ Nástroj také vypíše největší skok a trhnutí kostí za 1/120 s. Hodnoty z
 | --- | --- | --- |
 | `cekani` | 15 | 14 (chycení) |
 | `hod` | 67 | 67 (pravý loket při vypuštění) |
+| `vyskok` | 77 | 36 |
+| `vyskok:0.1` (hod hned při odrazu) | 81 | 65 |
+| `vyskok:0.8` (hod v pádu) | 83 | 92 |
 | `kop` | 60 | 22 |
 | `gesto:punch` | 47 | 11 |
 

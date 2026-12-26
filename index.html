@@ -8,7 +8,7 @@
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>Trestné hody</title>
-    <meta name="claude:search" content="Basketbalová 3D hra na střelbu trestných hodů. Hráč švihem prstu nebo myši hodí deset míčů na koš v tělocvičně, let, odrazy a síťku počítá fyzikální simulace. Basketball free throw game." />
+    <meta name="claude:search" content="Basketbalová 3D hra na střelbu trestných hodů a trojek z výskoku. Hráč švihem prstu nebo myši hodí deset míčů na koš v tělocvičně, let, odrazy a síťku počítá fyzikální simulace. Basketball free throw game." />
   </head>
   <body>
     <canvas id="scene"></canvas>
@@ -47,6 +47,7 @@
       <div id="setup" hidden>
         <h1 id="title">Trestné hody</h1>
         <p id="text"></p>
+        <fieldset id="spots"><legend>Střelba</legend></fieldset>
         <fieldset id="levels"><legend>Obtížnost</legend></fieldset>
         <fieldset id="rounds"><legend>Hra</legend></fieldset>
         <p id="mode-text"></p>
@@ -62,7 +63,16 @@
       <div id="help" hidden>
         <h1>Jak hrát</h1>
         <ul id="help-list">
-          <li><b>Hod:</b> rychle táhni prstem nebo myší nahoru k zelené značce. Délka tahu je síla, směr tahu je směr hodu.</li>
+          <li><b>Šestka:</b> rychle táhni prstem nebo myší nahoru k zelené značce. Délka tahu je síla, směr tahu je směr hodu.</li>
+          <li>
+            <b>Trojka</b> se střílí z výskoku:
+            <ol>
+              <li>Polož prst (nebo stiskni myš) a drž. Hráč se přikrčí a vyskočí.</li>
+              <li>Kroužek kolem prstu ukazuje výskok, zelená část je jeho vrchol.</li>
+              <li>Těsně před zelenou rychle táhni nahoru jako u šestky a v zelené pusť.</li>
+            </ol>
+            Moc brzy hod přeletí, v pádu nedoletí. Dopad s míčem se nepočítá.
+          </li>
           <li><b>O desku:</b> dotáhni až k oranžové značce.</li>
           <li><b>Rotace:</b> tah výrazným obloukem roztočí míč do strany.</li>
           <li><b>2 hráči:</b> domácí se střídají s hosty. Při shodě rozhodne rozstřel.</li>

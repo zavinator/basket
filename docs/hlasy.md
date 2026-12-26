@@ -98,6 +98,7 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Pane správče, dal bych si uzenku! | `--length 2.15 --seed 41 --count 8` | 2 |
 | Pane správče, jedno pivečko! | `--length 1.95 --seed 41 --count 8` | 3 |
 | Zhasínejte na tom záchodě! (správce) | `--voice spravce --length 2.3 --seed 401 --count 12` | 9 |
+| Hergot, zhasínej na tom hajzlu! (správce) | `--voice spravce --length 2.5 --seed 501 --count 14` | 0 (v MP3 se přeskakuje 0,28 s ticha na začátku) |
 | Nedáš! (správce) | `--voice spravce --length 1.1 --seed 403 --count 12` | 0 |
 | Hudry, hudry! (správce, na kliknutí) | `--voice spravce --length 1.3 --seed 405 --count 12` | 10 |
 | Hudry, hudry! (správce, sám od sebe) | `--voice spravce --length 1.6 --seed 406 --count 12` | 7 |

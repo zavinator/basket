@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { Medals, type ShotResult } from '../src/medals';
+import { MEDAL_GROUPS, Medals, type ShotResult } from '../src/medals';
 
-const shot = (o: Partial<ShotResult> = {}): ShotResult => ({ scored: true, clean: false, bank: false, corner: false, airball: false, spin: false, dark: false, ...o });
+const shot = (o: Partial<ShotResult> = {}): ShotResult => ({ scored: true, clean: false, bank: false, corner: false, airball: false, spin: false, dark: false, three: null, ...o });
 const ids = (m: { id: string }[]) => m.map((x) => x.id);
 
 it('série se počítají za sebou a každá medaile se dá získat jen jednou', () => {
@@ -55,6 +55,41 @@ it('koš potmě má medaili, minutý hod ne', () => {
   expect(ids(medals.record(shot({ scored: false, dark: true }), 'easy'))).toEqual([]);
   expect(ids(medals.record(shot({ dark: true }), 'easy'))).toEqual(['first', 'darkin']);
   expect(medals.record(shot({ dark: true }), 'easy')).toEqual([]);
+});
+
+it('trojky mají vlastní medaile, šestka je nedá', () => {
+  const medals = new Medals();
+  for (let i = 0; i < 3; i++) medals.record(shot(), 'easy');
+  expect([...medals.earned.keys()].filter((id) => /three|apex|peak|rise|fade|phases/.test(id))).toEqual([]);
+  medals.startRound();
+  expect(ids(medals.record(shot({ three: 'apex' }), 'easy'))).toEqual(['three1']);
+  medals.record(shot({ three: 'apex' }), 'easy');
+  expect(ids(medals.record(shot({ three: 'apex' }), 'easy'))).toEqual(['three3', 'apex3']);
+  expect(medals.record(shot({ scored: false, three: 'fade' }), 'easy')).toEqual([]);
+  expect(ids(medals.record(shot({ three: 'fade' }), 'easy'))).toEqual(['fade']);
+  expect([medals.threes, medals.total]).toEqual([4, 7]);
+  expect(ids(medals.finish('10', 10, 10, 'easy', true))).toEqual(['perfect3']);
+});
+
+it('série šestek a trojek se nemíchají, výkony napříč hrou platí u obojího', () => {
+  const medals = new Medals();
+  for (let i = 0; i < 5; i++) medals.record(shot({ three: 'other', clean: true, bank: true, spin: true }), 'hard');
+  expect([...medals.earned.keys()].sort()).toEqual(['hard', 'three1', 'three3', 'three5']);
+  const all = MEDAL_GROUPS.flatMap((g) => g.medals.map((m) => m.id));
+  expect(new Set(all).size).toBe(all.length);
+});
+
+it('načasování výskoku má medaile: přesně na vrcholu, z odrazu, z pádu a všechno v jednom kole', () => {
+  const medals = new Medals();
+  medals.record(shot({ three: 'peak' }), 'easy');
+  expect(medals.earned.has('peak')).toBe(false);
+  expect(ids(medals.record(shot({ three: 'peak', clean: true }), 'easy'))).toEqual(['peak']);
+  expect(ids(medals.record(shot({ three: 'rise' }), 'easy'))).toContain('rise');
+  medals.startRound();
+  expect(ids(medals.record(shot({ three: 'fade' }), 'easy'))).toEqual(['fade']);
+  expect(medals.record(shot({ three: 'rise', scored: false }), 'easy')).toEqual([]);
+  expect(medals.record(shot({ three: 'apex' }), 'easy')).toEqual([]);
+  expect(ids(medals.record(shot({ three: 'rise' }), 'easy'))).toContain('phases');
 });
 
 it('za roh desky je medaile, i když koš nepadl', () => {

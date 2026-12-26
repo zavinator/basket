@@ -54,6 +54,8 @@ export class Replay {
   private sinceLast = 0;
   /** Čas, kde přehrávání skončí. */
   private until = Infinity;
+  /** O kolik dál od koše než při trestném hodu hráč stojí [m]. */
+  depth = 0;
   /** Přehrává se nakopnutí, se kterým se hýbe i hráč. */
   kick = false;
 
@@ -149,9 +151,9 @@ export class Replay {
   camera(at: Vector3, look: Vector3, portrait: boolean): void {
     if (this.kick && this.playing) {
       // na výšku je záběr úzký, hráč s košem se do něj vejdou jen víc zezadu
-      if (portrait) at.set(2.1, 0.5, 7.4);
-      else at.set(2.9, 0.5, 5.3);
-      look.set(0, 1.4, 2.8).lerp(this.playing.pos, 0.65);
+      if (portrait) at.set(2.1, 0.5, 7.4 + this.depth);
+      else at.set(2.9, 0.5, 5.3 + this.depth);
+      look.set(0, 1.4, 2.8 + this.depth).lerp(this.playing.pos, 0.65);
       return;
     }
     const angle = 0.55 + this.clock * 0.12;

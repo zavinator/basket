@@ -1,6 +1,6 @@
 import {
-  BufferAttribute, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial,
-  PlaneGeometry, Quaternion, SphereGeometry, SplineCurve, TorusGeometry, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Texture,
+  BufferAttribute, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh, LatheGeometry, MathUtils, Matrix4, Mesh, MeshStandardMaterial,
+  PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inTurn } from './lines';
@@ -27,6 +27,7 @@ export const SAYINGS = [
   { text: 'Hudry, hudry!', length: 1.1, words: [[0.1, 0.7], [0.76, 1.05]] },
   { text: 'Nedáš!', length: 0.9, words: [[0.1, 0.78]] },
   { text: 'Zhasínejte na tom záchodě!', length: 2.2, words: [[0.26, 0.6], [0.6, 0.95], [1, 1.18], [1.25, 1.62], [1.62, 2.05]] },
+  { text: 'Hergot, zhasínej na tom hajzlu!', length: 2.27, words: [[0.02, 0.44], [0.66, 1.05], [1.07, 1.43], [1.47, 2.17]] },
 ];
 /** Průměrná rychlost letu [m/s] a počet mávnutí za vteřinu. */
 const SPEED = 3.6;
@@ -66,6 +67,8 @@ interface Feather {
   color: string;
 }
 const WRIST = 0.2;
+/** Křídlo vyrůstá až na povrchu vesty, aby jí pera nelezla skrz. */
+const SHOULDER = 0.078;
 const DEG = Math.PI / 180;
 /** Natočení složených per, aby horní vždy krylo okraj spodního [rad]. */
 const TILE = 0.25;
@@ -77,25 +80,25 @@ const WING: Feather[] = [
     length: [0.2 + 0.11 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.62), 0.17 + 0.08 * t], width: 0.036, lift: -0.001 * t, color: BLUE,
   })),
   ...row(9, (t) => ({
-    s: [0.01 + (WRIST - 0.02) * t, -0.015 + 0.075 * t], c: [0.005, 0.02 + 0.03 * t], turn: [mix(98, 84, t) * DEG, 92 * DEG],
+    s: [0.01 + (WRIST - 0.02) * t, -0.015 + 0.075 * t], c: [0.005, 0.02 + 0.03 * t], turn: [mix(88, 84, t) * DEG, 92 * DEG],
     length: [0.19, 0.17], width: 0.038, lift: 0.002, color: BLUE,
   })),
   // krovky shora: modrozelené, žluté a u náběžné hrany červené
   ...row(10, (t) => ({
-    s: [0.01 + 0.27 * t, -0.02 + 0.095 * t], c: [-0.004, 0.015 + 0.02 * t], turn: [mix(96, 45, t ** 2) * DEG, 92 * DEG],
+    s: [0.01 + 0.27 * t, -0.02 + 0.095 * t], c: [-0.004, 0.015 + 0.02 * t], turn: [mix(88, 45, t ** 2) * DEG, 92 * DEG],
     length: [0.115, 0.12], width: 0.042, lift: 0.006, color: TEAL,
   })),
   ...row(10, (t) => ({
-    s: [0.01 + 0.26 * t, -0.02 + 0.095 * t], c: [-0.008, 0.004 + 0.01 * t], turn: [mix(96, 55, t ** 2) * DEG, 92 * DEG],
+    s: [0.01 + 0.26 * t, -0.02 + 0.095 * t], c: [-0.008, 0.004 + 0.01 * t], turn: [mix(88, 55, t ** 2) * DEG, 92 * DEG],
     length: [0.078, 0.09], width: 0.042, lift: 0.009, color: YELLOW,
   })),
   ...row(9, (t) => ({
-    s: [0.005 + 0.26 * t, -0.02 + 0.095 * t], c: [-0.014, -0.008], turn: [mix(95, 60, t ** 2) * DEG, 92 * DEG],
+    s: [0.005 + 0.26 * t, -0.02 + 0.095 * t], c: [-0.014, -0.008], turn: [mix(88, 60, t ** 2) * DEG, 92 * DEG],
     length: [0.05, 0.065], width: 0.046, lift: 0.012, color: RED,
   })),
   // zespodu je křídlo u těla červené
   ...row(10, (t) => ({
-    s: [0.01 + 0.26 * t, 0.06 - 0.04 * t], c: [-0.012, 0], turn: [mix(96, 48, t ** 2) * DEG, 92 * DEG],
+    s: [0.01 + 0.26 * t, 0.06 - 0.04 * t], c: [-0.012, 0], turn: [mix(88, 48, t ** 2) * DEG, 92 * DEG],
     length: [0.12, 0.08], width: 0.044, lift: -0.006, color: RED,
   })),
 ];
@@ -173,9 +176,43 @@ class Plumage {
   }
 }
 
-/** Reflexní vesta správce kolem trupu [poloměr, vzdálenost podél těla]. */
-const VEST = [[0.066, -0.075], [0.084, -0.02], [0.089, 0.02], [0.086, 0.06], [0.072, 0.105], [0.058, 0.135]];
-const [HEM, COLLAR] = [VEST[0][1], VEST[VEST.length - 1][1]];
+/** Rozsah vesty podél těla, na který je rozvinutá její kresba, a průramek: úhel od hrudi, místo a poloosy [rad, m]. */
+export const VEST = { from: -0.08, to: 0.125 };
+export const ARMHOLE = { angle: 1.99, z: 0.083, wide: 0.4, high: 0.026 };
+/** Okraje vesty v úhlu `a` od hrudi: vpředu výstřih do V a kratší lem, pod kterým jsou nohy. */
+export const neckline = (a: number) => mix(0.074, 0.114, Math.tanh(1.3 * Math.abs(a)));
+export const hem = (a: number) => -0.064 + 0.014 * Math.cos(a);
+/** Látka obepíná hřbet pod křídly a přes břicho volně visí. */
+export const girth = (a: number, z: number) => 0.089 - 1.8 * (z - 0.02) ** 2 + 0.024 * Math.max(0, Math.cos(a)) * MathUtils.smoothstep(-z, -0.03, 0.05);
+const onVest = (a: number, z: number, out = 0) => v(Math.sin(a) * (girth(a, z) + out), -Math.cos(a) * (girth(a, z) + out), z);
+
+function vestCloth(): BufferGeometry {
+  const [across, along] = [72, 16];
+  const g = new PlaneGeometry(1, 1, across, along);
+  const [p, uv] = [g.getAttribute('position'), g.getAttribute('uv')];
+  for (let i = 0; i < p.count; i++) {
+    const a = (uv.getX(i) - 0.5) * 2 * Math.PI;
+    const z = mix(hem(a), neckline(a), uv.getY(i));
+    const { x, y } = onVest(a, z);
+    p.setXYZ(i, x, y, z);
+    uv.setY(i, (z - VEST.from) / (VEST.to - VEST.from));
+  }
+  g.computeVertexNormals();
+  // na zádech se kraje potkají, stín je nesmí oddělit
+  const n = g.getAttribute('normal');
+  for (let i = 0; i <= along; i++) for (const k of [0, across]) n.setXYZ(i * (across + 1) + k, 0, 1, n.getZ(i * (across + 1) + k));
+  return g;
+}
+/** Oranžový lem kolem všech okrajů vesty. */
+function vestPiping(): BufferGeometry {
+  const loop = (at: (t: number) => Vector3) => new TubeGeometry(new CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => at((i / 40) * 2 * Math.PI)), true), 56, 0.0024, 5, true);
+  return mergeGeometries([
+    loop((t) => onVest(t - Math.PI, hem(t - Math.PI))),
+    loop((t) => onVest(t - Math.PI, neckline(t - Math.PI))),
+    ...[-1, 1].map((x) => loop((t) => onVest(x * (ARMHOLE.angle + ARMHOLE.wide * Math.cos(t)), ARMHOLE.z + ARMHOLE.high * Math.sin(t)))),
+  ]);
+}
+
 /** Obrys těla od ocasu ke krku: poloměr a místo na ose. */
 const OUTLINE = [[0.02, -0.18], [0.036, -0.14], [0.058, -0.08], [0.073, 0], [0.074, 0.05], [0.062, 0.1], [0.048, 0.14], [0.02, 0.175]];
 
@@ -190,16 +227,18 @@ function bodyPlumage(): BufferGeometry {
     const rows = Math.round((z1 - z0) / 0.015);
     for (let k = 0; k < rows; k++) {
       const z = mix(z0, z1, k / rows);
-      const r = mix(r0, r1, k / rows) + (z < COLLAR ? 0 : 0.013);
+      const r = mix(r0, r1, k / rows);
       const n = Math.max(8, Math.round((2 * Math.PI * r) / 0.019));
       odd = 0.5 - odd;
-      // pera schovaná pod vestou se nekreslí; u krku přes ni přepadají a dole zpod ní vykukují
-      if (z < COLLAR && z - PLUME > HEM) continue;
       for (let j = 0; j < n; j++) {
         const a = ((j + odd + 0.3 * Math.random()) / n) * 2 * Math.PI;
+        // pera schovaná pod vestou se nekreslí, vidět jsou jen ve výstřihu, v průramcích a pod lemem
+        const turn = Math.atan2(Math.cos(a), -Math.sin(a));
+        const sleeve = Math.hypot((Math.abs(turn) - ARMHOLE.angle) / ARMHOLE.wide, (z - PLUME / 2 - ARMHOLE.z) / ARMHOLE.high) < 2;
+        if (z < neckline(turn) && z - PLUME > hem(turn) && !sleeve) continue;
         const normal = v(Math.cos(a) * (z1 - z0), Math.sin(a) * (z1 - z0), r0 - r1).normalize();
-        // kostrč má ara světle modrou
-        plumage.add(v(Math.cos(a) * r, Math.sin(a) * r, z), v(0, 0, -1), normal, PLUME, 0.027, z < -0.1 ? SKY : RED);
+        // kostrč má ara světle modrou; pera z krku se zastrkují pod límec
+        plumage.add(v(Math.cos(a) * r, Math.sin(a) * r, z), v(0, 0, -1), normal, PLUME, 0.027, z < -0.1 ? SKY : RED, z < 0.135 ? 0.12 : -0.05);
       }
     }
   }
@@ -392,12 +431,10 @@ export class Parrot {
 
     const body = paint(new LatheGeometry(OUTLINE.map(([r, y]) => new Vector2(r, y)), 20), RED).rotateX(Math.PI / 2);
     this.torso.add(new Mesh(body, skin), new Mesh(bodyPlumage(), plume));
-    // vesta začíná na zádech, takže šev na hrudi není vidět
-    const cut = new SplineCurve(VEST.map(([r, y]) => new Vector2(r, y))).getPoints(14);
-    const cloth = new LatheGeometry(cut, 36, Math.PI);
-    const [at, uv] = [cloth.getAttribute('position'), cloth.getAttribute('uv')];
-    for (let i = 0; i < at.count; i++) uv.setY(i, (at.getY(i) - HEM) / (COLLAR - HEM));
-    this.torso.add(new Mesh(cloth.rotateX(Math.PI / 2), new MeshStandardMaterial({ map: vest, roughness: 0.6, side: DoubleSide })));
+    this.torso.add(
+      new Mesh(vestCloth(), new MeshStandardMaterial({ map: vest, emissiveMap: vest, emissive: '#ffffff', emissiveIntensity: 0.28, roughness: 0.5, side: DoubleSide, alphaTest: 0.5 })),
+      new Mesh(vestPiping(), new MeshStandardMaterial({ color: '#ff5a00', emissive: '#ff5a00', emissiveIntensity: 0.2, roughness: 0.6 })),
+    );
 
     const face = [-1, 1].flatMap((x) => [
       ball(FACE.radius, '#efe8df', [x * FACE.x, FACE.y, FACE.z], [1, 0.95, 1.1]),
@@ -607,7 +644,7 @@ export class Parrot {
         const [s, c, turn, length] = [f.s, f.c, f.turn, f.length].map(([a, b]) => mix(a, b, fold));
         const near = Math.min(s, WRIST);
         const angle = mix(arm, hand, Math.min(1, s / WRIST) ** 2);
-        this.spot.set(side * (0.05 + near * Math.cos(arm) + (s - near) * Math.cos(hand)), 0.035 + near * Math.sin(arm) + (s - near) * Math.sin(hand), 0.085 - c);
+        this.spot.set(side * (SHOULDER + near * Math.cos(arm) + (s - near) * Math.cos(hand)), 0.035 + near * Math.sin(arm) + (s - near) * Math.sin(hand), 0.085 - c);
         // pero leží v rovině křídla, vějíř míří ven a dozadu
         this.along.set(side * Math.cos(turn) * Math.cos(angle), Math.cos(turn) * Math.sin(angle), -Math.sin(turn));
         this.normal.set(-side * Math.sin(angle), Math.cos(angle), 0);

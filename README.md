@@ -1,6 +1,6 @@
 # Trestné hody
 
-Basketbalová hra pro prohlížeč a telefon: trestné hody v šesti režimech (10 a 20 hodů, na čas, tři životy, volná hra, dva hráči), medaile a pět pohledů kamery, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
+Basketbalová hra pro prohlížeč a telefon: trestné hody a trojky z výskoku v šesti režimech (10 a 20 hodů, na čas, tři životy, volná hra, dva hráči), medaile a pět pohledů kamery, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
 
 **Hrát:** https://zavinator.github.io/basket/ (po každém pushi do `main` se zveřejní nová verze)
 
@@ -25,7 +25,8 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/physics/net.ts` | síťka a její vzájemné působení s míčem |
 | `src/physics/rim.ts` | pružně uložená obruč |
 | `src/input.ts` | převod tahu na hod |
-| `src/guide.ts` | ukazatel tahu |
+| `src/jump.ts` | trojka z výskoku: načasování, jeho vliv na hod a pohyb těla |
+| `src/guide.ts` | ukazatel tahu a výskoku |
 | `src/sound.ts` | přehrávání nahrávek podle nárazů a pohybu síťky, ozvěna haly |
 | `src/music.ts` | hudba na pozadí v náhodném pořadí |
 | `src/replay.ts` | zpomalený záběr zajímavého koše (`isSpecial`) |
@@ -55,6 +56,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 ## Kde se co ladí
 
 - **Obtížnost:** tabulka `DIFFICULTIES` (přesnost síly a směru, čas na tah) a `IDEAL_LENGTH` (délka tahu) v `src/input.ts`. Za čistý se bere i koš, při kterém míč obruč jen lízne (`GRAZE` v `src/physics/simulation.ts`). Zóny ukazatele (`POWER_ZONE`, `BANK_ZONE`, `AIM_ZONE`) hlídá test proti simulaci. Tah obloukem mimo kužel dává boční rotaci (`swipeSpin`, `MAX_SIDESPIN`); jako točený se koš počítá až od poloviny největší rotace (`isSpun`). Po vypuštění míče už hra do letu nezasahuje; až odskákaný míč vrátí střelci (`Simulation.pass`).
+- **Trojky:** odkud se střílí a jaký je jmenovitý hod, určuje `SPOTS` v `src/input.ts`. Podržením prstu hráč vyskočí (`JUMP` v `src/jump.ts`) a tahem hodí stejně jako šestku. V zeleném úseku kolem vrcholu výskoku rozhoduje jen tah; dřív vypuštěný hod letí dál, v pádu je kratší a v obou případech je víc znát nepřesnost tahu (`jumpShot`). Jak přísně se načasování bere, určuje `jumpGain` u obtížností. Nejlepší výsledky se u trojek ukládají zvlášť.
 - **Vydání:** těsně před pushem přidejte nahoru do `CHANGELOG.md` nadpis `## D. M. RRRR H:MM` a stručné změny od minulého pushe; menu z něj bere označení verze. Srovnává se vždy to, co hráč uvidí teď, s tím, co bylo naposledy nasazené (`git diff origin/main`), ne s rozpracovanými verzemi mezitím: co je pro hráče nové, píše se jako nové (ne „hudba hraje už v menu“, když žádná hudba předtím nebyla), a chyby, které vznikly i zmizely mezi dvěma pushi, tam nepatří. Kde jsou schovaná překvapení, se neprozrazuje. Sestavení mimo GitHub se označí jako náhled.
 - **Aktualizace a hraní bez internetu:** platí jen pro sestavení z GitHubu. S internetem se stránka vždy ptá serveru, uložená se použije, jen když neodpoví do 3 s. Soubory mají v adrese otisk obsahu, takže se po vydání stáhnou jen změněné a nic se nemusí číslovat ručně. Hra otevřená na pozadí po návratu novou verzi nabídne v menu.
 - **Kamera:** pohledy `CAMERA_VIEWS` v `src/scene.ts`, za hry je přepíná tlačítko nebo klávesa C. Esc hru pozastaví.
@@ -71,6 +73,6 @@ Potřebuje nainstalovaný Chrome a běžící `npm run dev`; snímky ukládá do
 node tools/look.mjs                               # hala z několika míst
 node tools/cameras.mjs                            # všechny pohledy kamery před hodem a za letu
 node tools/poses.mjs                              # fáze střely ze tří pohledů
-node tools/film.mjs cekani                        # pohyb hráče po snímcích (hod | cekani | kop | gesto:punch)
+node tools/film.mjs cekani                        # pohyb hráče po snímcích (hod | vyskok | cekani | kop | gesto:punch)
 node tools/play.mjs http://localhost:5173 portrait   # celé kolo (desktop | portrait | landscape)
 ```

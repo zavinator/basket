@@ -1,11 +1,12 @@
 // Nafilmuje pohyb hráče po snímcích zboku, zepředu a z herní kamery a změří, jestli se nikde netrhne (vyžaduje běžící `npm run dev`).
-// node tools/film.mjs [hod|cekani|kop|gesto:<název>] [url] [značka]
+// node tools/film.mjs [hod|vyskok[:<jak dlouho se drží prst, s>]|cekani|kop|gesto:<název>] [url] [značka]
 // Uloží shots/film-<značka>.jpg: řádky jsou pohledy, sloupce čas. Postup a srovnání dvou verzí popisuje docs/animace.md.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const [what = 'cekani', url = 'http://localhost:5173', tag = what.replace(':', '-')] = process.argv.slice(2);
 /** Rozestup snímků [s]; film jich má dvanáct. */
+const threes = what.startsWith('vyskok');
 const GAP = { hod: 0.19, cekani: 0.1, kop: 0.22 }[what] ?? 0.14;
 const FRAMES = 12;
 const VIEWS = { bok: [2.6, 1.4, 4.2], zepredu: [-0.9, 1.5, 1.6], hra: null };
@@ -14,12 +15,16 @@ mkdirSync('shots', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const page = await browser.newPage({ viewport: { width: 220, height: 400 } });
 page.on('pageerror', (e) => console.log('pageerror', e.stack));
-await page.addInitScript(() => ['replay', 'parrot'].forEach((key) => localStorage.setItem(`basket.${key}`, 'off')));
+await page.addInitScript((spot) => {
+  ['replay', 'parrot'].forEach((key) => localStorage.setItem(`basket.${key}`, 'off'));
+  localStorage.setItem('basket.spot', spot);
+}, threes ? 'three' : 'free');
 await page.goto(url);
 await page.click('#start', { timeout: 60000 });
 await page.evaluate(async (what) => {
   const input = await import('/src/input.ts');
-  const { shooter, rig, sim } = basket;
+  const { shooter, rig, sim, game } = basket;
+  const { depth } = game.spot;
   basket.pause(true);
   for (const id of ['hud', 'guide', 'toast']) document.getElementById(id).style.visibility = 'hidden';
   const names = ['Bip01_R_Hand', 'Bip01_L_Hand', 'Bip01_R_Forearm', 'Bip01_L_Forearm', 'Bip01', 'Bip01_Head'];
@@ -44,9 +49,9 @@ await page.evaluate(async (what) => {
     const { camera } = rig;
     window.own ??= [camera.position.clone(), camera.quaternion.clone(), camera.fov];
     if (from) {
-      camera.position.set(...from);
-      camera.lookAt(-0.12, 1.25, 4.3);
-      camera.fov = 54;
+      camera.position.set(from[0], from[1], from[2] + depth);
+      camera.lookAt(-0.12, depth ? 1.4 : 1.25, 4.3 + depth);
+      camera.fov = depth ? 64 : 54;
     } else {
       camera.position.copy(own[0]);
       camera.quaternion.copy(own[1]);
@@ -58,7 +63,17 @@ await page.evaluate(async (what) => {
   };
 
   go(1);
-  if (what === 'gesto:hello') shooter.react('hello');
+  if (what.startsWith('vyskok')) {
+    // nafilmuje se od stisku, tah skončí až během filmu
+    const held = Number(what.split(':')[1] ?? 0.6);
+    shooter.startJump();
+    const { step } = basket;
+    let time = 0;
+    basket.step = (dt) => {
+      if (time < held && (time += dt) >= held) basket.shoot({ speed: game.spot.nominal * 1.004, elevation: game.spot.elevation, azimuth: 0, backspin: input.BACKSPIN });
+      step(dt);
+    };
+  } else if (what === 'gesto:hello') shooter.react('hello');
   else if (what === 'kop') {
     shooter.startKick();
     go(0.4);

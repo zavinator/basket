@@ -98,7 +98,7 @@ it('na kliknutí říká pořád totéž, sám od sebe střídá ostatní hláš
   const parrot = new Parrot(new Texture(), new Texture());
   const said: number[] = [];
   parrot.onTalk = (take) => said.push(take);
-  for (let visit = 0; visit < 6; visit++) {
+  for (let visit = 0; visit < 8; visit++) {
     while (!parrot.seated) parrot.update(1 / 20, player, true);
     parrot.talk();
     while (parrot.here) {
@@ -106,10 +106,10 @@ it('na kliknutí říká pořád totéž, sám od sebe střídá ostatní hláš
       if (!parrot.talking) parrot.tease();
     }
   }
-  expect(said.filter((_, i) => i % 2 === 0)).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(said.filter((_, i) => i % 2 === 0)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   const own = said.filter((_, i) => i % 2);
-  expect([...own.slice(0, 3)].sort()).toEqual([1, 2, 3]);
-  expect(own.slice(3)).toEqual(own.slice(0, 3));
+  expect([...own.slice(0, 4)].sort()).toEqual([1, 2, 3, 4]);
+  expect(own.slice(4)).toEqual(own.slice(0, 4));
   for (const { length, words } of SAYINGS) expect(words.flat().at(-1)).toBeLessThanOrEqual(length);
 });
 

@@ -3,6 +3,7 @@ import {
 } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { RELEASE } from './input';
+import { JUMP, jumpHeight, jumpPose, jumpVelocity, PUSH } from './jump';
 import { KICK_DROP, KICK_END, KICK_HIT, KICK_READY, kickBall, kickPose } from './kick';
 import { moveAt, moveLength, type Arm, type Move } from './moves';
 import { BALL } from './physics/constants';
@@ -21,7 +22,7 @@ const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 // Fáze pohybu: 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění, 5 spuštěné ruce, 6 ruce připravené chytit míč
 const STAGE = { idle: 0, dip: 1, set: 2, release: 3, follow: 4, relaxed: 5, ready: 6 };
-const DURATION = { toDip: 0.24, toSet: 0.26, push: 0.17, follow: 0.16, hold: 0.6, relax: 0.8, ready: 0.75 };
+const DURATION = { toDip: 0.24, toSet: 0.26, push: PUSH, follow: 0.16, hold: 0.6, relax: 0.8, ready: 0.75 };
 
 interface Body {
   crouch: number;
@@ -182,6 +183,10 @@ export class Shooter {
   readonly root = new Group();
   /** Míč v rukou (platí, dokud ho střelec nevypustí). */
   readonly ballPos = BALL_IDLE.clone();
+  /** Totéž v souřadnicích hráče na čáře trestného hodu, ve kterých se počítá celá póza. */
+  private readonly ball = BALL_IDLE.clone();
+  /** O kolik dál od koše hráč stojí [m]. */
+  private depth = 0;
   readonly ballQuat = new Quaternion();
   holding = true;
   /** Natočení míče v rukou před hodem. */
@@ -212,6 +217,13 @@ export class Shooter {
   private kickGoal = 0;
   /** Skutečný stav hráče po dobu zpomaleného záběru kopu. */
   private present: { kick: number | null; stage: number; holding: boolean } | null = null;
+
+  /** Čas od stisku při střele z výskoku [s]; null, když hráč neskáče. */
+  private jump: number | null = null;
+  /** Hráč se teprve přikrčil a hod si rozmyslel. */
+  private unjump = false;
+  /** Zbývá do natažení paže, aby hod odešel přesně podle konce tahu, ne až podle snímku [s]. */
+  private wait = 0;
 
   private stage = STAGE.idle;
   private target = STAGE.idle;
@@ -294,6 +306,17 @@ export class Shooter {
     this.body.map = this.textures.get(`player_${away ? 'away' : 'body'}_color.webp`)!;
   }
 
+  /** Postaví hráče o `depth` dál od koše než na čáru trestného hodu. */
+  place(depth: number): void {
+    this.depth = depth;
+    this.pose();
+  }
+
+  /** Kde hráč drží míč v základním postoji; sem se mu vrací. */
+  get hands(): Vector3 {
+    return BALL_IDLE.clone().setZ(BALL_IDLE.z + this.depth);
+  }
+
   /** Středy obou chodidel, podle nichž podlaha počítá stín při dotyku. */
   feet(right: Vector3, left: Vector3): void {
     worldPos(this.bone('R_Foot'), right);
@@ -315,7 +338,7 @@ export class Shooter {
     this.clock = 0;
     this.launch = null;
     this.salute = null;
-    this.kick = null;
+    this.kick = this.jump = null;
     this.move = this.incoming = null;
     this.holding = true;
     if (caught) this.grip.copy(caught);
@@ -338,8 +361,34 @@ export class Shooter {
     this.target = STAGE.idle;
   }
 
-  shoot(launch: Launch): void {
+  /** Přikrčí se a vyskočí; ve vzduchu čeká na `shoot`. Stisk přišel `since` sekund po posledním snímku. */
+  startJump(since = 0): void {
+    if (this.jump !== null || this.stage !== STAGE.idle) return;
+    this.jump = -since;
+    this.unjump = false;
+    this.target = STAGE.set;
+  }
+
+  /** Bez hodu: z podřepu se narovná, z výskoku dopadne i s míčem. */
+  cancelJump(): void {
+    this.target = STAGE.idle;
+    this.unjump = this.jump !== null && this.jump < JUMP.dip;
+  }
+
+  /** Čas od stisku při střele z výskoku [s]; null, když hráč neskáče. */
+  get jumpTime(): number | null {
+    return this.jump;
+  }
+
+  /** Hod si rozmyslel a teprve dopadá nebo se narovnává. */
+  get landing(): boolean {
+    return this.jump !== null && this.target === STAGE.idle;
+  }
+
+  /** `wait` je u hodu z výskoku doba od posledního snímku do konce tahu [s]. */
+  shoot(launch: Launch, wait = 0): void {
     this.launch = launch;
+    this.wait = wait;
     this.target = STAGE.relaxed;
   }
 
@@ -369,7 +418,7 @@ export class Shooter {
 
   /** Otočí se k bodu `to`, vezme míč do podpaží, zasalutuje a vrátí se. */
   startSalute(to: Vector3): void {
-    this.salute = { time: 0, yaw: Math.atan2(STAND.x - to.x, STAND.z - to.z) };
+    this.salute = { time: 0, yaw: Math.atan2(STAND.x - to.x, STAND.z + this.depth - to.z) };
   }
 
   /** Předpaží míč a čeká na `releaseKick` nebo `cancelKick`. */
@@ -423,6 +472,13 @@ export class Shooter {
       this.pose();
       return null;
     }
+    if (this.jump !== null) {
+      this.jump += this.unjump ? -dt : dt;
+      if ((this.unjump && this.jump <= 0) || this.jump >= JUMP.end) {
+        this.jump = null;
+        if (this.holding) this.target = STAGE.idle;
+      }
+    }
     let released: number | null = null;
     let left = dt;
     while (left > 0) {
@@ -443,7 +499,14 @@ export class Shooter {
         if (this.incoming !== null) this.stage = clamp(STAGE.ready - this.incoming / DURATION.ready, this.stage, STAGE.ready - 1e-6);
         break;
       }
-      const duration = [DURATION.toDip, DURATION.toSet, DURATION.push, DURATION.follow, DURATION.relax][base];
+      if (base === STAGE.set && this.wait > 0) {
+        const wait = Math.min(left, this.wait);
+        this.wait -= wait;
+        left -= wait;
+        continue;
+      }
+      const [toDip, toSet] = this.jump === null ? [DURATION.toDip, DURATION.toSet] : [JUMP.dip, JUMP.set - JUMP.dip];
+      const duration = [toDip, toSet, DURATION.push, DURATION.follow, DURATION.relax][base];
       const need = (base + 1 - this.stage) * duration;
       if (left < need) {
         this.stage += left / duration;
@@ -456,11 +519,11 @@ export class Shooter {
         released = left;
       }
     }
-    if (this.salute && this.stage === STAGE.idle) {
+    if (this.salute && this.stage === STAGE.idle && this.jump === null) {
       this.salute.time += dt;
       if (this.salute.time > SALUTE.back[1]) this.salute = null;
     }
-    if (this.kick !== null && (this.kick > 0 || this.stage === STAGE.idle)) {
+    if (this.kick !== null && (this.kick > 0 || (this.stage === STAGE.idle && this.jump === null))) {
       const before = this.kick;
       this.kick = this.kickGoal < before ? Math.max(this.kickGoal, before - dt) : Math.min(this.kickGoal, before + dt);
       if (before < KICK_HIT && this.kick >= KICK_HIT) {
@@ -514,6 +577,9 @@ export class Shooter {
     const landed = smooth(clamp(this.clock / LANDING, 0, 1));
     const start = (key: keyof Body) => (from === STAGE.follow ? lerp(BODY[from][key], LANDED[key], landed) : BODY[from][key]);
     const kick = this.kick ?? 0;
+    const jump = this.jump ?? 0;
+    const jumping = during(jump, [0, 0.12]) - during(jump, [JUMP.end - 0.4, JUMP.end]);
+    const air = jumpHeight(jump);
     const kicking = during(kick, [0, 0.3]) - during(kick, [2.5, KICK_END]);
     const [hipShift, trunk, tilt] = [kickPose(kick, 'hips'), kickPose(kick, 'trunk'), kickPose(kick, 'tilt')];
     const kickBody: Body = { crouch: -hipShift.y, heel: 0, lean: trunk.x, head: tilt.z, shoulder: 0 };
@@ -521,10 +587,11 @@ export class Shooter {
     // chycený míč hráče trochu zhoupne v kolenou
     const x = this.caught / 0.14;
     const give = x < 20 ? x * Math.exp(1 - x) : 0;
+    // z podřepu do výponu jde tělo jedním tahem, nad čelem se nezastaví
+    const swing = (key: keyof Body) => (from === STAGE.dip || from === STAGE.set ? through(BODY[STAGE.dip][key], BODY[STAGE.set][key], BODY[STAGE.release][key], from === STAGE.set, t) : lerp(start(key), BODY[from + 1][key], e));
     const mix = (key: keyof Body) => {
-      // z podřepu do výponu jde tělo jedním tahem, nad čelem se nezastaví
-      const swung = from === STAGE.dip || from === STAGE.set ? through(BODY[STAGE.dip][key], BODY[STAGE.set][key], BODY[STAGE.release][key], from === STAGE.set, t) : lerp(start(key), BODY[from + 1][key], e);
-      return lerp(swung, kickBody[key], kicking);
+      const swung = swing(key);
+      return lerp(lerp(swung, kickBody[key], kicking), key === 'shoulder' ? swung : jumpPose(jump, key), jumping);
     };
     const move = this.move && moveAt(this.move.name, this.move.time);
     const moved = move ? move.weight * smooth(this.free) : 0;
@@ -534,6 +601,7 @@ export class Shooter {
     // póza se počítá čelem ke koši, celá postava se otočí až nakonec
     const yaw = this.turn([0, 1], [0, 1]);
     this.root.rotation.y = 0;
+    this.root.position.copy(STAND);
 
     for (const r of this.restPose) {
       r.bone.position.copy(r.position);
@@ -550,10 +618,10 @@ export class Shooter {
     const crouch = mix('crouch') + extra('crouch') + 0.045 * reaching + 0.025 * give;
     const hips = this.bones.get('Bip01')!;
     // model je otočený čelem ke koši, takže jeho +Z je směr ke koši
-    hips.position.y += (rise - crouch + breath) * 100;
+    hips.position.y += (rise - crouch + breath + air) * 100;
     hips.position.z += (push - crouch * 0.35 - hipShift.z) * 100;
     // ve volném postoji přenáší váhu z nohy na nohu
-    const sway = -hipShift.x + (1 - kicking) * loose * (0.022 + 0.012 * Math.sin(this.time * 0.9)) + 0.025 * (this.swing(STEPS[1], STEPS[0]) - this.swing(STEPS[0], STEPS[1]));
+    const sway = -hipShift.x + (1 - kicking) * (1 - jumping) * loose * (0.022 + 0.012 * Math.sin(this.time * 0.9)) + 0.025 * (this.swing(STEPS[1], STEPS[0]) - this.swing(STEPS[0], STEPS[1]));
     hips.position.x += sway * 100;
     this.root.updateMatrixWorld(true);
 
@@ -585,7 +653,7 @@ export class Shooter {
       const step = new Quaternion().setFromAxisAngle(Y, this.turn(there, home) - yaw);
       const swing = this.swing(there, home);
       const ankle = ankles[i].sub(STAND).applyQuaternion(step).add(STAND);
-      ankle.y += swing * 0.035;
+      ankle.y += swing * 0.035 + air;
       const roll = new Quaternion().setFromAxisAngle(X, -swing * 0.22).multiply(lift);
       if (this.kick !== null) {
         // při kopu je zadaná špička; koleno se ohýbá dopředu i u zvednuté nohy
@@ -598,16 +666,33 @@ export class Shooter {
         step.slerp(roll, smooth(clamp(toe.y / 0.08, 0, 1)));
         l.limb.solve(ankle, pole, roll.clone().multiply(l.foot));
       } else l.limb.solve(ankle, pole.applyQuaternion(step), step.clone().multiply(roll).multiply(l.foot));
+      // ve výskoku visí špičky dolů
+      if (air) step.slerp(roll, smooth(clamp(air / 0.08, 0, 1)) * 0.8);
       setWorldQuat(l.toe, step.multiply(l.toeQuat));
     });
 
-    this.poseArms(from, t, e, reaching, move && { ...move, weight: moved });
-    if (!this.salute && !yaw) return;
-    this.root.rotation.y = yaw;
+    // o kolik je tělo při výskoku výš než ve stejné chvíli trestného hodu; ve vypuštění jen o výskok, aby míč odešel přesně
+    const base = { heel: 0, crouch: 0 };
+    if (jumping) for (const key of ['heel', 'crouch'] as const) base[key] = swing(key);
+    const settled = from === STAGE.set ? 1 - e : from === STAGE.release ? e : 1;
+    const higher = jumping ? air + (rise - mix('crouch') - this.heelRise(base.heel) + base.crouch) * settled : 0;
+    this.poseArms(from, t, e, reaching, move && { ...move, weight: moved }, higher);
+    this.ballPos.copy(this.ball);
+    if (this.salute || yaw) {
+      this.root.rotation.y = yaw;
+      const turned = new Quaternion().setFromAxisAngle(Y, yaw);
+      this.ballPos.sub(STAND).applyQuaternion(turned).add(STAND);
+      this.ballQuat.copy(this.grip).premultiply(turned);
+    } else if (!this.depth) return;
+    this.ballPos.z += this.depth;
+    this.root.position.z += this.depth;
     this.root.updateMatrixWorld(true);
-    const turned = new Quaternion().setFromAxisAngle(Y, yaw);
-    this.ballPos.sub(STAND).applyQuaternion(turned).add(STAND);
-    this.ballQuat.copy(this.grip).premultiply(turned);
+  }
+
+  /** O kolik zvednutí pat zvedne kotníky [m]. */
+  private heelRise(heel: number): number {
+    const { ankle, pivot } = this.legs[0];
+    return ankle.clone().sub(pivot).applyAxisAngle(X, -heel).add(pivot).y - ankle.y;
   }
 
   /** Natočení při salutování [rad], pokud se otáčí v části `there` otočky tam a v části `home` otočky zpět. */
@@ -624,35 +709,41 @@ export class Shooter {
     return Math.max(...[within(SALUTE.turn, there), within(SALUTE.back, home)].map((span) => Math.sin(during(time, span) * Math.PI)));
   }
 
-  private poseArms(from: number, t: number, e: number, reaching: number, move: ReturnType<typeof moveAt> | null): void {
+  private poseArms(from: number, t: number, e: number, reaching: number, move: ReturnType<typeof moveAt> | null, higher: number): void {
     const rightQuat = RIGHT_HAND[from].clone().slerp(RIGHT_HAND[from + 1], from === STAGE.set ? t * t : e);
     const leftQuat = LEFT_HAND[from].clone().slerp(LEFT_HAND[from + 1], e);
     const velocity = this.launch ? launchVelocity(this.launch) : new Vector3();
     const rest = new Vector3();
+    // ve výskoku míč nad čelem počká na tah a nese ho i tělo
+    const passing = this.jump === null ? SET_SPEED : rest;
+    if (this.jump !== null && from === STAGE.set) velocity.y -= jumpVelocity(this.jump);
 
     if (from === STAGE.idle) {
-      this.ballPos.lerpVectors(BALL_IDLE, BALL_DIP, e);
+      this.ball.lerpVectors(BALL_IDLE, BALL_DIP, e);
       const x = this.caught / 0.1;
-      if (x < 20) this.ballPos.z += 0.07 * x * Math.exp(1 - x);
+      if (x < 20) this.ball.z += 0.07 * x * Math.exp(1 - x);
     }
-    else if (from === STAGE.dip) this.ballPos.copy(hermite(BALL_DIP, rest, BALL_SET, SET_SPEED, DURATION.toSet, t));
+    else if (from === STAGE.dip) this.ball.copy(hermite(BALL_DIP, rest, BALL_SET, passing, DURATION.toSet, t));
     // tlak: dráha končí přesně v bodě a rychlosti, se kterou míč přebírá simulace
     else if (from === STAGE.set) {
-      this.ballPos.copy(hermite(BALL_SET, SET_SPEED, RELEASE, velocity, DURATION.push, t));
+      this.ball.copy(hermite(BALL_SET, passing, RELEASE, velocity, DURATION.push, t));
       if (this.launch) this.ballQuat.setFromAxisAngle(X, this.launch.backspin * DURATION.push * 0.5 * t * t).multiply(this.grip);
     }
+
+    if (from < STAGE.release) this.ball.y += higher;
 
     const rightShoulder = worldPos(this.right.limb.a);
     const leftShoulder = worldPos(this.left.limb.a);
     const rightRelease = wristOnBall(RELEASE, RIGHT_HAND[STAGE.release]);
-    const leftRelease = v(-0.19, 1.9, 4.16);
+    rightRelease.y += higher;
+    const leftRelease = v(-0.19, 1.9 + higher, 4.16);
     const rightFollow = rightShoulder.clone().add(v(-0.02, 0.5, -0.24));
-    const leftFollow = v(-0.24, 1.78, 4.13);
+    const leftFollow = v(-0.24, 1.78 + higher, 4.13);
     let rightWrist: Vector3;
     let leftWrist: Vector3;
     if (from < STAGE.release) {
-      rightWrist = wristOnBall(this.ballPos, rightQuat);
-      leftWrist = wristOnBall(this.ballPos, leftQuat);
+      rightWrist = wristOnBall(this.ball, rightQuat);
+      leftWrist = wristOnBall(this.ball, leftQuat);
       if (from === STAGE.set) leftWrist.lerp(leftRelease, e);
     } else if (from === STAGE.release) {
       rightWrist = hermite(rightRelease, velocity.multiplyScalar(0.3), rightFollow, rest, DURATION.follow, t);
@@ -691,9 +782,9 @@ export class Shooter {
       raise = during(time, SALUTE.raise) - during(time, SALUTE.lower);
     }
     if (tuck || this.salute) {
-      this.ballPos.multiplyScalar((1 - tuck) ** 2).addScaledVector(BALL_AROUND, 2 * tuck * (1 - tuck)).addScaledVector(BALL_TUCKED, tuck * tuck);
+      this.ball.multiplyScalar((1 - tuck) ** 2).addScaledVector(BALL_AROUND, 2 * tuck * (1 - tuck)).addScaledVector(BALL_TUCKED, tuck * tuck);
       leftQuat.slerp(TUCK_HAND, tuck);
-      leftWrist = wristOnBall(this.ballPos, leftQuat);
+      leftWrist = wristOnBall(this.ball, leftQuat);
       const down = rightShoulder.clone().add(v(0.07, -0.51, -0.1));
       // konečky prstů u pravého obočí
       const brow = worldPos(this.bone('Head')).add(v(0.23, 0.055, -0.1));
@@ -714,8 +805,8 @@ export class Shooter {
       const spread = [KICK_DROP, KICK_DROP - 0.12].map((from) => during(kick, [from, from + 0.2]) - during(kick, [2.3, KICK_END]));
       balance = spread[0];
       if (this.holding) {
-        this.ballPos.lerp(kickBall(kick), reach);
-        const hands = kick < KICK_DROP ? this.ballPos : held;
+        this.ball.lerp(kickBall(kick), reach);
+        const hands = kick < KICK_DROP ? this.ball : held;
         rightQuat.slerp(KICK_HANDS[0], reach);
         leftQuat.slerp(KICK_HANDS[1], reach);
         rightWrist = wristOnBall(hands, rightQuat);

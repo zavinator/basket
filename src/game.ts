@@ -1,9 +1,10 @@
-import { AIM_ZONE, BANK_ZONE, DIFFICULTIES, isSpun, NOMINAL_SPEED, POWER_ZONE, RELEASE, type Difficulty, type Level } from './input';
+import { DIFFICULTIES, isSpun, SPOTS, type Difficulty, type Level, type Spot, type SpotName } from './input';
 import { canVibrate } from './haptics';
+import { beatZone, type JumpShot } from './jump';
 import { KickOffer } from './kick';
 import { Mood, type Reach } from './lines';
 import { RELEASES } from './changelog';
-import { Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
+import { MEDAL_GROUPS, Medals, MEDALS, type Award, type Medal, type ShotResult } from './medals';
 import type { Launch, Simulation } from './physics/simulation';
 import { load, save } from './storage';
 import type { BoardState } from './textures';
@@ -24,7 +25,7 @@ interface Mode {
   duel?: boolean;
 }
 const MODES = {
-  '10': { label: '10 hodů', text: 'Deset trestných hodů, kolik jich dáš?', shots: 10 },
+  '10': { label: '10 hodů', text: 'Deset hodů, kolik jich dáš?', shots: 10 },
   '20': { label: '20 hodů', text: 'Delší kolo pro klidnou ruku.', shots: 20 },
   time: { label: 'Na čas', text: 'Co nejvíc košů za 60 sekund.', seconds: 60 },
   survival: { label: 'Tři životy', text: 'Házíš, dokud třikrát nemineš.', lives: 3 },
@@ -37,6 +38,7 @@ type ModeName = keyof typeof MODES;
 const RECENT = 10;
 const BEST_KEY = 'basket.best.';
 const LEVEL_KEY = 'basket.level';
+const SPOT_KEY = 'basket.spot';
 const ROUND_KEY = 'basket.round';
 const SOUND_KEY = 'basket.sound';
 const MUSIC_KEY = 'basket.music';
@@ -49,6 +51,13 @@ const LEFTY_KEY = 'basket.lefty';
 const PARROT_KEY = 'basket.parrot';
 const SIDES = ['Domácí', 'Hosté'];
 const HINT = 'Rychlým tahem dojeď k zelené značce.';
+const JUMP_HINT = 'Podrž prst a nahoře táhni k zelené značce.';
+const SPOT_LABELS: Record<SpotName, string> = { free: 'Šestky', three: 'Trojky' };
+/** Od kterého okamžiku je hod z výskoku znatelně ještě při odrazu a kdy už v pádu (1 odraz, 0 vrchol, -1 dopad). */
+const RISING = 0.5;
+const FADING = -0.35;
+/** Odchylka od vrcholu, která se bere jako přesně na něm: asi 0,02 s. */
+const PEAK = 0.08;
 /** Stránky, které se otevírají z menu. */
 const PAGES = ['help', 'medals', 'settings', 'news'];
 
@@ -101,6 +110,7 @@ export class Game {
   /** Z právě nakopnutého míče už padl koš. */
   private kickScored = false;
   private level: Level = 'medium';
+  private spotName: SpotName = 'free';
   private modeName: ModeName = '10';
   private clock = 0;
   private readonly medals = new Medals();
@@ -113,9 +123,12 @@ export class Game {
   constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void, onMusic: () => void) {
     const level = load(LEVEL_KEY);
     if (level && level in DIFFICULTIES) this.level = level as Level;
+    const spot = load(SPOT_KEY);
+    if (spot && spot in SPOTS) this.spotName = spot as SpotName;
     const mode = load(ROUND_KEY);
     if (mode && mode in MODES) this.modeName = mode as ModeName;
     const labels = (all: Record<string, { label: string }>) => Object.fromEntries(Object.entries(all).map(([key, d]) => [key, d.label]));
+    renderOptions('spots', SPOT_LABELS, this.spotName, (value) => save(SPOT_KEY, (this.spotName = value)));
     renderOptions('levels', labels(DIFFICULTIES) as Record<Level, string>, this.level, (value) => save(LEVEL_KEY, (this.level = value)));
     renderOptions('rounds', labels(MODES) as Record<ModeName, string>, this.modeName, (value) => {
       save(ROUND_KEY, (this.modeName = value));
@@ -135,7 +148,7 @@ export class Game {
       this.medals.startRound();
       byId('panel').hidden = true;
       byId('hud').hidden = false;
-      byId('hint').textContent = HINT;
+      byId('hint').textContent = this.spot.jump ? JUMP_HINT : HINT;
       this.showHint();
       this.render();
       onStart();
@@ -202,6 +215,11 @@ export class Game {
 
   get difficulty(): Difficulty {
     return DIFFICULTIES[this.level];
+  }
+
+  /** Odkud se střílí. */
+  get spot(): Spot {
+    return SPOTS[this.spotName];
   }
 
   private get mode(): Mode {
@@ -297,15 +315,28 @@ export class Game {
     this.showHint();
   }
 
-  /** `aim` je hod tak, jak vyšel z tahu. */
-  record(sim: Simulation, aim: Launch, tooSlow: boolean, dark: boolean): void {
-    const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, corner: !sim.scored && sim.touchedCorner, airball: !sim.scored && !sim.touchedHoop, spin: isSpun(aim), dark };
+  /** Hráč dopadl i s míčem v ruce. */
+  landed(): void {
+    byId('verdict').textContent = 'Pozdě';
+    byId('advice').textContent = 'Hoď dřív, než dopadneš';
+    byId('message').className = 'show';
+  }
+
+  clearMessage(): void {
+    byId('message').className = '';
+  }
+
+  /** `aim` je hod tak, jak vyšel z tahu, `jump` jeho načasování ve výskoku. */
+  record(sim: Simulation, aim: Launch, tooSlow: boolean, dark: boolean, jump: JumpShot | null): void {
+    const rush = jump ? rushOf(jump, this.difficulty, this.spot) : 0;
+    const three = jump && phaseOf(jump.timing, !rush);
+    const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, corner: !sim.scored && sim.touchedCorner, airball: !sim.scored && !sim.touchedHoop, spin: isSpun(aim), dark, three };
     this.results.push(shot.scored);
     this.offer.record(sim.scored);
     this.mood.record(sim.scored, this.offer.open && !this.hurry && !this.over);
     this.render();
     const message = byId('message');
-    const [verdict, advice] = describe(sim, aim, tooSlow);
+    const [verdict, advice] = describe(sim, aim, tooSlow, this.spot, rush);
     byId('verdict').textContent = verdict;
     byId('advice').textContent = advice;
     message.className = shot.scored ? 'show made' : 'show';
@@ -346,12 +377,12 @@ export class Game {
     const free = this.modeName === 'unlimited';
     const value = free ? longestStreak(this.results) : made;
     // klíč bez režimu patří kolu deseti hodů
-    const key = BEST_KEY + this.level + (this.modeName === '10' ? '' : `.${this.modeName}`);
+    const key = BEST_KEY + this.level + (this.modeName === '10' ? '' : `.${this.modeName}`) + (this.spotName === 'free' ? '' : `.${this.spotName}`);
     const best = Number(load(key) ?? 0);
     if (value > best) save(key, String(value));
     const record = value > best ? 'Nový osobní rekord!' : `Osobní rekord: ${best}${shots ? ` z ${shots}` : ''}.`;
     const streak = free ? `Nejdelší série: ${value}. ` : '';
-    this.celebrate(this.medals.finish(this.modeName, made, this.results.length, this.level));
+    this.celebrate(this.medals.finish(this.modeName, made, this.results.length, this.level, this.spot.jump));
     this.showPanel(`${made} z ${this.results.length}`, streak + record, 'Hrát znovu');
   }
 
@@ -448,10 +479,10 @@ export class Game {
   }
 
   private renderMedals(): void {
-    const { earned, total } = this.medals;
+    const { earned, total, threes } = this.medals;
     byId('medals-open').textContent = `Medaile ${earned.size}/${MEDALS.length}`;
-    byId('medals-total').textContent = `Celkem proměněných košů: ${total}. Štítek ukazuje nejvyšší obtížnost, na které medaili máš.`;
-    byId('medal-list').replaceChildren(...MEDALS.map((m) => {
+    byId('medals-total').textContent = `Celkem proměněných košů: ${total}${threes ? `, z toho trojek: ${threes}` : ''}. Štítek ukazuje nejvyšší obtížnost, na které medaili máš.`;
+    const render = (m: Medal) => {
       const item = document.createElement('li');
       item.className = earned.has(m.id) ? '' : 'locked';
       const text = document.createElement('div');
@@ -460,6 +491,10 @@ export class Game {
       if (level && !m.anyLevel) text.append(Object.assign(document.createElement('em'), { className: level, textContent: DIFFICULTIES[level].label }));
       item.append(medalIcon(m, earned.has(m.id)), text);
       return item;
+    };
+    byId('medal-list').replaceChildren(...MEDAL_GROUPS.flatMap(({ name, medals }) => {
+      const got = medals.filter((m) => earned.has(m.id)).length;
+      return [Object.assign(document.createElement('li'), { className: 'group', textContent: `${name} ${got}/${medals.length}` }), ...medals.map(render)];
     }));
   }
 }
@@ -499,38 +534,56 @@ function renderOptions<T extends string>(id: string, options: Record<T, string>,
   }
 }
 
+/** O kolik hod z výskoku minul správnou chvíli, jako odchylka síly: kladné moc brzy, záporné v pádu, 0 v zeleném úseku. */
+export function rushOf({ timing }: Pick<JumpShot, 'timing'>, d: Difficulty, spot: Spot): number {
+  const [low, high] = beatZone(d, spot);
+  return (Math.max(0, timing - high) + Math.min(0, timing - low)) * d.jumpGain;
+}
+/** Fáze výskoku pro medaile; `good` je hod v zeleném úseku ukazatele. */
+export function phaseOf(timing: number, good: boolean): NonNullable<ShotResult['three']> {
+  if (Math.abs(timing) < PEAK) return 'peak';
+  if (good) return 'apex';
+  return timing > RISING ? 'rise' : timing < FADING ? 'fade' : 'other';
+}
+
+const EARLY: [string, string] = ['Moc brzy', 'Drž déle, hoď až nahoře'];
+const LATE: [string, string] = ['Moc pozdě', 'Hoď dřív, na vrcholu výskoku'];
+
 /** Zóna, ke které měl tah blíž: přímý koš, nebo o desku. */
-function nearestZone(aim: Launch): { power: number; bank: boolean; low: number; high: number } {
-  const power = aim.speed / NOMINAL_SPEED - 1;
-  const bank = power > (POWER_ZONE[1] + BANK_ZONE[0]) / 2;
-  const [low, high] = bank ? BANK_ZONE : POWER_ZONE;
+function nearestZone(aim: Launch, spot: Spot): { power: number; bank: boolean; low: number; high: number } {
+  const power = aim.speed / spot.nominal - 1;
+  const bank = power > (spot.power[1] + spot.bank[0]) / 2;
+  const [low, high] = bank ? spot.bank : spot.power;
   return { power, bank, low, high };
 }
 
-/** Byl tah na svou zónu krátký, nebo je na minutém hodu nejhorší, že byl dlouhý? */
-export function reach(sim: Simulation, aim: Launch): Reach {
-  const { power, low } = nearestZone(aim);
-  return power < low ? 'short' : describe(sim, aim)[0] === LONG ? 'long' : null;
+/** Byl hod na svou zónu krátký, nebo je na minutém hodu nejhorší, že byl dlouhý? */
+export function reach(sim: Simulation, aim: Launch, spot = SPOTS.free): Reach {
+  const { power, low } = nearestZone(aim, spot);
+  return power < low ? 'short' : describe(sim, aim, false, spot)[0] === LONG ? 'long' : null;
 }
 const LONG = 'Dlouhé';
 
 /**
  * Hláška a rada po hodu. Rada vychází z tahu `aim`, ne z odrazů míče, takže souhlasí se stopou na ukazateli:
- * porovnává ho se zónou, ke které měl tah blíž.
+ * porovnává ho se zónou, ke které měl tah blíž. U trojky k tomu patří načasování výskoku `rush`.
  */
-export function describe(sim: Simulation, aim: Launch, tooSlow = false): [message: string, advice: string] {
+export function describe(sim: Simulation, aim: Launch, tooSlow = false, spot = SPOTS.free, rush = 0): [message: string, advice: string] {
+  if (sim.scored && spot.jump) return [sim.touchedBoard ? 'Trojka o desku!' : sim.clean ? 'Čistá trojka!' : 'Trojka!', ''];
   if (sim.scored) return [sim.touchedBoard ? 'Koš o desku!' : sim.clean ? 'Čistý koš!' : 'Koš!', ''];
-  const { power, bank, low, high } = nearestZone(aim);
+  const { power, bank, low, high } = nearestZone(aim, spot);
   const short = power < low;
-  if (tooSlow && short) return ['Moc pomalu', 'Táhni rychleji'];
+  // tah, který uťal dopad, nebyl pomalý, jen začal pozdě
+  if (tooSlow && short) return rush < 0 ? LATE : ['Moc pomalu', 'Táhni rychleji'];
   // o kolik hod mine zónu na délku a do strany, zhruba v metrech u koše
-  const depth = Math.max(low - power, power - high, 0) * 2 * RELEASE.z;
-  const side = Math.max(Math.abs(aim.azimuth) - AIM_ZONE, 0) * RELEASE.z;
+  const depth = Math.max(low - power, power - high, 0) * 2 * spot.release.z;
+  const side = Math.max(Math.abs(aim.azimuth) - spot.aim, 0) * spot.release.z;
   const tips: [miss: number, message: string, advice: string][] = [
     [depth, short ? (bank ? 'Krátké na desku' : 'Krátké') : LONG, short ? 'Prodluž tah' : 'Zkrať tah'],
+    [Math.abs(rush) * 2 * spot.release.z, ...(rush > 0 ? EARLY : LATE)],
     [side, aim.azimuth < 0 ? 'Vlevo' : 'Vpravo', aim.azimuth < 0 ? 'Miř víc doprava' : 'Miř víc doleva'],
   ];
   const wrong = tips.filter(([miss]) => miss > 0).sort((a, b) => b[0] - a[0]);
   if (!wrong.length) return ['Těsně vedle', ''];
-  return [wrong[0][1], wrong.map(([, , advice], i) => (i ? advice.toLowerCase() : advice)).join(' a ')];
+  return [wrong[0][1], wrong.slice(0, 2).map(([, , advice], i) => (i ? advice.toLowerCase() : advice)).join(' a ')];
 }

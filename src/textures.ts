@@ -1,5 +1,6 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
 import type { SignKind } from './hall';
+import { ARMHOLE, VEST } from './parrot';
 import { ENDLINE_Z, FREE_THROW_Z, HALL, MIDDLE, TRIBUNE } from './physics/constants';
 import { DRAGONS, KICKER, SILHOUETTES, SINGER } from './silhouettes';
 
@@ -1030,29 +1031,49 @@ export function bagPrint(): Texture {
   return t;
 }
 
-/** Reflexní vesta správce rozvinutá do roviny. */
+/** Reflexní vesta správce rozvinutá do roviny; hruď je uprostřed, záda na krajích. */
 export function vest(): Texture {
   const [w, h] = [1024, 384];
   const [c, ctx] = canvas(w, h);
-  ctx.fillStyle = '#ff6a00';
+  ctx.fillStyle = '#d2ff1f';
   ctx.fillRect(0, 0, w, h);
-  // zvlnění látky a olemované okraje
+  // zvlnění látky
   for (let i = 0; i < 26; i++) {
     const x = ((i + 0.6 * Math.random()) / 26) * w;
     const fold = ctx.createLinearGradient(x - 16, 0, x + 16, 0);
-    for (const [at, tone] of [[0, 'rgba(120, 30, 0, 0)'], [0.45, 'rgba(120, 30, 0, 0.2)'], [0.6, 'rgba(255, 190, 110, 0.2)'], [1, 'rgba(255, 190, 110, 0)']] as const) fold.addColorStop(at, tone);
+    for (const [at, tone] of [[0, 'rgba(70, 110, 0, 0)'], [0.45, 'rgba(70, 110, 0, 0.22)'], [0.6, 'rgba(250, 255, 190, 0.3)'], [1, 'rgba(250, 255, 190, 0)']] as const) fold.addColorStop(at, tone);
     ctx.fillStyle = fold;
     ctx.fillRect(x - 16, 0, 32, h);
   }
-  ctx.fillStyle = '#ffd400';
-  ctx.fillRect(0, 0, w, 11);
-  ctx.fillRect(0, h - 11, w, 11);
-  // reflexní pruhy
-  for (const y of [186, 280]) {
-    ctx.fillStyle = '#ffd400';
-    ctx.fillRect(0, y - 7, w, 52);
-    ctx.fillStyle = '#e9eef0';
-    ctx.fillRect(0, y, w, 38);
+  const y = (z: number) => ((VEST.to - z) / (VEST.to - VEST.from)) * h;
+  // dva reflexní pruhy s oranžovým lemem kolem dokola
+  for (const z of [0.058, -0.02]) {
+    const [top, height] = [y(z), y(z - 0.016) - y(z)];
+    ctx.fillStyle = '#ff5a00';
+    ctx.fillRect(0, top - 6, w, height + 12);
+    const shine = ctx.createLinearGradient(0, top, 0, top + height);
+    for (const [at, tone] of [[0, '#c9d0d4'], [0.45, '#ffffff'], [1, '#c4cbd0']] as const) shine.addColorStop(at, tone);
+    ctx.fillStyle = shine;
+    ctx.fillRect(0, top, w, height);
+  }
+  // mezi nimi nápis na hrudi a na zádech
+  ctx.fillStyle = '#10151c';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  for (const middle of [0, w / 2, w]) {
+    ctx.save();
+    ctx.translate(middle, y(-0.01));
+    ctx.font = '900 100px "Arial Black", Arial, sans-serif';
+    ctx.scale(300 / ctx.measureText('SPRÁVCE').width, (y(-0.01) - y(0.036)) / ctx.measureText('Á').actualBoundingBoxAscent);
+    ctx.fillText('SPRÁVCE', 0, 0);
+    ctx.restore();
+  }
+  // průramky
+  ctx.globalCompositeOperation = 'destination-out';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(w / 2 + (side * ARMHOLE.angle * w) / (2 * Math.PI), y(ARMHOLE.z), (ARMHOLE.wide * w) / (2 * Math.PI), (ARMHOLE.high / (VEST.to - VEST.from)) * h, 0, 0, 2 * Math.PI);
+    ctx.fill();
   }
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;

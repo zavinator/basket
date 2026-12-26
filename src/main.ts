@@ -8,6 +8,7 @@ import { vibrateBasket, vibrateImpact } from './haptics';
 import { BEER, CORKBOARD, JERSEY } from './hall';
 import { aimKick, chargePower, KICK_FROM, MIN_HOLD } from './kick';
 import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
+import { jumpShot, LAST_HOLD, type JumpShot } from './jump';
 import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, offRim, reaction, remark, type Line } from './lines';
 import { BALL, DT, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
@@ -18,7 +19,7 @@ import { Parrot } from './parrot';
 import { fail, step } from './progress';
 import { Replay, SPEED as SLOW } from './replay';
 import { CAMERA_VIEWS, CameraRig, createRenderer, createScene, View, type CameraName } from './scene';
-import { BALL_IDLE, Shooter } from './shooter';
+import { Shooter } from './shooter';
 import { loadTakes, Sound } from './sound';
 import { load, save } from './storage';
 import { featherVane, vest } from './textures';
@@ -41,6 +42,8 @@ const REACTION = 0.7;
 const SWITCH_OFF = [2, 3.5];
 /** O kolik se smí prst na tlačítku posunout nahoru [px]. */
 const SLIP = 30;
+/** Déle ležící prst už není klepnutí [s]. */
+const TAP = 0.25;
 const CAMERA_KEY = 'basket.camera';
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 
@@ -78,13 +81,22 @@ async function start(): Promise<void> {
   let launch: Launch | null = null;
   /** Hod přesně podle tahu; `launch` je u falše natočený tak, aby dopadl na stejné místo. */
   let aim: Launch | null = null;
+  /** Odkud a jak hod z výskoku odešel; null u hodu ze země. */
+  let jumped: JumpShot | null = null;
   let tooSlow = false;
+  /** Hod odešel potmě; za letu se už může rozsvítit. */
+  let dark = false;
   /** Síla kopu 0–1, pokud se míč nakopává místo hodu. */
   let kick: number | null = null;
   /** Jak dlouho se drží tlačítko nakopnutí [s]; null, když se nedrží. */
   let charge: number | null = null;
   let flying = false;
   let accumulator = 0;
+  /** Čas posledního snímku [ms]. */
+  let last = 0;
+  let paused = false;
+  /** Stisk i konec tahu přijdou mezi snímky; při výskoku na těch pár milisekundách záleží [s]. */
+  const sinceFrame = () => (paused ? 0 : Math.min(0.05, Math.max(0, (performance.now() - last) / 1000)));
   /** Čas od vyhodnocení hodu; null, dokud není vyhodnocen. */
   let judged: number | null = null;
   let replayOffered = false;
@@ -138,13 +150,14 @@ async function start(): Promise<void> {
     accumulator = 0;
     sim.resetShot();
     shooter.reset(caught ? sim.ball.quat : undefined);
-    guide.ready(game.difficulty);
+    guide.ready(game.difficulty, game.spot);
   };
   /** Odskákaný míč se vrátí střelci; zpoza zad oklikou kolem něj, aby neproletěl tělem. */
   const passBack = () => {
     const { pos } = sim.ball;
-    const side = pos.x < BALL_IDLE.x ? -1 : 1;
-    route = pos.z > 3.4 ? [new Vector3(side * 1.4, BALL.radius, 2.7), BALL_IDLE] : [BALL_IDLE];
+    const { hands } = shooter;
+    const side = pos.x < hands.x ? -1 : 1;
+    route = pos.z > hands.z - 0.73 ? [new Vector3(side * 1.4, BALL.radius, hands.z - 1.43), hands] : [hands];
     rig.kicking = false;
     sim.pass(route[0]);
     shooter.prepareCatch();
@@ -173,11 +186,15 @@ async function start(): Promise<void> {
     document.body.classList.toggle('lefty', game.lefty);
     if (!game.parrot) banish();
     greeted = darkened = false;
+    shooter.place(game.spot.depth);
+    world.aimLights(game.spot.depth);
+    rig.three = game.spot.jump;
+    replay.depth = game.spot.depth;
     prepare();
     shooter.dress(game.away);
     rig.reset();
   }, () => {
-    cancelSwipe();
+    swipes.cancel();
     endCharge(true);
     endClip();
   }, () => {
@@ -304,14 +321,31 @@ async function start(): Promise<void> {
     const at = parrot.here ? rig.screen(parrot.head) : null;
     return !!at && Math.hypot(x - at.x, y - at.y) < Math.max(32, innerHeight * 0.05);
   };
-  const busy = () => shooter.saluting || shooter.kicking || zoomed !== null;
+  const busy = () => shooter.saluting || shooter.kicking || shooter.landing || zoomed !== null;
+  /** Hráč se začne chystat k hodu; trojka se střílí z výskoku. */
+  const press = () => (game.spot.jump ? shooter.startJump(sinceFrame()) : shooter.press());
   let pressed: Sample[] = [];
+  /** Prst na displeji a jak dlouho už leží, aniž by hráč mohl nebo začal skákat [s]. */
+  let finger: Sample[] = [];
+  let rested = 0;
   const shoot = (l: Launch, timedOut = false) => {
     if (!game.playing || launch || busy()) return;
     aim = l;
-    launch = bend(RELEASE, l);
     tooSlow = timedOut;
-    shooter.shoot(launch);
+    dark = !lamps.on;
+    if (game.spot.jump) {
+      const wait = sinceFrame();
+      shooter.startJump(wait);
+      const held = (shooter.jumpTime ?? 0) + wait;
+      jumped = jumpShot(l, held, game.difficulty, game.spot);
+      launch = bend(jumped.from, jumped.launch);
+      shooter.shoot(launch, wait);
+      guide.jump(held);
+    } else {
+      jumped = null;
+      launch = bend(RELEASE, l);
+      shooter.shoot(launch);
+    }
     parrot.tease();
     guide.release();
     game.hideHint();
@@ -337,7 +371,7 @@ async function start(): Promise<void> {
       return;
     }
     kick = chargePower(held);
-    launch = aimKick(kick, Math.random() - Math.random(), game.difficulty);
+    launch = aimKick(kick, Math.random() - Math.random(), game.difficulty, game.spot);
     shooter.releaseKick();
     game.kicked();
   };
@@ -356,10 +390,12 @@ async function start(): Promise<void> {
   for (const [type, act] of [['keydown', startCharge], ['keyup', endCharge]] as const) {
     kickButton.addEventListener(type, (e) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && act());
   }
-  const cancelSwipe = listenForSwipes(canvas, () => game.difficulty, {
+  const swipes = listenForSwipes(canvas, () => game.difficulty, () => game.spot, {
     onPress: (samples) => {
       // stisk, který jen zavře ukázku nebo přijde za letu, se nesmí vyhodnotit jako předchozí klepnutí
       pressed = [];
+      finger = samples;
+      rested = 0;
       if (replay.playing) return endReplay();
       if (zoomed !== null) return endClip();
       if (game.active && onParrot(samples[0])) {
@@ -368,19 +404,25 @@ async function start(): Promise<void> {
       }
       if (!game.active || launch || busy()) return;
       pressed = samples;
+      game.clearMessage();
       // na dres a nástěnku se klepe; hráč se tam začne chystat až ve chvíli, kdy je jasné, že jde o tah
-      if (game.hurry || ![JERSEY, CORKBOARD, BEER].some((it) => rig.hits(it, samples[0]))) shooter.press();
+      if (game.hurry || ![JERSEY, CORKBOARD, BEER].some((it) => rig.hits(it, samples[0]))) press();
       guide.track(samples, null);
     },
     onMove: (samples, l) => {
       if (!game.active || launch || busy()) return;
-      if (l) shooter.press();
+      if (l) press();
       guide.track(samples, l);
     },
     onCancel: () => {
       if (!game.playing || launch || busy()) return;
-      shooter.cancel();
+      const held = shooter.jumpTime;
+      if (held === null) shooter.cancel();
+      else shooter.cancelJump();
       guide.ready(game.difficulty);
+      if (held !== null && held > LAST_HOLD) game.landed();
+      // z výskoku už se na nic neklepe
+      if (held !== null) return;
       // klepnutí na dres legendy: hráč mu zasalutuje, na čas na to není čas
       const [from, to] = [pressed[0], pressed[pressed.length - 1]];
       if (game.hurry || !from || Math.hypot(to.x - from.x, to.y - from.y) > 12) return;
@@ -444,11 +486,22 @@ async function start(): Promise<void> {
         guide.hide();
       }
     }
+    // stisk za letu míče nebo na místě, na které se i klepe: když prst zůstane ležet, hráč vyskočí
+    if (game.spot.jump && swipes.down && game.active && !launch && !busy() && shooter.jumpTime === null && (rested += dt) > TAP) {
+      game.clearMessage();
+      guide.track(finger, null);
+      shooter.startJump();
+    }
+    const held = launch ? null : shooter.jumpTime;
+    if (held !== null && !shooter.landing) {
+      guide.jump(held);
+      if (held > LAST_HOLD) swipes.finish();
+    }
     shooter.watched = flying ? sim.ball.pos : call?.light || shooter.waving ? parrot.whereabouts : null;
     shooter.incoming = route?.length === 1 ? sim.passLeft : null;
     const sinceRelease = shooter.update(dt);
     if (sinceRelease !== null && launch) {
-      sim.launch(kick === null ? RELEASE : KICK_FROM, launch);
+      sim.launch(kick === null ? jumped?.from ?? RELEASE : KICK_FROM.clone().setZ(KICK_FROM.z + game.spot.depth), launch);
       if (kick !== null) sound?.kick(kick);
       sim.ball.quat.copy(shooter.ballQuat);
       previous.copy(sim.ball.pos);
@@ -526,9 +579,9 @@ async function start(): Promise<void> {
       }
     }
     if (kick === null && flying && judged === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
-      game.record(sim, aim!, tooSlow, !lamps.on);
+      game.record(sim, aim!, tooSlow, dark, jumped);
       judged = 0;
-      const length = reach(sim, aim!);
+      const length = reach(sim, jumped ? { ...aim!, speed: game.spot.nominal * (1 + jumped.power) } : aim!, game.spot);
       const quiet = speaking() && !sim.touchedCorner;
       const special = quiet ? null : remark(sim, length, remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : null);
       const line = special ?? (quiet ? null : offRim(sim, length, replay.spatOut, remarked));
@@ -576,8 +629,7 @@ async function start(): Promise<void> {
   await step('Připravuji hřiště', 0.95);
   view.render(0);
 
-  let last = performance.now();
-  let paused = false;
+  last = performance.now();
   renderer.setAnimationLoop((now) => {
     // slabšímu telefonu se 120Hz displejem stačí každý druhý snímek
     if (view.thrifty && now - last < 10) return;

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { BALL, BOARD_Z, GRAVITY } from './physics/constants';
-import type { Difficulty } from './input';
+import type { Difficulty, Spot } from './input';
 import type { Launch } from './physics/simulation';
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -100,39 +100,43 @@ export function kickBall(time: number): Vector3 {
 
 /** Po kolika minutých hodech za sebou se kop nabídne. */
 const MISSES = 3;
-/** Největší odchylka do strany [rad], u desky asi 30 cm, a výška, do které se kope [m]. */
+/** Největší odchylka do strany při kopu z čáry trestného hodu [rad], u desky asi 30 cm, a výška, do které se kope [m]. */
 const MAX_WOBBLE = 0.08;
 const BOARD_HIT = 3.53;
+/** O kolik prudší je kop z větší dálky [m/s na metr]; koš z trojky pak vychází kolem třetiny síly. */
+const RUN_UP = 0.32;
 /** Úhel slabého kopu, který k desce nedoletí [rad]. */
 const TOO_WEAK = (54 * Math.PI) / 180;
 
 /**
- * Rána nohou podle síly 0–1, vždy namířená do desky. Pod čtvrtinou k ní nedoletí, kolem čtvrtiny se od ní může odrazit
- * do koše, silnější se vrací čím dál prudčeji. `wobble` od -1 do 1 je nepřesnost do strany.
+ * Rána nohou podle síly 0–1, vždy namířená do desky. Pod čtvrtinou (z trojky pod třetinou) k ní nedoletí, kolem ní se od desky
+ * může odrazit do koše, silnější se vrací čím dál prudčeji. `wobble` od -1 do 1 je nepřesnost do strany, `depth` vzdálenost od čáry trestného hodu.
  */
-export function kickLaunch(power: number, wobble = 0): Launch {
-  const speed = 6.5 + 10 * power;
-  const away = KICK_FROM.z - BOARD_Z - BALL.radius;
+export function kickLaunch(power: number, wobble = 0, depth = 0): Launch {
+  const speed = 6.5 + 10 * power + RUN_UP * depth;
+  const away = KICK_FROM.z + depth - BOARD_Z - BALL.radius;
   const up = BOARD_HIT - KICK_FROM.y;
   // nižší ze dvou drah, které tou rychlostí dají zásah
   const spare = speed ** 4 - GRAVITY * (GRAVITY * away ** 2 + 2 * up * speed ** 2);
   return {
     speed,
     elevation: spare < 0 ? TOO_WEAK : Math.atan((speed ** 2 - Math.sqrt(spare)) / (GRAVITY * away)),
-    azimuth: Math.atan2(-KICK_FROM.x, KICK_FROM.z) + wobble * MAX_WOBBLE,
+    azimuth: Math.atan2(-KICK_FROM.x, KICK_FROM.z + depth) + (wobble * MAX_WOBBLE * KICK_FROM.z) / (KICK_FROM.z + depth),
     backspin: 16,
   };
 }
 
-/** Síla, při které se míč od desky odrazí do koše, a o kolik se smí minout. */
+/** Síla, při které se míč od desky odrazí do koše, z čáry trestného hodu a z trojky, a o kolik se smí minout. */
 const SWEET = 0.255;
+const SWEET_THREE = 0.333;
 const SWEET_SPREAD = 0.013;
 
 /** Kop podle obtížnosti: síla kolem té, která dává koš, se k ní přitáhne a nepřesnost do strany zmenší. */
-export function aimKick(power: number, wobble: number, { kickWindow, kickWobble }: Difficulty): Launch {
-  const off = power - SWEET;
+export function aimKick(power: number, wobble: number, { kickWindow, kickWobble }: Difficulty, spot?: Spot): Launch {
+  const sweet = spot?.jump ? SWEET_THREE : SWEET;
+  const off = power - sweet;
   const near = Math.abs(off) < kickWindow;
-  return kickLaunch(near ? SWEET + (off / kickWindow) * SWEET_SPREAD : power, wobble * kickWobble);
+  return kickLaunch(near ? sweet + (off / kickWindow) * SWEET_SPREAD : power, wobble * kickWobble, spot?.depth);
 }
 
 /** Nabízí kop od třetího minutého hodu za sebou, dokud ho hráč nevyužije nebo nedá koš; pak se počítá znovu. */

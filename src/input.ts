@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { FREE_THROW_Z } from './physics/constants';
 import { solveSpeed, type Launch } from './physics/simulation';
 
 /** Bod, ve kterém míč opouští ruku střelce. */
@@ -20,14 +21,16 @@ export interface Difficulty {
   aimGain: number;
   /** Hod je jeden rychlý pohyb: po této době od začátku tahu míč odletí sám [ms]. */
   limit: number;
+  /** O kolik je hod z výskoku silnější při odrazu a slabší při dopadu než na vrcholu; vyšší zužuje čas na vypuštění. */
+  jumpGain: number;
   /** O kolik se smí minout síla kopu, která dává koš, a jaký podíl nepřesnosti kopu do strany zůstane. */
   kickWindow: number;
   kickWobble: number;
 }
 export const DIFFICULTIES: Record<Level, Difficulty> = {
-  easy: { label: 'Lehká', powerGain: 0.12, aimGain: 0.22, limit: 400, kickWindow: 0.07, kickWobble: 0.5 },
-  medium: { label: 'Střední', powerGain: 0.16, aimGain: 0.42, limit: 260, kickWindow: 0.03, kickWobble: 0.7 },
-  hard: { label: 'Těžká', powerGain: 0.22, aimGain: 0.65, limit: 180, kickWindow: 0.013, kickWobble: 1 },
+  easy: { label: 'Lehká', powerGain: 0.12, aimGain: 0.22, limit: 400, jumpGain: 0.02, kickWindow: 0.07, kickWobble: 0.5 },
+  medium: { label: 'Střední', powerGain: 0.16, aimGain: 0.42, limit: 260, jumpGain: 0.03, kickWindow: 0.03, kickWobble: 0.7 },
+  hard: { label: 'Těžká', powerGain: 0.22, aimGain: 0.65, limit: 180, jumpGain: 0.045, kickWindow: 0.013, kickWobble: 1 },
 };
 // Zóny ukazatele (odchylka od jmenovité rychlosti a směru); shodu se simulací hlídá test.
 /** Přímý koš; čistý je kolem nuly. */
@@ -36,6 +39,37 @@ export const POWER_ZONE = [-0.004, 0.012] as const;
 export const BANK_ZONE = [0.055, 0.08] as const;
 /** Stranová odchylka hodu [rad]. */
 export const AIM_ZONE = Math.PI / 180;
+
+/** Odkud se střílí. Zóny jsou odchylky od jmenovité rychlosti a směru, stejně jako u trestného hodu. */
+export interface Spot {
+  /** O kolik dál od koše než při trestném hodu [m]. */
+  depth: number;
+  /** Bod, ve kterém míč opouští ruku; u hodu z výskoku na jeho vrcholu. */
+  release: Vector3;
+  elevation: number;
+  nominal: number;
+  power: readonly [number, number];
+  bank: readonly [number, number];
+  aim: number;
+  /** Kolikrát jemněji než u trestného hodu se přenáší síla a směr tahu, aby na větší dálku nezbyl jen proužek. */
+  finesse: { power: number; aim: number };
+  /** Střílí se z výskoku. */
+  jump: boolean;
+}
+export type SpotName = 'free' | 'three';
+const THREE_RELEASE = new Vector3(0, 2.451, RELEASE.z + 6.75 - FREE_THROW_Z);
+const THREE_ELEVATION = (50 * Math.PI) / 180;
+export const SPOTS: Record<SpotName, Spot> = {
+  free: {
+    depth: 0, release: RELEASE, elevation: ELEVATION, nominal: NOMINAL_SPEED, power: POWER_ZONE, bank: BANK_ZONE, aim: AIM_ZONE,
+    finesse: { power: 1, aim: 1 }, jump: false,
+  },
+  three: {
+    depth: THREE_RELEASE.z - RELEASE.z, release: THREE_RELEASE, elevation: THREE_ELEVATION, nominal: solveSpeed(THREE_RELEASE, THREE_ELEVATION, BACKSPIN, -0.01),
+    power: [-0.004, 0.01], bank: [0.038, 0.05], aim: (0.62 * Math.PI) / 180, finesse: { power: 0.875, aim: 0.62 }, jump: true,
+  },
+};
+
 const POWER_LIMIT = 0.2;
 const AIM_LIMIT = 0.8;
 
@@ -52,20 +86,20 @@ export function idealLength(screenHeight: number): number {
 }
 
 /** Délka tahu, která dá hod s odchylkou rychlosti `power`. */
-export function lengthFor(power: number, screenHeight: number, d: Difficulty): number {
-  return idealLength(screenHeight) * Math.exp(power / d.powerGain);
+export function lengthFor(power: number, screenHeight: number, d: Difficulty, spot = SPOTS.free): number {
+  return idealLength(screenHeight) * Math.exp(power / (d.powerGain * spot.finesse.power));
 }
 
 /** Převede tah na hod: délka je síla, směr je směr. Null, když nejde o tah nahoru. */
-export function swipeToLaunch(start: Sample, end: Sample, screenHeight: number, d: Difficulty): Launch | null {
+export function swipeToLaunch(start: Sample, end: Sample, screenHeight: number, d: Difficulty, spot = SPOTS.free): Launch | null {
   const dx = end.x - start.x;
   const dy = start.y - end.y;
   const length = Math.hypot(dx, dy);
   if (dy <= 0 || length < MIN_SWIPE_PX) return null;
   return {
-    speed: NOMINAL_SPEED * (1 + clamp(d.powerGain * Math.log(length / idealLength(screenHeight)), POWER_LIMIT)),
-    elevation: ELEVATION,
-    azimuth: clamp(Math.atan2(dx, dy), AIM_LIMIT) * d.aimGain,
+    speed: spot.nominal * (1 + clamp(d.powerGain * spot.finesse.power * Math.log(length / idealLength(screenHeight)), POWER_LIMIT)),
+    elevation: spot.elevation,
+    azimuth: clamp(Math.atan2(dx, dy), AIM_LIMIT) * d.aimGain * spot.finesse.aim,
     backspin: BACKSPIN,
   };
 }
@@ -106,14 +140,26 @@ export interface SwipeHandlers {
   onCancel(): void;
 }
 
-/** Vrací funkci, která rozdělaný tah zruší. */
-export function listenForSwipes(element: HTMLElement, difficulty: () => Difficulty, handlers: SwipeHandlers): () => void {
+/** Než se začne táhnout, smí prst při výskoku ležet a trochu se posouvat; tah začíná tam, kde byl před touto dobou [ms]. */
+const DWELL = 120;
+
+/** `cancel` rozdělaný tah zruší, `finish` ho ukončí, jako kdyby vypršel čas; `down` říká, že prst leží. */
+export function listenForSwipes(element: HTMLElement, difficulty: () => Difficulty, spot: () => Spot, handlers: SwipeHandlers): { cancel(): void; finish(): void; readonly down: boolean } {
   let pointer: number | null = null;
   let samples: Sample[] = [];
+  let times: number[] = [];
   let limit = 0;
-  const add = (e: PointerEvent) => samples.push({ x: e.clientX, y: e.clientY });
+  const add = (e: PointerEvent) => {
+    samples.push({ x: e.clientX, y: e.clientY });
+    times.push(e.timeStamp);
+    if (!spot().jump || limit) return;
+    let old = 0;
+    while (old < times.length - 1 && times[old + 1] < e.timeStamp - DWELL) old++;
+    samples.splice(0, old);
+    times.splice(0, old);
+  };
   const preview = () => {
-    const launch = swipeToLaunch(samples[0], samples[samples.length - 1], element.clientHeight, difficulty());
+    const launch = swipeToLaunch(samples[0], samples[samples.length - 1], element.clientHeight, difficulty(), spot());
     return launch && { ...launch, sidespin: swipeSpin(samples, difficulty()) };
   };
   const finish = (timedOut: boolean) => {
@@ -130,6 +176,7 @@ export function listenForSwipes(element: HTMLElement, difficulty: () => Difficul
     pointer = e.pointerId;
     element.setPointerCapture(pointer);
     samples = [];
+    times = [];
     add(e);
     handlers.onPress(samples);
   });
@@ -155,5 +202,5 @@ export function listenForSwipes(element: HTMLElement, difficulty: () => Difficul
   element.addEventListener('pointercancel', (e) => {
     if (e.pointerId === pointer) cancel();
   });
-  return cancel;
+  return { cancel, finish: () => pointer !== null && finish(true), get down() { return pointer !== null; } };
 }

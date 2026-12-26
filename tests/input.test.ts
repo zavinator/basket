@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DIFFICULTIES, idealLength, lengthFor, NOMINAL_SPEED, POWER_ZONE, swipeToLaunch } from '../src/input';
+import { DIFFICULTIES, idealLength, lengthFor, NOMINAL_SPEED, POWER_ZONE, SPOTS, swipeToLaunch } from '../src/input';
 
 const levels = Object.values(DIFFICULTIES);
 const swipe = (length: number, height: number, angle = 0, d = DIFFICULTIES.medium) =>
@@ -27,6 +27,12 @@ it('směr tahu se přenáší do směru hodu', () => {
 it('ťuknutí a tah dolů nejsou hod', () => {
   expect(swipe(4, 844)).toBeNull();
   expect(swipe(300, 844, Math.PI)).toBeNull();
+});
+
+it('u trojky dá tah ke značce také jmenovitý hod, jen na větší dálku', () => {
+  const l = swipeToLaunch({ x: 0, y: 700 }, { x: 0, y: 700 - idealLength(844) }, 844, DIFFICULTIES.medium, SPOTS.three)!;
+  expect(l.speed).toBeCloseTo(SPOTS.three.nominal, 6);
+  expect(l.speed).toBeGreaterThan(NOMINAL_SPEED * 1.15);
 });
 
 it('vyšší obtížnost žádá přesnější a rychlejší tah', () => {

@@ -90,9 +90,11 @@ button.quiet:hover { background: #ffffff33; }
 #options { display: grid; width: max-content; margin: 0 auto 20px; font-size: 17px; }
 #options label { display: flex; align-items: center; gap: 12px; padding: 9px 0; cursor: pointer; }
 #quit { display: block; margin: 12px auto 0; }
-#help-list { margin: 14px 0 18px; padding: 0; list-style: none; text-align: left; color: #dfe3e8; }
+#help-list { margin: 14px 0 18px; padding: 0; list-style: none; text-align: left; color: #dfe3e8; max-height: 70vh; overflow-y: auto; touch-action: pan-y; }
 #help-list li { margin-top: 10px; }
 #help-list b { color: #fff; }
+#help-list ol { margin: 4px 0; padding-left: 22px; }
+#help-list ol li { margin-top: 2px; }
 #loading { width: min(100%, 360px); }
 #loading-bar { height: 12px; margin: 20px 0 0; border-radius: 6px; background: #ffffff24; overflow: hidden; }
 /* pruh se přelévá, aby i při delším kroku bylo vidět, že se něco děje */
@@ -121,6 +123,8 @@ button.quiet:hover { background: #ffffff33; }
   max-height: 52vh; overflow-y: auto; touch-action: pan-y;
 }
 #medal-list li { display: flex; align-items: center; gap: 10px; }
+#medal-list .group { grid-column: 1 / -1; padding-bottom: 4px; border-bottom: 1px solid #ffffff2e; font-weight: 800; color: var(--orange); }
+#medal-list .group:not(:first-child) { margin-top: 10px; }
 #medal-list b, #medal-list span { display: block; line-height: 1.25; }
 #medal-list span { font-size: 13px; color: #cfd5dc; }
 #medal-list em { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 9px; font: 700 12px/1.4 system-ui, sans-serif; color: #14181f; }
@@ -172,7 +176,7 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #rounds label { padding: 6px 7px; font-size: 14px; }
   #panel #mode-text { margin: 6px auto; }
   #start, #more { display: inline-flex; vertical-align: middle; margin: 6px 4px; }
-  #help-list { margin: 6px 0 10px; }
+  #help-list { margin: 6px 0 10px; max-height: 64vh; }
   #help-list li { margin-top: 4px; }
   #start { padding: 10px 40px; }
   button.quiet { padding: 7px 18px; }

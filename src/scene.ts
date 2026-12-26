@@ -21,6 +21,7 @@ import { step, track } from './progress';
 import type { Replay } from './replay';
 import { SILHOUETTES } from './silhouettes';
 import { load, save } from './storage';
+import { SPOTS } from './input';
 import {
   ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, deckPaint, lacquer, sign, speckle, twine, weave, wireCell,
 } from './textures';
@@ -66,6 +67,8 @@ export interface World {
   floor: Floor;
   scoreboard: Scoreboard;
   lamps: Lamps;
+  /** Stíny pokryjí koš i hráče, který stojí `depth` metrů za čárou trestného hodu. */
+  aimLights(depth: number): void;
   /** Přeloží shadery a zachytí okolí pro odlesky; volá se, až když je ve scéně i hráč. */
   prepare(camera: PerspectiveCamera): Promise<void>;
   /** Nastaví světlo za okny podle času; sám pozná, že se nic podstatného nezměnilo. */
@@ -106,7 +109,8 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
     }
   }
   const m = new Matrix4();
-  addLights(scene);
+  const aimLights = addLights(scene);
+  aimLights(0);
   const lamps = new Lamps(scene, renderer, totals);
   lamps.setSky(sky);
   addSigns(scene);
@@ -175,7 +179,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const net = new NetView();
   scene.add(net.mesh);
   const textures = new Map([['floor_wood.webp', planks], ['plywood.webp', plywood], ['plaster_nor.webp', plaster]]);
-  return { scene, ball, rim, net, floor, scoreboard, lamps, textures, prepare, updateSky };
+  return { scene, ball, rim, net, floor, scoreboard, lamps, textures, aimLights, prepare, updateSky };
 }
 
 /** Dvě půllitrové láhve vedle sebe na polici za lavicí; textura je celý povrch láhve rozvinutý do roviny. */
@@ -364,20 +368,29 @@ function lightWindows(material: Material, [r, g, b]: Sky): void {
 }
 
 /** Každá řada zářivek vrhá vlastní slabý stín, jejich součet dává měkké stíny jako v hale. */
-function addLights(scene: Scene): void {
+function addLights(scene: Scene): (depth: number) => void {
   const sources = isPhone ? [[-4.4, 6], [4.4, 1.5]] : [[-4.4, 7], [4.4, 7], [-4.4, 0.5], [4.4, 0.5]];
-  for (const [x, z] of sources) {
+  const lights = sources.map(([x, z]) => {
     const light = new DirectionalLight('#fff6e6', 2.1 / sources.length);
     light.position.set(x, HALL.height, z);
-    light.target.position.set(0, 0, 2.4);
     light.castShadow = true;
     light.shadow.mapSize.setScalar(1024);
-    Object.assign(light.shadow.camera, { left: -4.5, right: 4.5, top: 5.5, bottom: -5.5, near: 0.5, far: 16 });
     light.shadow.bias = -0.0006;
     light.shadow.normalBias = 0.02;
     light.shadow.radius = 7;
     scene.add(light, light.target);
-  }
+    return light;
+  });
+  return (depth) => {
+    const more = depth / 2;
+    lights.forEach((light, i) => {
+      light.position.z = sources[i][1] + more;
+      light.target.position.set(0, 0, 2.4 + more);
+      const [side, up] = [4.5 + more, 5.5 + more];
+      Object.assign(light.shadow.camera, { left: -side, right: side, top: up, bottom: -up, near: 0.5, far: 16 });
+      light.shadow.camera.updateProjectionMatrix();
+    });
+  };
 }
 
 /** Otočení ploch na zdech kolem svislé osy. */
@@ -796,15 +809,19 @@ interface Shot {
   look: [number, number, number];
   fov: number;
 }
-interface CameraView {
-  label: string;
+interface Framing {
   /** Záběr před hodem a po vypuštění míče: na šířku a na výšku. */
   landscape: [Shot, Shot];
   portrait: [Shot, Shot];
-  /** Jak silně pohled sleduje letící míč. */
-  track: number;
   /** Záběry pro leváky s ukazatelem tahu vlevo; bez nich se záběr jen zrcadlí na druhou stranu haly. */
   lefty?: { landscape: [Shot, Shot]; portrait: [Shot, Shot] };
+}
+interface CameraView extends Framing {
+  label: string;
+  /** Jak silně pohled sleduje letící míč. */
+  track: number;
+  /** Záběry pro střelbu trojek, aby v nich byl hráč i vzdálenější koš. */
+  three: Framing;
 }
 const mirror = ({ at, look, fov }: Shot): Shot => ({ at: [-at[0], at[1], at[2]], look: [-look[0], look[1], look[2]], fov });
 export const CAMERA_VIEWS = {
@@ -812,12 +829,20 @@ export const CAMERA_VIEWS = {
     label: 'Za hráčem',
     landscape: [{ at: [1.15, 1.7, 9.2], look: [0.1, 1.95, 0], fov: 54 }, { at: [0.95, 1.95, 7.7], look: [0, 2.5, 0], fov: 42 }],
     portrait: [{ at: [0.75, 1.85, 8.8], look: [0.02, 2, 0], fov: 62 }, { at: [0.6, 2, 7.6], look: [0, 2.5, 0], fov: 48 }],
+    three: {
+      landscape: [{ at: [1.15, 1.7, 11.73], look: [0.1, 1.95, 0], fov: 50 }, { at: [0.95, 1.95, 10.23], look: [0, 2.5, 0], fov: 40 }],
+      portrait: [{ at: [0.75, 1.85, 11.33], look: [0.02, 2, 0], fov: 58 }, { at: [0.6, 2, 10.13], look: [0, 2.5, 0], fov: 45 }],
+    },
     track: 0.3,
   },
   shoulder: {
     label: 'Přes rameno',
     landscape: [{ at: [0.5, 2.05, 6], look: [0, 2.45, 0], fov: 50 }, { at: [0.5, 2.15, 6], look: [0, 2.5, 0], fov: 42 }],
     portrait: [{ at: [0.5, 2.05, 6.5], look: [0.05, 2.3, 0], fov: 60 }, { at: [0.45, 2.15, 6.3], look: [0.05, 2.5, 0], fov: 50 }],
+    three: {
+      landscape: [{ at: [0.5, 2.05, 8.53], look: [0, 2.45, 0], fov: 46 }, { at: [0.5, 2.15, 8.53], look: [0, 2.5, 0], fov: 38 }],
+      portrait: [{ at: [0.5, 2.05, 9.03], look: [0.05, 2.3, 0], fov: 56 }, { at: [0.45, 2.15, 8.83], look: [0.05, 2.5, 0], fov: 46 }],
+    },
     track: 0.3,
   },
   tribune: {
@@ -827,6 +852,14 @@ export const CAMERA_VIEWS = {
     lefty: {
       landscape: [{ at: [8.9, 3.3, 7], look: [0, 2.1, 3], fov: 44 }, { at: [8.6, 3.3, 6.4], look: [0, 2.4, 2.4], fov: 41 }],
       portrait: [{ at: [8.9, 3.6, 8.7], look: [0, 2.1, 3.7], fov: 72 }, { at: [8.8, 3.6, 8.5], look: [0, 2.4, 3.3], fov: 70 }],
+    },
+    three: {
+      landscape: [{ at: [8.9, 3.3, 5.9], look: [0, 2.1, 2.6], fov: 48 }, { at: [8.6, 3.3, 5.2], look: [0, 2.5, 2.2], fov: 46 }],
+      portrait: [{ at: [8.9, 3.6, 10], look: [0, 2.1, 3.5], fov: 87 }, { at: [8.8, 3.6, 9.8], look: [0, 2.5, 3.3], fov: 85 }],
+      lefty: {
+        landscape: [{ at: [8.9, 3.3, 9], look: [0, 2.1, 4.7], fov: 44 }, { at: [8.6, 3.3, 8.4], look: [0, 2.5, 4], fov: 42 }],
+        portrait: [{ at: [8.9, 3.6, 14.5], look: [0, 2.1, 7.5], fov: 72 }, { at: [8.8, 3.6, 14.2], look: [0, 2.5, 7], fov: 70 }],
+      },
     },
     track: 0.15,
   },
@@ -838,6 +871,14 @@ export const CAMERA_VIEWS = {
       landscape: [{ at: [-7.3, 2.1, 6.6], look: [0, 2.1, 1.2], fov: 50 }, { at: [-7, 2.2, 5.8], look: [0, 2.3, 0.8], fov: 46 }],
       portrait: [{ at: [-6.9, 2.4, 8.5], look: [0, 2.1, 1], fov: 72 }, { at: [-6.8, 2.4, 8.3], look: [0, 2.4, 0.9], fov: 70 }],
     },
+    three: {
+      landscape: [{ at: [-7.3, 2.1, 7.4], look: [1.2, 2.1, 3.7], fov: 56 }, { at: [-7, 2.2, 7.2], look: [0.6, 2.4, 3.9], fov: 52 }],
+      portrait: [{ at: [-6.9, 2.4, 14], look: [0, 2.1, 6.3], fov: 72 }, { at: [-6.8, 2.4, 13.8], look: [0, 2.4, 5.9], fov: 70 }],
+      lefty: {
+        landscape: [{ at: [-7.3, 2.1, 7.4], look: [0, 2.1, 1.8], fov: 56 }, { at: [-7, 2.2, 7.2], look: [0, 2.4, 1.6], fov: 54 }],
+        portrait: [{ at: [-6.9, 2.4, 14], look: [0, 2.1, 1.5], fov: 72 }, { at: [-6.8, 2.4, 13.8], look: [0, 2.4, 1.3], fov: 70 }],
+      },
+    },
     track: 0.15,
   },
   hoop: {
@@ -847,6 +888,14 @@ export const CAMERA_VIEWS = {
     lefty: {
       landscape: [{ at: [2.1, 3.7, -2.3], look: [-0.4, 2, 3.2], fov: 56 }, { at: [1.9, 3.7, -2], look: [-0.2, 2.7, 1.6], fov: 52 }],
       portrait: [{ at: [1.55, 4.5, -2.5], look: [0.25, 2, 3], fov: 70 }, { at: [1.4, 4.4, -2.2], look: [0.5, 2.7, 1.2], fov: 66 }],
+    },
+    three: {
+      landscape: [{ at: [-2.1, 3.7, -2.3], look: [0.4, 2, 4.7], fov: 50 }, { at: [-1.9, 3.7, -2], look: [0.2, 2.7, 3.1], fov: 50 }],
+      portrait: [{ at: [-1.3, 4.5, -2.5], look: [-0.15, 2, 4.5], fov: 62 }, { at: [-1.2, 4.4, -2.2], look: [-0.45, 2.7, 2.7], fov: 62 }],
+      lefty: {
+        landscape: [{ at: [2.1, 3.7, -2.3], look: [-0.4, 2, 4.7], fov: 50 }, { at: [1.9, 3.7, -2], look: [-0.2, 2.7, 3.1], fov: 50 }],
+        portrait: [{ at: [1.55, 4.5, -2.5], look: [0.25, 2, 4.5], fov: 62 }, { at: [1.4, 4.4, -2.2], look: [0.5, 2.7, 2.7], fov: 62 }],
+      },
     },
     track: 0.25,
   },
@@ -865,6 +914,7 @@ interface Mounted {
 /** Než hráč nakopne míč, zvolený pohled se o kousek zúží a natočí k němu. */
 const KICK_ZOOM = 0.86;
 const KICKER = new Vector3(-0.17, 1, 4.2);
+const THREE_DEPTH = SPOTS.three.depth;
 
 /** Kamera zvoleného pohledu; po vypuštění se přiblíží ke koši a sleduje míč. */
 export class CameraRig {
@@ -875,10 +925,16 @@ export class CameraRig {
   private name: CameraName = 'behind';
   /** Míč se nakopává. */
   kicking = false;
+  /** Střílí se trojky. */
+  three = false;
   /** Ukazatel tahu je vlevo. */
   lefty = false;
   /** Předmět na zdi za tribunou, na který kamera najela. */
   private subject: Mounted | null = null;
+
+  private get depth(): number {
+    return this.three ? THREE_DEPTH : 0;
+  }
 
   setView(name: CameraName): void {
     this.name = name;
@@ -937,7 +993,8 @@ export class CameraRig {
   }
 
   private get shots(): [Shot, Shot] {
-    const view: CameraView = CAMERA_VIEWS[this.name];
+    const chosen: CameraView = CAMERA_VIEWS[this.name];
+    const view = this.three ? chosen.three : chosen;
     const format = this.camera.aspect < 1 ? 'portrait' : 'landscape';
     if (!this.lefty) return view[format];
     return view.lefty?.[format] ?? (view[format].map(mirror) as [Shot, Shot]);
@@ -957,10 +1014,10 @@ export class CameraRig {
     // přes rameno je hráč tak blízko, že by ho přiblížení vytlačilo z obrazu
     const closer = this.kicking && !followedBall && this.name !== 'shoulder';
     this.goalLook.set(...shot.look);
-    if (closer) this.goalLook.lerp(KICKER, 0.2);
+    if (closer) this.goalLook.lerp(this.goal.copy(KICKER).setZ(KICKER.z + this.depth), 0.2);
     if (followedBall) this.goalLook.lerp(followedBall, CAMERA_VIEWS[this.name].track);
     // za nakopnutým míčem, který proletí zpátky kolem kamery, se neotáčí
-    if (this.kicking) this.goalLook.z = Math.min(this.goalLook.z, 5);
+    if (this.kicking) this.goalLook.z = Math.min(this.goalLook.z, 5 + this.depth);
     const ease = 1 - Math.exp((this.subject ? -3.5 : -1.4) * dt);
     camera.position.lerp(this.goal.set(...shot.at), ease);
     camera.fov += (shot.fov * (closer ? KICK_ZOOM : 1) - camera.fov) * ease;
