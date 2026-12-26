@@ -2,12 +2,13 @@ import {
   ACESFilmicToneMapping, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry,
   LatheGeometry, PMREMGenerator, Quaternion, RepeatWrapping, Scene, ShaderChunk, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, Vector2, Vector3,
-  WebGLRenderer, WebGLRenderTarget, type BufferAttribute, type Material, type MeshStandardMaterialParameters, type Texture,
+  WebGLRenderer, WebGLRenderTarget, type BufferAttribute, type Material, type MeshStandardMaterialParameters, type ShaderMaterial, type Texture,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { belongings } from './bench';
 import { skyLight, type Sky } from './daylight';
@@ -401,7 +402,7 @@ function addSigns(scene: Scene): void {
     const planes = SIGNS.filter((s) => s.kind === kind).map((s) => new PlaneGeometry(s.width, s.height).rotateY(TURN[s.facing]).translate(s.x, s.y, s.z));
     // siluety na překližce a rostliny mají průhledné okolí, ostatní obrázky jsou neprůhledné
     const cut = kind in SILHOUETTES || kind === 'plant' || kind === 'waste';
-    scene.add(new Mesh(mergeGeometries(planes), new MeshStandardMaterial({ map: sign(kind), roughness: cut ? 0.6 : 0.35, transparent: cut, depthWrite: !cut, side: cut ? DoubleSide : FrontSide })));
+    scene.add(new Mesh(mergeGeometries(planes), new MeshStandardMaterial({ map: sign(kind), roughness: cut ? 0.6 : 0.35, transparent: cut, depthWrite: !cut, side: cut ? DoubleSide : FrontSide, forceSinglePass: true })));
   }
 }
 
@@ -416,7 +417,7 @@ function addWires(scene: Scene): void {
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * nu, uv.getY(i) * nv);
       return g.rotateY(TURN[w.facing]).translate(w.x, w.y, w.z);
     });
-    const material = new MeshStandardMaterial({ color: dark ? '#1b1c1e' : '#c3c8ca', alphaMap, transparent: true, roughness: 0.5, side: DoubleSide, depthWrite: false });
+    const material = new MeshStandardMaterial({ color: dark ? '#1b1c1e' : '#c3c8ca', alphaMap, transparent: true, roughness: 0.5, side: DoubleSide, depthWrite: false, forceSinglePass: true });
     scene.add(new Mesh(mergeGeometries(planes), material));
   }
 }
@@ -530,7 +531,7 @@ function addHoop(scene: Scene): Group {
   }
   const marks = new Mesh(
     new PlaneGeometry(1.8, 1.05),
-    new MeshStandardMaterial({ map: boardMarkings(), transparent: true, roughness: 0.5, side: DoubleSide, alphaTest: 0.3 }),
+    new MeshStandardMaterial({ map: boardMarkings(), transparent: true, roughness: 0.5, side: DoubleSide, alphaTest: 0.3, forceSinglePass: true }),
   );
   marks.position.set(0, 3.425, BOARD_Z + 0.002);
   hoop.add(marks);
@@ -588,6 +589,38 @@ function addSideHoops(scene: Scene): void {
   }
 }
 
+/** Přičte se až ve výstupním shaderu; přikreslená do velkého obrazu by ho nutila znovu načíst a převzorkovat. */
+class Glow extends UnrealBloomPass {
+  private readonly quad = new FullScreenQuad();
+
+  /** Hotová záře v polovičním rozlišení. */
+  get texture(): Texture {
+    return this.renderTargetsHorizontal[0].texture;
+  }
+
+  override render(renderer: WebGLRenderer, _: WebGLRenderTarget, { texture }: WebGLRenderTarget): void {
+    const draw = (material: ShaderMaterial, target: WebGLRenderTarget) => {
+      this.quad.material = material;
+      renderer.setRenderTarget(target);
+      this.quad.render(renderer);
+    };
+    this.materialHighPassFilter.uniforms.tDiffuse.value = texture;
+    draw(this.materialHighPassFilter, this.renderTargetBright);
+    let input = this.renderTargetBright;
+    this.separableBlurMaterials.forEach((blur, i) => {
+      const [across, down] = [this.renderTargetsHorizontal[i], this.renderTargetsVertical[i]];
+      for (const [x, from, to] of [[1, input, across], [0, across, down]] as const) {
+        blur.uniforms.direction.value.set(x, 1 - x);
+        blur.uniforms.colorTexture.value = from.texture;
+        draw(blur, to);
+      }
+      input = down;
+    });
+    this.compositeMaterial.uniforms.bloomRadius.value = this.radius;
+    draw(this.compositeMaterial, this.renderTargetsHorizontal[0]);
+  }
+}
+
 /** Vyvolání snímku podle fotografií haly: sytější stíny, tmavší rohy a šum, který rozbije pruhy v plynulých přechodech. */
 const DEVELOP = `
   vec3 tone = clamp(gl_FragColor.rgb, 0.0, 1.0);
@@ -611,11 +644,15 @@ const LEVELS: { scale: number; thrifty?: boolean; plain?: boolean }[] = [
 const LEVEL_KEY = 'basket.quality';
 /** Jak dlouho musí hra běžet plynule, než zkusí o stupeň lepší kvalitu [s]. */
 const RETRY = 10;
+/** Kolik vynechaných snímků za vteřinu už je vidět jako škubání a kolik takových vteřin hra snese, než ubere. */
+const CHOPPY = 3;
+const PATIENCE = 5;
 
 /** Vykreslení snímku: odraz v podlaze, scéna, záře svítidel a převod barev. */
 export class View {
   private readonly composer: EffectComposer;
-  private readonly bloom = new UnrealBloomPass(new Vector2(1, 1), 0.07, 0.5, 3);
+  private readonly output = new OutputPass();
+  private readonly bloom = new Glow(new Vector2(1, 1), 0.07, 0.5, 3);
   /** Pořadí v `LEVELS`; slabší zařízení začne tam, kde minule skončilo. */
   private level = Math.min(Number(load(LEVEL_KEY) ?? 0) || 0, LEVELS.length - 1);
   /** Nejlepší stupeň, který má ještě smysl zkoušet. */
@@ -628,6 +665,16 @@ export class View {
   /** Čas strávený pod 45 FPS [s] a počet jeho snímků. */
   private slow = 0;
   private slowFrames = 0;
+  /** Právě běžící vteřina a její vynechané snímky; kolik vteřin za sebou obraz drhne. */
+  private second = 0;
+  private missed = 0;
+  private choppy = 0;
+  /** Průměr vynechaných snímků za vteřinu teď a před prvním ubráním kvůli škubání, a z jakého stupně se ubíralo. */
+  private jerks = 0;
+  private jerksBefore = 0;
+  private choppyLevel = 0;
+  /** Škubání nezpůsobuje kreslení, ubírání proto nepomáhá. */
+  private stubborn = false;
   /** Průměrný snímek před prvním ubráním [s]. */
   private pace = 0;
   private smooth = 0;
@@ -642,9 +689,10 @@ export class View {
     this.composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(world.scene, camera));
     this.composer.addPass(this.bloom);
-    const output = new OutputPass();
+    const { output } = this;
     output.material.fragmentShader = output.material.fragmentShader
-      .replace('// tone mapping', 'gl_FragColor.rgb *= vec3(0.96, 1.0, 1.09);')
+      .replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse;\nuniform sampler2D glow;')
+      .replace('// tone mapping', 'gl_FragColor.rgb = (gl_FragColor.rgb + texture2D(glow, vUv).rgb) * vec3(0.96, 1.0, 1.09);')
       .replace(/#endif\s*\}\s*$/, `#endif\n${DEVELOP}\n}`);
     this.composer.addPass(output);
     this.apply();
@@ -659,6 +707,8 @@ export class View {
     const { plain } = LEVELS[this.level];
     this.renderer.shadowMap.autoUpdate = !this.thrifty;
     this.bloom.enabled = !plain;
+    // bez záře se čte prázdná textura
+    this.output.material.uniforms.glow = { value: plain ? null : this.bloom.texture };
     for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
       target.samples = plain ? 0 : 4;
       target.dispose();
@@ -715,8 +765,17 @@ export class View {
     } else if ((this.slow -= dt) < 0) {
       this.slow = this.slowFrames = 0;
     }
+    if (dt > 1 / 45) this.missed++;
+    if ((this.second += dt) > 1) {
+      this.jerks += (this.missed - this.jerks) * (this.choppy ? 0.3 : 1);
+      this.choppy = this.missed >= CHOPPY ? this.choppy + 1 : Math.max(0, this.choppy - 1);
+      this.second = this.missed = 0;
+    }
+    // chvíle klidu znamená, že ubrání pomohlo; další škubání se posuzuje znovu
+    if (this.smooth > 3) this.jerksBefore = 0;
     if (this.changing || this.locked) return;
     if (this.slow > 2) this.lower(this.slow / this.slowFrames);
+    else if (this.choppy >= PATIENCE && !this.stubborn) this.unhitch();
     else if (this.smooth > RETRY) {
       this.smooth = 0;
       this.trying = false;
@@ -732,20 +791,38 @@ export class View {
 
   /** Ubere kvalitu; čím delší je průměrný snímek `pace` [s], tím víc najednou. */
   private lower(pace: number): void {
-    if (this.trying) this.best = this.level + 1;
-    this.trying = false;
-    this.pace ||= pace;
     const last = LEVELS.length - 1;
+    this.jerksBefore = 0;
     if (this.level < last) {
-      const next = Math.min(last, this.level + (pace > 0.04 ? 3 : pace > 0.03 ? 2 : 1));
-      save(LEVEL_KEY, String(next));
-      this.change(next);
-    } else if (pace > 0.9 * this.pace) {
+      this.pace ||= pace;
+      this.settle(Math.min(last, this.level + (pace > 0.04 ? 3 : pace > 0.03 ? 2 : 1)));
+    } else if (this.pace && pace > 0.9 * this.pace) {
       // ubírání nepomohlo: snímky omezuje úsporný režim telefonu nebo procesor, kvalita se proto vrátí
       this.locked = true;
       save(LEVEL_KEY, '1');
       this.change(1);
     }
+  }
+
+  /** Obraz škube, i když je průměr v pořádku: ubírá po stupni, a když nepomohou ani dva, vrátí se a dál to nezkouší. */
+  private unhitch(): void {
+    const last = LEVELS.length - 1;
+    if (!this.jerksBefore) {
+      this.choppyLevel = this.level;
+      this.jerksBefore = this.jerks;
+    }
+    if (this.level >= Math.min(this.choppyLevel + 2, last) && this.jerks > 0.8 * this.jerksBefore) {
+      this.stubborn = true;
+      if (this.level > this.choppyLevel) this.settle(this.choppyLevel);
+    } else if (this.level < last) this.settle(this.level + 1);
+  }
+
+  /** Přejde na jiný stupeň; ten lepší, který právě zkoušel, už zkoušet nebude. */
+  private settle(level: number): void {
+    if (this.trying) this.best = this.level + 1;
+    this.trying = false;
+    save(LEVEL_KEY, String(level));
+    this.change(level);
   }
 
   /** Změna na chvíli zastaví obraz, proto počká na dobu mimo hod; má přednost před texturami. */
@@ -757,6 +834,7 @@ export class View {
       this.changing = false;
       this.smooth = 0;
       this.slow = this.slowFrames = 0;
+      this.second = this.missed = this.choppy = 0;
     });
   }
 }

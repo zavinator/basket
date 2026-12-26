@@ -45,6 +45,8 @@ Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění,
 - **Hlava je zezadu málo vidět.** Zavrtění hlavou potřebuje natočení aspoň 0,7 rad, menší v herní kameře zanikne.
 - **Kop se navrhuje v úhlech kyčle a kolena,** polohy špičky se z nich dopočítají. Při odhadu od oka mělo koleno při nárazu jen 101° a noha se napnula, až když byl míč pryč. Teď má 149° a noha je nejrychlejší kolem nárazu.
 - **Úplně propnutá paže loktem cukne,** jakmile se začne krčit. Míč se proto před kopem drží blíž u těla (`held` v `kickBall`).
+- **Za míčem jdou hlavně oči, ne hlava.** Když hlava mířila přesně na míč, při každém odrazu od země kývla a po kopu se během pár vteřin až pětkrát překlopila nahoru a dolů. Pohled má proto necitlivé pásmo (`EYES`), nejmenší vzdálenost (`NEAR`) a pružinu, která rychlé poskakování vyhladí (`follow` v `src/shooter.ts`).
+- **Při kopu zůstává hlava dole i přes náraz** a zvedá se až s došvihem; dřív se zvedla za desetinu vteřiny a trhla.
 - **Pohyb s míčem v rukou navazuje na `ballPos`,** ne na `BALL_IDLE`. Těsně po chycení se míč ještě zhoupne a jinak by při mávání, salutu nebo kopu poskočil.
 - **Loket určuje `pole`** (u gest `elbow`). Když paže vypadá zlomeně, bývá chyba v něm, ne v poloze zápěstí.
 - **Gesta jsou v délkách paže a poloměrech lebky,** aby seděla i na jinak velkou postavu. Popisuje se pravá paže, levá se zrcadlí.

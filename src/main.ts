@@ -18,7 +18,7 @@ import { keepOffline } from './offline';
 import { Parrot } from './parrot';
 import { fail, step } from './progress';
 import { Replay, SPEED as SLOW } from './replay';
-import { CAMERA_VIEWS, CameraRig, createRenderer, createScene, View, type CameraName } from './scene';
+import { CAMERA_VIEWS, CameraRig, createRenderer, createScene, isPhone, View, type CameraName } from './scene';
 import { Shooter } from './shooter';
 import { loadTakes, Sound } from './sound';
 import { load, save } from './storage';
@@ -631,8 +631,8 @@ async function start(): Promise<void> {
 
   last = performance.now();
   renderer.setAnimationLoop((now) => {
-    // slabšímu telefonu se 120Hz displejem stačí každý druhý snímek
-    if (view.thrifty && now - last < 10) return;
+    // telefon se 120Hz displejem by se rychle zahřál a zpomalil, stačí mu každý druhý snímek; na počítači až když nestíhá
+    if ((isPhone || view.thrifty) && now - last < 10) return;
     const passed = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.05, passed);
     last = now;

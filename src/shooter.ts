@@ -46,6 +46,15 @@ BODY.push(BODY[STAGE.idle]);
 const LANDED: Body = { crouch: 0.05, heel: 0, lean: 0.06, head: 0.32, shoulder: 0.24 };
 const LANDING = 0.4;
 
+/** O kolik míč uhne, než za ním kromě očí pohne i hlavou: do strany a nahoru nebo dolů [rad]. */
+const EYES = { side: 0.12, up: 0.18 };
+const beyond = (angle: number, reach: number) => Math.sign(angle) * Math.max(0, Math.abs(angle) - reach);
+/** Bližší míč se při sledování nahoru a dolů bere, jako by byl takhle daleko [m]. */
+const NEAR = 2;
+/** Svižnost otáčení a kývání hlavy [1/s]. */
+const TURN_PACE = 6;
+const NOD_PACE = 4;
+
 /** Směr dlaně `palm` (k míči) a prstů `fingers`. */
 const hand = (palm: Vector3, fingers: Vector3) => basis(palm, fingers);
 /** Střílející ruka: úhel prstů od svislice směrem ke koši. */
@@ -200,8 +209,8 @@ export class Shooter {
   incoming: number | null = null;
   /** Jak moc má při volání otevřená ústa 0–1. */
   mouth = 0;
-  /** Pootočení hlavy za míčem: do strany a nahoru [rad]. */
-  private readonly gaze = { yaw: 0, pitch: 0 };
+  /** Pootočení hlavy za míčem: do strany a nahoru [rad] a rychlost toho pohybu [rad/s]. */
+  private readonly gaze = { yaw: 0, pitch: 0, yawSpeed: 0, pitchSpeed: 0 };
 
   /** Čas od začátku salutování [s] a směr, kam se při něm střelec otočí [rad]; null, když nesalutuje. */
   private salute: { time: number; yaw: number } | null = null;
@@ -544,19 +553,24 @@ export class Shooter {
     return released;
   }
 
-  /** Hlava se plynule natáčí za míčem. */
+  /** Za míčem jdou hlavně oči; hlava se otáčí, až když nestačí, a na každý odraz od země nekývne. */
   private follow(dt: number): void {
+    const { gaze } = this;
     let yaw = 0;
     let pitch = 0;
     if (this.watched) {
       const to = this.watched.clone().sub(worldPos(this.bone('Head')));
-      yaw = clamp(Math.atan2(-to.x, -to.z), -0.8, 0.8);
-      // v základním postoji hlava míří zhruba 0,22 rad nad vodorovnou
-      pitch = clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)) - 0.22, -0.65, 0.3);
+      const side = Math.atan2(-to.x, -to.z);
+      // za míčem, který je vzadu, se nepřetočí přes druhé rameno
+      yaw = clamp(beyond(Math.abs(side) > 2.2 && gaze.yaw ? Math.abs(side) * Math.sign(gaze.yaw) : side, EYES.side), -0.8, 0.8);
+      // v základním postoji hlava míří zhruba 0,22 rad nad vodorovnou; míč, který letí těsně kolem, by hlavou mával
+      pitch = clamp(beyond(Math.atan2(to.y, Math.max(Math.hypot(to.x, to.z), NEAR)) - 0.22, EYES.up), -0.65, 0.3);
     }
-    const ease = 1 - Math.exp(-7 * dt);
-    this.gaze.yaw += (yaw - this.gaze.yaw) * ease;
-    this.gaze.pitch += (pitch - this.gaze.pitch) * ease;
+    // pružina s kritickým tlumením: rozjede se i zastaví plynule a rychlé poskakování míče vyhladí
+    gaze.yawSpeed += (TURN_PACE ** 2 * (yaw - gaze.yaw) - 2 * TURN_PACE * gaze.yawSpeed) * dt;
+    gaze.pitchSpeed += (NOD_PACE ** 2 * (pitch - gaze.pitch) - 2 * NOD_PACE * gaze.pitchSpeed) * dt;
+    gaze.yaw += gaze.yawSpeed * dt;
+    gaze.pitch += gaze.pitchSpeed * dt;
   }
 
   /** Jak moc má střelec spuštěné ruce (0 až 1). */
@@ -716,7 +730,8 @@ export class Shooter {
     const rest = new Vector3();
     // ve výskoku míč nad čelem počká na tah a nese ho i tělo
     const passing = this.jump === null ? SET_SPEED : rest;
-    if (this.jump !== null && from === STAGE.set) velocity.y -= jumpVelocity(this.jump);
+    // rozhoduje rychlost těla až při vypuštění; ta okamžitá se při odrazu mění skokem a rukama by škubla
+    if (this.jump !== null && from === STAGE.set) velocity.y -= jumpVelocity(this.jump + (1 - t) * DURATION.push);
 
     if (from === STAGE.idle) {
       this.ball.lerpVectors(BALL_IDLE, BALL_DIP, e);

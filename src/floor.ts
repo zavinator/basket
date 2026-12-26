@@ -1,12 +1,15 @@
 import {
-  HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping,
-  Vector3, type BufferGeometry, type Camera, type Scene, type Texture, type WebGLRenderer,
+  HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
+  RepeatWrapping, Vector3, type BufferGeometry, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { LIGHT_MAIN, LIGHT_PARS, lighting } from './lamps';
 import { HALL, MIDDLE, TRIBUNE } from './physics/constants';
 
 const PLANK_TILE = 2.4;
+const CORNERS = [HALL.left, HALL.right].flatMap((x) => [HALL.backZ, HALL.frontZ].map((z) => new Vector3(x, 0, z)));
+/** O kolik víc obrazu, než zabírá podlaha, se zrcadlí; odraz je svisle rozmazaný (podíl výšky). */
+const SPILL = 0.08;
 
 /**
  * Lakovaná palubovka. Odraz haly, hráče i míče se kreslí skutečným zrcadlovým pohledem,
@@ -19,6 +22,9 @@ export class Floor {
   readonly blockers = [new Vector3(0, -9, 0), new Vector3(0, -9, 0), new Vector3(0, -9, 0)];
   private readonly mirror = new Reflector(new PlaneGeometry(1, 1), { clipBias: 0.001, multisample: 4 });
   private readonly toLocal = new Matrix4();
+  /** Kamera, která vidí jen tu část obrazu, kde je podlaha. */
+  private readonly eye = new PerspectiveCamera();
+  private readonly crop = new Matrix4();
   private readonly uniforms = {
     reflection: { value: null as Texture | null },
     reflectionMatrix: { value: new Matrix4() },
@@ -122,12 +128,28 @@ export class Floor {
   }
 
   /** Překreslí odraz; volá se před každým snímkem. */
-  reflect(renderer: WebGLRenderer, scene: Scene, camera: Camera): void {
+  reflect(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void {
     camera.updateMatrixWorld();
+    const { eye, crop } = this;
+    const target = this.mirror.getRenderTarget();
+    // zrcadlí se jen spodek obrazu po nejvzdálenější roh podlahy, nad ním by odraz nikdo neviděl
+    let top = -1;
+    for (const corner of CORNERS) {
+      const at = corner.clone().applyMatrix4(camera.matrixWorldInverse);
+      if (at.z < -camera.near) top = Math.max(top, at.applyMatrix4(camera.projectionMatrix).y);
+    }
+    const rows = MathUtils.clamp(Math.ceil(((top + 1) / 2 + SPILL) * target.height), 1, target.height);
+    const share = rows / target.height;
+    target.viewport.set(0, 0, target.width, rows);
+    target.scissor.copy(target.viewport);
+    target.scissorTest = true;
+    eye.matrixWorld.copy(camera.matrixWorld);
+    eye.far = camera.far;
+    eye.projectionMatrix.multiplyMatrices(crop.set(1, 0, 0, 0, 0, 1 / share, 0, 1 / share - 1, 0, 0, 1, 0, 0, 0, 0, 1), camera.projectionMatrix);
     this.mesh.visible = false;
-    this.mirror.onBeforeRender(renderer, scene, camera, this.mirror.geometry, this.mesh.material as MeshStandardMaterial, null!);
+    this.mirror.onBeforeRender(renderer, scene, eye, this.mirror.geometry, this.mesh.material as MeshStandardMaterial, null!);
     this.mesh.visible = true;
     const matrix = (this.mirror.material as unknown as { uniforms: { textureMatrix: { value: Matrix4 } } }).uniforms.textureMatrix.value;
-    this.uniforms.reflectionMatrix.value.multiplyMatrices(matrix, this.toLocal);
+    this.uniforms.reflectionMatrix.value.multiplyMatrices(matrix, this.toLocal).premultiply(crop.makeScale(1, share, 1));
   }
 }
