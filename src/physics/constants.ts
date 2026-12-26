@@ -62,7 +62,7 @@ export const STEEL: Surface = { restitution: 0.7, friction: 0.45 };
 export const GLASS: Surface = { restitution: 0.74, friction: 0.4 };
 
 export interface Box {
-  name: 'board' | 'bracket' | 'truss' | 'clock' | 'side' | 'tribune' | 'scoreboard' | 'booth';
+  name: 'board' | 'bracket' | 'truss' | 'clock' | 'post' | 'side' | 'tribune' | 'scoreboard' | 'booth';
   min: [number, number, number];
   max: [number, number, number];
   surface: Surface;
@@ -74,13 +74,24 @@ const sideBoard = (x: number): Box => ({
   surface: GLASS,
 });
 const tribune = (x0: number, x1: number, top: number, z0: number, z1: number): Box => ({ name: 'tribune', min: [x0, 0, z0], max: [x1, top, z1], surface: WALL });
+/** Ohnuté trubky, na kterých stojí měřič 24 vteřin: od desky šikmo dozadu, výš už svisle [y, z]. */
+export const POSTS = { x: 0.2, radius: 0.017, low: [3.98, BOARD_Z - 0.085], high: [4.36, BOARD_Z - 0.316] };
+/** Šikmá část trubek rozdělená na kvádry. */
+const POST_PARTS = 6;
+const posts = [-POSTS.x, POSTS.x].flatMap((x) => Array.from({ length: POST_PARTS }, (_, i): Box => {
+  const { radius, low, high } = POSTS;
+  const [from, to] = [i / POST_PARTS, (i + 1) / POST_PARTS].map((t) => low.map((v, k) => v + (high[k] - v) * t));
+  return { name: 'post', min: [x - radius, from[0], to[1] - radius], max: [x + radius, to[0], from[1] + radius], surface: STEEL };
+}));
 export const BOXES: Box[] = [
   { name: 'board', min: [-0.9, 2.9, BOARD_Z - 0.03], max: [0.9, 3.95, BOARD_Z], surface: GLASS },
   { name: 'bracket', min: [-0.07, 3.0, BOARD_Z], max: [0.07, 3.045, -RIM.radius - RIM.tube], surface: STEEL },
   // příhradové boky konzoly; otvory jsou menší než míč, takže fyzika počítá s plnou stěnou
   { name: 'truss', min: [-0.5, 3.0, HALL.backZ], max: [-0.44, 3.8, BOARD_Z - 0.03], surface: STEEL },
   { name: 'truss', min: [0.44, 3.0, HALL.backZ], max: [0.5, 3.8, BOARD_Z - 0.03], surface: STEEL },
-  { name: 'clock', min: [-0.2, 4.2, BOARD_Z - 0.4], max: [0.2, 4.55, BOARD_Z - 0.2], surface: STEEL },
+  // měřič 24 vteřin podle fotek z haly: plochá skříňka půl metru nad deskou
+  { name: 'clock', min: [-0.21, 4.45, BOARD_Z - 0.3], max: [0.21, 4.75, BOARD_Z - 0.215], surface: STEEL },
+  ...posts,
   sideBoard(-SIDE_BOARD.x),
   sideBoard(SIDE_BOARD.x),
   tribune(TRIBUNE.x, STAIRS.x0, TRIBUNE.height, HALL.backZ, HALL.frontZ),

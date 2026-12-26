@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
+  ACESFilmicToneMapping, Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide, Frustum, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh,
   MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry,
   LatheGeometry, PMREMGenerator, Quaternion, RepeatWrapping, Scene, ShaderChunk, Sphere, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget, type BufferAttribute, type Material, type MeshStandardMaterialParameters, type ShaderMaterial, type Texture,
@@ -16,7 +16,7 @@ import { Floor } from './floor';
 import { BEER, applyLight, buildHall, CIRCUIT, LAMP_STEP, LAMPS, PANEL, metric, SCOREBOARDS, SIGNS, WINDOW, WIRES, type HallMaterial } from './hall';
 import lightUrl from './hall_light.bin?url';
 import { Lamps, LIGHT_MAIN, LIGHT_PARS, lighting } from './lamps';
-import { BALL, BOARD_Z, BOXES, HALL, MIDDLE, NET, RIM, SCOREBOARD, SHELVES, SIDE_BOARD } from './physics/constants';
+import { BALL, BOARD_Z, BOXES, HALL, MIDDLE, NET, POSTS, RIM, SCOREBOARD, SHELVES, SIDE_BOARD } from './physics/constants';
 import { Net } from './physics/net';
 import { step, track } from './progress';
 import type { Replay } from './replay';
@@ -24,7 +24,7 @@ import { SILHOUETTES } from './silhouettes';
 import { load, save } from './storage';
 import { SPOTS } from './input';
 import {
-  ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, deckPaint, lacquer, sign, speckle, twine, weave, wireCell,
+  ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, deckPaint, lacquer, shotClock, sign, speckle, twine, weave, wireCell,
 } from './textures';
 
 /** Otisky obsahu souborů v `public/assets` (viz vite.config.ts). */
@@ -72,6 +72,8 @@ export interface World {
   aimLights(depth: number): void;
   /** Přeloží shadery a zachytí okolí pro odlesky; volá se, až když je ve scéně i hráč. */
   prepare(camera: PerspectiveCamera): Promise<void>;
+  /** Vynechá půlky haly, které nejsou vidět v obrazu ani v odrazu; volá se před každým snímkem. */
+  cull(camera: PerspectiveCamera): void;
   /** Nastaví světlo za okny podle času; sám pozná, že se nic podstatného nezměnilo. */
   updateSky(): void;
   /** Textury, které mají i jemnější verzi. */
@@ -97,6 +99,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const materials = hallMaterials(plywood, plaster);
   lightWindows(materials.window, sky);
   let floor!: Floor;
+  const walls: Mesh[] = [];
   for (const [name, geometry] of hall.parts) {
     if (name === 'floor') {
       floor = new Floor(geometry, courtPaint(isPhone ? 2048 : 4096), centreEmblem(), planks, BAKED, isPhone ? 2 : 3);
@@ -106,6 +109,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
         const mesh = new Mesh(half, materials[name]);
         mesh.receiveShadow = name === 'white' || name === 'plywood';
         scene.add(mesh);
+        walls.push(mesh);
       }
     }
   }
@@ -130,6 +134,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
     scene.environment = next.texture;
   };
   const reflectHall = () => {
+    for (const wall of walls) wall.visible = true;
     const others = scene.children.filter((o) => o.visible && !hallOnly.includes(o));
     for (const o of others) o.visible = false;
     capture(scene);
@@ -146,6 +151,20 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
     await compiled;
     target.dispose();
     reflectHall();
+  };
+  // Three.js posuzuje díly podle opsané koule, a ta u půlky haly za kamerou sahá až před ni; kvádr je přesný
+  const frustum = new Frustum();
+  const projection = new Matrix4();
+  const mirrored = new Box3();
+  const cull = (camera: PerspectiveCamera) => {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const wall of walls) {
+      const { min, max } = wall.geometry.boundingBox!;
+      mirrored.min.set(min.x, -max.y, min.z);
+      mirrored.max.set(max.x, -min.y, max.z);
+      wall.visible = frustum.intersectsBox(wall.geometry.boundingBox!) || frustum.intersectsBox(mirrored);
+    }
   };
   const updateSky = () => {
     const next = skyLight(new Date());
@@ -180,7 +199,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const net = new NetView();
   scene.add(net.mesh);
   const textures = new Map([['floor_wood.webp', planks], ['plywood.webp', plywood], ['plaster_nor.webp', plaster]]);
-  return { scene, ball, rim, net, floor, scoreboard, lamps, textures, aimLights, prepare, updateSky };
+  return { scene, ball, rim, net, floor, scoreboard, lamps, textures, aimLights, prepare, cull, updateSky };
 }
 
 /** Dvě půllitrové láhve vedle sebe na polici za lavicí; textura je celý povrch láhve rozvinutý do roviny. */
@@ -501,8 +520,28 @@ function addHoop(scene: Scene): Group {
     } else if (name === 'bracket') {
       flexible.add(block(orange, min, max).translateY(-RIM.y).translateZ(-BOARD_Z));
     } else if (name === 'clock') {
-      block(black, min, max);
-      for (const x of [min[0] + 0.05, max[0] - 0.05]) rod(black, 0.012, [x, 3.95, max[2] - 0.1], [x, min[1], max[2] - 0.1]);
+      block(black, min, [max[0], max[1], max[2] - 0.006]);
+      // čelo z tmavě rudého plexiskla v úzkém rámečku
+      const { panel, digits } = shotClock();
+      const plexi = new MeshStandardMaterial({ map: panel, emissive: '#ffffff', emissiveMap: digits, emissiveIntensity: 1.7, roughness: 0.22 });
+      const front = new Mesh(new PlaneGeometry(max[0] - min[0], max[1] - min[1]), plexi);
+      front.position.set(0, (min[1] + max[1]) / 2, max[2] - 0.004);
+      hoop.add(front);
+      const lip = 0.014;
+      for (const y of [min[1], max[1] - lip]) block(black, [min[0], y, max[2] - 0.006], [max[0], y + lip, max[2]]);
+      for (const x of [min[0], max[0] - lip]) block(black, [x, min[1], max[2] - 0.006], [x + lip, max[1], max[2]]);
+      // stojí na dvou ohnutých trubkách, které pokračují za sklem na rám desky
+      const [low, rear] = [POSTS.low[1], POSTS.high[1]];
+      for (const x of [-POSTS.x, POSTS.x]) {
+        const bend = [[x, 4.7, rear], [x, ...POSTS.high], [x, ...POSTS.low], [x, 2.94, low]];
+        for (let i = 1; i < bend.length; i++) rod(black, POSTS.radius, bend[i - 1], bend[i]);
+      }
+      // houkačka na boku a kabel svázaný podél trubky
+      const side = max[0];
+      rod(black, 0.02, [side, 4.63, rear + 0.03], [side + 0.035, 4.63, rear + 0.03]);
+      rod(black, 0.032, [side + 0.03, 4.63, rear + 0.03], [side + 0.05, 4.63, rear + 0.03]);
+      const cable = [[side + 0.02, 4.61, rear + 0.03], [side + 0.03, 4.5, rear - 0.01], [side - 0.002, 4.41, rear - 0.01], [0.222, 3.98, low - 0.004], [0.222, 3.8, low - 0.004]];
+      for (let i = 1; i < cable.length; i++) rod(black, 0.005, cable[i - 1], cable[i]);
     } else if (name === 'truss') {
       const x = (min[0] + max[0]) / 2;
       const t = 0.022;
@@ -741,6 +780,7 @@ export class View {
   render(dt: number): void {
     const { thrifty, camera, renderer } = this;
     this.odd = !this.odd;
+    this.world.cull(camera);
     // po střihu by v podlaze zůstal odraz z původního místa kamery
     if (!thrifty || this.odd || camera.position.distanceTo(this.mirroredFrom) > 0.3) {
       this.world.floor.reflect(renderer, this.world.scene, camera);

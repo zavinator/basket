@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BACKSPIN, ELEVATION, NOMINAL_SPEED, RELEASE } from '../src/input';
-import { BALL, BALL_INERTIA, DT, GRAVITY } from '../src/physics/constants';
+import { BALL, BALL_INERTIA, DT, GRAVITY, POSTS } from '../src/physics/constants';
 import { acceleration, launchVelocity, Simulation, type Launch } from '../src/physics/simulation';
 
 const nominal: Launch = { speed: NOMINAL_SPEED, elevation: ELEVATION, azimuth: 0, backspin: BACKSPIN };
@@ -74,6 +74,25 @@ describe('odrazy', () => {
       return sim.ball.vel.y;
     };
     expect(board(20)).toBeLessThan(board(0) - 0.2);
+  });
+
+  it('míč neproletí trubkami měřiče nad deskou', () => {
+    const [y0, z0] = POSTS.low;
+    const [y1, z1] = POSTS.high;
+    for (const y of [4.05, 4.1, 4.15]) {
+      const sim = new Simulation();
+      sim.ball.pos.set(POSTS.x, y + 0.1, 1);
+      sim.ball.vel.set(0, 0.9, -9);
+      let closest = Infinity;
+      for (let i = 0; i < 400; i++) {
+        sim.step();
+        const { pos } = sim.ball;
+        const t = Math.min(1, Math.max(0, ((pos.y - y0) * (y1 - y0) + (pos.z - z0) * (z1 - z0)) / ((y1 - y0) ** 2 + (z1 - z0) ** 2)));
+        closest = Math.min(closest, Math.hypot(pos.x - POSTS.x, pos.y - y0 - t * (y1 - y0), pos.z - z0 - t * (z1 - z0)));
+      }
+      expect(closest).toBeGreaterThan(BALL.radius);
+      expect(closest).toBeLessThan(BALL.radius + POSTS.radius + 0.03);
+    }
   });
 
   it('energie míče a obruče při kontaktech neroste', () => {

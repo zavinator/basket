@@ -1316,6 +1316,49 @@ export interface BoardState {
   time: string;
 }
 
+/** Úsečky číslic 2 a 4 v mřížce 2 × 4. */
+const TWO_FOUR = [[[0, 0, 2, 0], [2, 0, 2, 2], [0, 2, 2, 2], [0, 2, 0, 4], [0, 4, 2, 4]], [[0, 0, 0, 2], [2, 0, 2, 4], [0, 2, 2, 2]]];
+
+/** Čelo měřiče 24 vteřin: tmavě rudé plexisklo s řadami diod a zvlášť jen svítící číslice. */
+export function shotClock(): { panel: Texture; digits: Texture } {
+  const [w, h] = [512, 366];
+  const [[panel, dark], [digits, lit]] = [canvas(w, h), canvas(w, h)];
+  dark.fillStyle = '#6b1c27';
+  dark.fillRect(0, 0, w, h);
+  dark.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  for (let y = 6; y < h; y += 17) dark.fillRect(0, y, w, 6);
+  lit.fillStyle = '#000000';
+  lit.fillRect(0, 0, w, h);
+  const [size, gap] = [58, 13];
+  const dots = (ctx: CanvasRenderingContext2D, left: number, [x0, y0, x1, y1]: number[]) => {
+    const steps = Math.round((Math.hypot(x1 - x0, y1 - y0) * size) / gap);
+    for (let i = 0; i <= steps; i++) {
+      for (const side of [-0.5, 0.5]) {
+        const [x, y] = [x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps];
+        ctx.beginPath();
+        ctx.arc(left + x * size + (x0 === x1 ? side * gap : 0), 67 + y * size + (y0 === y1 ? side * gap : 0), gap * 0.44, 0, 7);
+        ctx.fill();
+      }
+    }
+  };
+  TWO_FOUR.forEach((lines, i) => {
+    const left = 97 + i * 202;
+    dark.fillStyle = '#7d2630';
+    for (const line of [[0, 0, 2, 0], [0, 2, 2, 2], [0, 4, 2, 4], [0, 0, 0, 4], [2, 0, 2, 4]]) dots(dark, left, line);
+    lit.fillStyle = '#ff2a1c';
+    lit.shadowColor = '#ff1a10';
+    lit.shadowBlur = 12;
+    for (const line of lines) dots(lit, left, line);
+  });
+  const [a, b] = [panel, digits].map((c) => {
+    const texture = new CanvasTexture(c);
+    texture.colorSpace = SRGBColorSpace;
+    texture.anisotropy = 8;
+    return texture;
+  });
+  return { panel: a, digits: b };
+}
+
 /**
  * Tabule Nisasport ze skutečné haly, číslice ze svítících bodů: po stranách skóre (nejvýš 999), dole hodiny.
  * Pole čtvrtiny a faulů hra nepoužívá, zůstávají zhasnutá.
