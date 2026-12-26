@@ -331,15 +331,16 @@ function glasses(): Group {
 /** Přepíná vzhled jednoho hráče. */
 export class Wardrobe {
   private readonly geometry: BufferGeometry;
-  private readonly head: MeshStandardMaterial;
+  private readonly original: MeshStandardMaterial;
   private readonly specs = glasses();
-  /** Už přeložené materiály hlav. */
-  private readonly heads: Partial<Record<LookName, MeshStandardMaterial>> = {};
+  private readonly heads: Partial<Record<LookName, { geometry: BufferGeometry; materials: MeshStandardMaterial[] }>> = {};
+  /** Hlavy s přeloženými shadery, vymění se hned. */
+  private readonly ready = new Set<LookName>();
   private wanted: LookName = 'cepa';
 
   constructor(private readonly mesh: SkinnedMesh, bone: Bone) {
     this.geometry = mesh.geometry;
-    this.head = (mesh.material as MeshStandardMaterial[])[1];
+    this.original = (mesh.material as MeshStandardMaterial[])[1];
     // brýle jsou nakreslené v klidové póze modelu; kost hlavy je z ní vezme s sebou
     const index = mesh.skeleton.bones.indexOf(bone);
     const holder = new Group();
@@ -350,24 +351,35 @@ export class Wardrobe {
     bone.add(holder);
   }
 
+  private head(look: LookName) {
+    const [body] = this.mesh.material as MeshStandardMaterial[];
+    return (this.heads[look] ??= { geometry: lookGeometry(this.geometry, look), materials: [body, lookMaterial(this.original, look)] });
+  }
+
+  /** Připraví hlavu předem, aby se obraz při výměně nezasekl. */
+  async prepare(look: LookName, compile: (object: Object3D) => Promise<void>): Promise<void> {
+    if (this.ready.has(look)) return;
+    const { mesh } = this;
+    const { geometry, materials } = this.head(look);
+    const preview = new SkinnedMesh(geometry, materials);
+    preview.receiveShadow = true;
+    preview.bind(mesh.skeleton, mesh.bindMatrix);
+    preview.add(...this.specs.clone().children);
+    await compile(preview);
+    this.ready.add(look);
+  }
+
   async wear(look: LookName, compile?: (object: Object3D) => Promise<void>): Promise<void> {
     this.wanted = look;
-    const { mesh } = this;
-    const geometry = lookGeometry(this.geometry, look);
-    const [body] = mesh.material as MeshStandardMaterial[];
-    const materials = [body, (this.heads[look] ??= lookMaterial(this.head, look))];
-    if (compile) {
-      const preview = new SkinnedMesh(geometry, materials);
-      preview.receiveShadow = true;
-      preview.bind(mesh.skeleton, mesh.bindMatrix);
-      preview.add(...this.specs.clone().children);
-      await compile(preview);
+    if (compile && !this.ready.has(look)) {
+      await this.prepare(look, compile);
       // mezitím si hráč vybral někoho jiného
       if (this.wanted !== look) return;
     }
-    if (mesh.geometry !== this.geometry) mesh.geometry.dispose();
-    mesh.geometry = geometry;
-    mesh.material = materials;
+    const { geometry, materials } = this.head(look);
+    this.mesh.geometry = geometry;
+    this.mesh.material = materials;
     this.specs.visible = look === 'fik';
+    this.ready.add(look);
   }
 }

@@ -12,7 +12,8 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   page.on('pageerror', (e) => check(`${mode} ${e.stack}`, false));
   const text = (id) => page.textContent(id);
   const visible = (id) => page.isVisible(id);
-  const pick = (value) => page.locator(`input[value="${value}"]`).check({ force: true });
+  const option = (value, side = 'players') => page.locator(`fieldset:not(#players, #guests) input[value="${value}"], #${side} input[value="${value}"]`);
+  const pick = (value, side) => option(value, side).check({ force: true });
   const swipe = async (x = width * 0.78) => {
     await page.mouse.move(x, height * 0.84);
     await page.mouse.down();
@@ -29,14 +30,14 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   };
   await page.goto(url);
   await page.locator('#start').waitFor();
-  const inside = await page.evaluate(() => ['title', 'spots', 'players', 'levels', 'rounds', 'start', 'news-open'].every((id) => {
+  const inside = () => page.evaluate(() => ['title', 'spots', 'players', 'guests', 'levels', 'rounds', 'start', 'more', 'news-open'].every((id) => {
     const r = document.getElementById(id).getBoundingClientRect();
     return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
   }));
-  check(`${mode}: menu se vejde na displej`, inside);
+  check(`${mode}: menu se vejde na displej`, (await inside()) && !(await visible('#guests')));
   await page.screenshot({ path: `shots/menu-${mode}-1.png` });
 
-  check(`${mode}: na výběr jsou čtyři hráči`, (await page.locator('#players input').count()) === 4 && await page.locator('input[value="cepa"]').isChecked());
+  check(`${mode}: na výběr jsou čtyři hráči`, (await page.locator('#players input').count()) === 4 && await option('cepa').isChecked());
   await pick('stanley');
   await pick('20');
   await page.click('#start');
@@ -86,18 +87,25 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   check(`${mode}: Esc v novinkách vrátí do menu`, (await visible('#setup')) && !(await visible('#news')));
 
   await pick('duel');
+  check(`${mode}: v souboji si hráče vybírá každá strana`, (await inside()) && (await visible('#guests')) && (await text('#players legend')) === 'Domácí');
+  await pick('tejdy');
+  await pick('fik', 'guests');
+  // sestavená hra stav neukazuje, tam se hráč nekontroluje
+  const playing = (look) => page.evaluate((look) => !window.basket || basket.shooter.look === look, look);
   await page.click('#start');
+  check(`${mode}: za domácí hraje jejich hráč`, await playing('tejdy'));
   check(`${mode}: souboj začínají domácí`, (await text('#shot')) === 'Domácí · hod 1 z 10' && (await text('#score')) === '0:0');
   await shots(1);
   await page.waitForFunction(() => document.getElementById('shot').textContent === 'Hosté · hod 1 z 10', null, { timeout: 9000 });
   await page.screenshot({ path: `shots/menu-${mode}-6.png` });
-  check(`${mode}: po hodu jsou na řadě hosté`, true);
+  check(`${mode}: po hodu jsou na řadě hosté se svým hráčem`, await playing('fik'));
   await page.keyboard.press('Escape');
   await page.click('#quit');
+  check(`${mode}: po ukončení je v hale zase hráč domácích`, await playing('tejdy'));
   await pick('unlimited');
   await pick('fik');
   await page.reload();
-  check(`${mode}: zvolený hráč se pamatuje`, await page.locator('input[value="fik"]').isChecked());
+  check(`${mode}: zvolený hráč se pamatuje`, await option('fik').isChecked());
   check(`${mode}: volba počtu hodů se pamatuje`, await page.locator('input[value="unlimited"]').isChecked());
 }));
 await browser.close();

@@ -41,7 +41,9 @@ const RECENT = 10;
 const BEST_KEY = 'basket.best.';
 const LEVEL_KEY = 'basket.level';
 const SPOT_KEY = 'basket.spot';
-const LOOK_KEY = 'basket.player';
+/** Hráč domácích (a všech her jednoho hráče) a hostů. */
+const LOOK_KEYS = ['basket.player', 'basket.guest'];
+const DEFAULT_LOOKS: LookName[] = ['cepa', 'stanley'];
 const ROUND_KEY = 'basket.round';
 const SOUND_KEY = 'basket.sound';
 const MUSIC_KEY = 'basket.music';
@@ -66,10 +68,10 @@ const PAGES = ['help', 'medals', 'settings', 'news'];
 
 const byId = (id: string) => document.getElementById(id)!;
 
-/** Naposledy zvolený hráč. */
-export function savedLook(): LookName {
-  const look = load(LOOK_KEY);
-  return look && look in LOOKS ? (look as LookName) : 'cepa';
+/** Naposledy zvolený hráč domácích (0), nebo hostů (1). */
+export function savedLook(side = 0): LookName {
+  const look = load(LOOK_KEYS[side]);
+  return look && look in LOOKS ? (look as LookName) : DEFAULT_LOOKS[side];
 }
 
 /** Nejdelší řada košů za sebou. */
@@ -120,7 +122,7 @@ export class Game {
   private kickScored = false;
   private level: Level = 'medium';
   private spotName: SpotName = 'free';
-  private look = savedLook();
+  private readonly looks = [savedLook(0), savedLook(1)];
   private modeName: ModeName = '10';
   private clock = 0;
   private readonly medals = new Medals();
@@ -133,8 +135,8 @@ export class Game {
   });
   private toasting = false;
 
-  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli, `onMusic` při změně nastavení hudby, `onLook` při výběru hráče. */
-  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void, onMusic: () => void, onLook: (look: LookName) => void) {
+  /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli, `onMusic` při změně nastavení hudby, `onLook`, když se v menu změní hráč, který se má ukázat. */
+  constructor(onStart: () => void, private readonly onPause: () => void, onQuit: () => void, private readonly onBoard: (state: BoardState) => void, onMusic: () => void, onLook: (look: LookName, away: boolean) => void) {
     const level = load(LEVEL_KEY);
     if (level && level in DIFFICULTIES) this.level = level as Level;
     const spot = load(SPOT_KEY);
@@ -143,14 +145,15 @@ export class Game {
     if (mode && mode in MODES) this.modeName = mode as ModeName;
     const labels = (all: Record<string, { label: string }>) => Object.fromEntries(Object.entries(all).map(([key, d]) => [key, d.label]));
     renderOptions('spots', SPOT_LABELS, this.spotName, (value) => save(SPOT_KEY, (this.spotName = value)));
-    renderOptions('players', labels(LOOKS) as Record<LookName, string>, this.look, (value) => {
-      save(LOOK_KEY, (this.look = value));
-      onLook(value);
-    });
+    ['players', 'guests'].forEach((id, side) => renderOptions(id, labels(LOOKS) as Record<LookName, string>, this.looks[side], (value) => {
+      save(LOOK_KEYS[side], (this.looks[side] = value));
+      onLook(value, side === 1);
+    }));
     renderOptions('levels', labels(DIFFICULTIES) as Record<Level, string>, this.level, (value) => save(LEVEL_KEY, (this.level = value)));
     renderOptions('rounds', labels(MODES) as Record<ModeName, string>, this.modeName, (value) => {
       save(ROUND_KEY, (this.modeName = value));
       this.describeMode();
+      onLook(this.looks[0], false);
     });
     this.describeMode();
     this.renderMedals();
@@ -286,6 +289,16 @@ export class Game {
   /** Na řadě jsou hosté. */
   get away(): boolean {
     return !!this.mode.duel && this.side === 1;
+  }
+
+  /** Hráč, který je na řadě. */
+  get look(): LookName {
+    return this.looks[+this.away];
+  }
+
+  /** Hráč hostů; null, když se nehraje souboj. */
+  get guest(): LookName | null {
+    return this.mode.duel ? this.looks[1] : null;
   }
 
   /** Souboj dvou hráčů, kteří se po každém hodu střídají. */
@@ -428,6 +441,9 @@ export class Game {
 
   private describeMode(): void {
     byId('mode-text').textContent = this.mode.text;
+    byId('setup').classList.toggle('duel', this.duel);
+    byId('guests').hidden = !this.duel;
+    byId('players').querySelector('legend')!.textContent = this.duel ? SIDES[0] : 'Hráč';
   }
 
   private render(): void {

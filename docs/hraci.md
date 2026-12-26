@@ -2,6 +2,8 @@
 
 Jak má který hráč vypadat a střílet, kde se to nastavuje a jak se to ladilo. Obecná stavba pohybu, gest a kopu je v `docs/animace.md`.
 
+V souboji má každá strana svého hráče: domácí stejného jako v ostatních hrách, hosté vlastního (`basket.guest`, na začátku Stanley). Obě strany si můžou vybrat i téhož. Hlava, dres a střela se mění při střídání (`dress` v `src/main.ts`), hlava hostů se připraví už na začátku hry, aby se obraz nezasekl.
+
 ## Vzhled
 
 ### Jak má kdo vypadat

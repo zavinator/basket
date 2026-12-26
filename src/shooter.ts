@@ -336,6 +336,11 @@ export class Shooter {
     return this.wardrobe.wear(look, compile);
   }
 
+  /** Připraví hlavu hráče, který teprve přijde na řadu. */
+  expect(look: LookName, compile: (object: Object3D) => Promise<void>): Promise<void> {
+    return this.wardrobe.prepare(look, compile);
+  }
+
   /** Jak zvolený hráč střílí tam, kde právě stojí. */
   private get own(): Style {
     if (this.depth) return jumper(this.look);

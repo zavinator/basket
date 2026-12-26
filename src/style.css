@@ -84,6 +84,8 @@ button:hover { background: #ffad61; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 button.quiet { padding: 10px 20px; font-size: 16px; color: #fff; background: #ffffff1f; }
 button.quiet:hover { background: #ffffff33; }
+/* v souboji má hráče každá strana, popisky jsou vedle voleb, aby menu nepřerostlo displej */
+#setup.duel :is(#players, #guests) legend { float: left; align-self: center; width: 58px; margin: 0; padding: 0; text-align: left; }
 #rounds { display: grid; grid-template-columns: repeat(3, 1fr); }
 #rounds legend { padding: 0; }
 #more { display: flex; justify-content: center; gap: 10px; margin: 12px 0; }
@@ -165,6 +167,7 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #more button { padding: 10px clamp(6px, 2.4vw, 20px); font-size: clamp(13px, 4vw, 16px); white-space: nowrap; }
   button.link { padding: 6px 0; font-size: 12px; white-space: nowrap; }
 }
+@media (max-height: 760px) and (min-height: 481px) { #setup.duel fieldset { margin-top: 8px; } }
 /* nízký telefon na výšku: menu se má vejít bez posouvání */
 @media (max-height: 700px) and (max-width: 480px) {
   #panel { padding: 6px; }
@@ -174,6 +177,8 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   fieldset { margin-top: 7px; }
   fieldset legend { margin-bottom: 3px; }
   #setup fieldset label { padding-block: 6px; }
+  #setup.duel fieldset { margin-top: 5px; }
+  #setup.duel :is(#players, #guests) { gap: 5px; }
   #start { padding-block: 11px; }
   #more { margin: 9px 0 6px; }
   #setup button.link { margin: 2px auto 0; }
@@ -194,9 +199,14 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #setup fieldset { margin: 6px 0 0; justify-self: start; justify-content: start; gap: 6px; }
   #setup legend { float: left; align-self: center; width: 68px; margin: 0; padding: 0; text-align: left; }
   #setup #spots, #setup #start { grid-column: 1; }
-  #setup #players, #setup #more { grid-column: 2; }
-  #setup #players { margin-left: 16px; }
+  #setup #players, #setup #guests, #setup #more { grid-column: 2; }
+  #setup #players, #setup #guests { margin-left: 16px; }
   #setup #players legend { width: auto; }
+  /* v souboji stojí hosté pod domácími a vedle obtížnosti */
+  #setup.duel { grid-auto-flow: dense; }
+  #setup.duel #levels { grid-column: 1; }
+  #setup.duel fieldset label { padding-inline: 8px; }
+  #setup.duel button.quiet { padding-inline: 11px; white-space: nowrap; }
   #rounds { grid-template-columns: repeat(7, auto); }
   #rounds label { padding: 6px 7px; font-size: 14px; }
   #panel #mode-text { margin: 6px auto; }
@@ -219,6 +229,11 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
 }
 @media (max-height: 480px) and (min-width: 560px) and (max-width: 640px) {
   #setup fieldset label { padding-inline: 7px; font-size: 14px; }
-  #setup #players { margin-left: 10px; }
+  #setup #players, #setup #guests { margin-left: 10px; }
+  #setup.duel fieldset { gap: 4px; }
+  #setup.duel fieldset label { padding-inline: 5px; }
+  #setup.duel legend { width: 64px; }
+  #setup.duel button.quiet { padding-inline: 8px; font-size: 14px; }
+  #setup.duel :is(#players, #guests) legend { width: 50px; }
   #setup button.quiet { padding-inline: 11px; font-size: 15px; white-space: nowrap; }
 }

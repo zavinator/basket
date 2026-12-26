@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3, type Object3D } from 'three';
 import './style.css';
 import { loadDetail, wantsDetail } from './detail';
 import { Clip } from './clip';
@@ -173,11 +173,17 @@ async function start(): Promise<void> {
     music.volume = game.volume;
     music.play(game.music && zoomed === null);
   };
+  const compile = (object: Object3D) => world.compile(object, rig.camera);
+  /** Oblékne hráče, který je na řadě. */
+  const dress = () => {
+    shooter.dress(game.away);
+    void shooter.wear(game.look, compile);
+  };
   /** V souboji jde po hodu na řadu druhý hráč; vymění se střihem. */
   const changePlayer = () => {
-    prepare();
     game.next();
-    shooter.dress(game.away);
+    dress();
+    prepare();
     rig.reset();
   };
   const game = new Game(() => {
@@ -191,22 +197,27 @@ async function start(): Promise<void> {
     if (!game.parrot) banish();
     greeted = darkened = false;
     shooter.hurry = game.hurry;
+    dress();
+    if (game.guest) void shooter.expect(game.guest, compile);
     shooter.place(game.spot.depth);
     world.aimLights(game.spot.depth);
     rig.three = game.spot.jump;
     replay.depth = game.spot.depth;
     prepare();
-    shooter.dress(game.away);
     rig.reset();
   }, () => {
     swipes.cancel();
     endCharge(true);
     endClip();
   }, () => {
-    prepare();
     shooter.dress(false);
+    void shooter.wear(savedLook());
+    prepare();
     guide.hide();
-  }, (state) => scoreboard.show(state), () => playMusic(), (look) => shooter.wear(look, (head) => world.compile(head, rig.camera)));
+  }, (state) => scoreboard.show(state), () => playMusic(), (look, away) => {
+    shooter.dress(away);
+    void shooter.wear(look, compile);
+  });
   const guide = new Guide(document.querySelector<HTMLCanvasElement>('#guide')!, kickButton, game.difficulty);
 
   /** Čas od klepnutí na nástěnku [s]; null, když se na ni kamera nedívá. */
