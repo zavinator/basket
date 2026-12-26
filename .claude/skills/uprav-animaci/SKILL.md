@@ -5,15 +5,15 @@ description: Upraví nebo přidá pohyb hráče - hod, čekání na míč, chyce
 
 # Úprava pohybu hráče
 
-Stavba hráče, místa, kde se co ladí, osvědčené postupy a slepé uličky jsou v `docs/animace.md`. Přečti ho jako první a nezkoušej znovu, co už nefungovalo.
+Stavba hráče, místa, kde se co ladí, osvědčené postupy a slepé uličky jsou v `docs/animace.md`. Přečti ho jako první a nezkoušej znovu, co už nefungovalo. Jak má střílet který hráč a jak se to ladí a schvaluje, je v `docs/hraci.md`.
 
 ## Postup
 
-1. **Natoč, jak to vypadá teď:** `node tools/film.mjs cekani|hod|kop|gesto:<název> [url] pred` a snímky si prohlédni. Teprve z nich pojmenuj, co je špatně: póza, načasování, nebo souhra těla a rukou. Pohyb, který působí strnule, má většinou špatné načasování, ne pózu.
+1. **Natoč, jak to vypadá teď:** `node tools/film.mjs cekani|hod|vyskok|kop|salut|gesto:<název> [url] pred [hráč]` a snímky si prohlédni. Teprve z nich pojmenuj, co je špatně: póza, načasování, nebo souhra těla a rukou. Pohyb, který působí strnule, má většinou špatné načasování, ne pózu.
 2. **Uprav co nejmenší místo** podle tabulky v dokumentaci. Dodrž, co se nesmí rozbít: vypuštění míče, shodu fáze 6 s fází 0 a délku gesta.
 3. **Natoč totéž znovu** se značkou `po` a porovnej filmy i vypsaná čísla. Skok nebo trhnutí nemá být výrazně větší než předtím.
 4. **Nové gesto:** přidej ho do `Move` a `MOVES` v `src/moves.ts`, přiřaď hláškám přes `moves` v `src/lines.ts` a doplň do seznamu v `tests/moves.test.ts`.
-5. **Ověř:** `npx tsc --noEmit`, `npm test` a jeden celý zápas `node tools/play.mjs`.
+5. **Ověř:** `npx tsc --noEmit`, `npm test` a jeden celý zápas `node tools/play.mjs`. Pohyb zkus i s levákem (hráč `tejdy`).
 6. **Doplň `docs/animace.md`,** když se ukázalo něco nového, hlavně co nepomohlo.
 
 ## Co říct uživateli

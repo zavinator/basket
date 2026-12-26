@@ -6,7 +6,7 @@ import { Game, reach, savedLook } from './game';
 import { Guide } from './guide';
 import { vibrateBasket, vibrateImpact } from './haptics';
 import { BEER, CORKBOARD, JERSEY } from './hall';
-import { aimKick, chargePower, KICK_FROM, MIN_HOLD } from './kick';
+import { aimKick, chargePower, MIN_HOLD } from './kick';
 import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
 import { jumpShot, LAST_HOLD, type JumpShot } from './jump';
 import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, offRim, reaction, remark, type Line } from './lines';
@@ -190,6 +190,7 @@ async function start(): Promise<void> {
     document.body.classList.toggle('lefty', game.lefty);
     if (!game.parrot) banish();
     greeted = darkened = false;
+    shooter.hurry = game.hurry;
     shooter.place(game.spot.depth);
     world.aimLights(game.spot.depth);
     rig.three = game.spot.jump;
@@ -377,7 +378,7 @@ async function start(): Promise<void> {
       return;
     }
     kick = chargePower(held);
-    launch = aimKick(kick, Math.random() - Math.random(), game.difficulty, game.spot);
+    launch = shooter.mirrored(aimKick(kick, Math.random() - Math.random(), game.difficulty, game.spot));
     shooter.releaseKick();
     game.kicked();
   };
@@ -513,7 +514,7 @@ async function start(): Promise<void> {
     shooter.incoming = route?.length === 1 ? sim.passLeft : null;
     const sinceRelease = shooter.update(dt);
     if (sinceRelease !== null && launch) {
-      sim.launch(kick === null ? jumped?.from ?? RELEASE : KICK_FROM.clone().setZ(KICK_FROM.z + game.spot.depth), launch);
+      sim.launch(kick === null ? jumped?.from ?? RELEASE : shooter.kickFrom, launch);
       if (kick !== null) sound?.kick(kick);
       sim.ball.quat.copy(shooter.ballQuat);
       previous.copy(sim.ball.pos);

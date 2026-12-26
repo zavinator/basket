@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Styly střelby</title>
+    <meta name="claude:search" content="Ukázka střelby trestného hodu čtyř basketbalistů ve 3D tělocvičně: Čépa, Stanley, Tejdy a Fík. Přepínají se hráči, pohledy a zpomalení, kamerou se dá otáčet tahem." />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div id="loading">
+      <h1>Styly střelby</h1>
+      <div id="loading-bar" role="progressbar" aria-label="Načítání" aria-valuemin="0" aria-valuemax="100"></div>
+      <p id="loading-text" role="status">Načítám…</p>
+    </div>
+    <div id="ui" hidden>
+      <div id="top">
+        <div id="views" role="group" aria-label="Pohled"></div>
+        <div id="speeds" role="group" aria-label="Rychlost"></div>
+        <p id="about"></p>
+      </div>
+      <div id="players" role="group" aria-label="Hráč"></div>
+    </div>
+    <script type="module" src="./viewer.ts"></script>
+  </body>
+</html>

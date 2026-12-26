@@ -1,24 +1,26 @@
 // Nafilmuje pohyb hráče po snímcích zboku, zepředu a z herní kamery a změří, jestli se nikde netrhne (vyžaduje běžící `npm run dev`).
-// node tools/film.mjs [hod|vyskok[:<jak dlouho se drží prst, s>]|cekani|kop|gesto:<název>] [url] [značka]
+// node tools/film.mjs [hod|vyskok[:<jak dlouho se drží prst, s>]|cekani|kop|salut|gesto:<název>] [url] [značka] [cepa|stanley|tejdy|fik]
 // Uloží shots/film-<značka>.jpg: řádky jsou pohledy, sloupce čas. Postup a srovnání dvou verzí popisuje docs/animace.md.
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const [what = 'cekani', url = 'http://localhost:5173', tag = what.replace(':', '-')] = process.argv.slice(2);
+const [what = 'cekani', url = 'http://localhost:5173', tag = what.replace(':', '-'), player = 'cepa'] = process.argv.slice(2);
 /** Rozestup snímků [s]; film jich má dvanáct. */
 const threes = what.startsWith('vyskok');
-const GAP = { hod: 0.19, cekani: 0.1, kop: 0.22 }[what] ?? 0.14;
+const GAP = { hod: 0.19, cekani: 0.1, kop: 0.22, salut: 0.38 }[what] ?? 0.14;
 const FRAMES = 12;
-const VIEWS = { bok: [2.6, 1.4, 4.2], zepredu: [-0.9, 1.5, 1.6], hra: null };
+// leváka je zboku vidět z druhé strany
+const VIEWS = { bok: [player === 'tejdy' ? -2.6 : 2.6, 1.4, 4.2], zepredu: [-0.9, 1.5, 1.6], hra: null };
 
 mkdirSync('shots', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const page = await browser.newPage({ viewport: { width: 220, height: 400 } });
 page.on('pageerror', (e) => console.log('pageerror', e.stack));
-await page.addInitScript((spot) => {
+await page.addInitScript(([spot, player]) => {
   ['replay', 'parrot'].forEach((key) => localStorage.setItem(`basket.${key}`, 'off'));
   localStorage.setItem('basket.spot', spot);
-}, threes ? 'three' : 'free');
+  localStorage.setItem('basket.player', player);
+}, [threes ? 'three' : 'free', player]);
 await page.goto(url);
 await page.click('#start', { timeout: 60000 });
 await page.evaluate(async (what) => {
@@ -74,7 +76,10 @@ await page.evaluate(async (what) => {
       step(dt);
     };
   } else if (what === 'gesto:hello') shooter.react('hello');
-  else if (what === 'kop') {
+  else if (what === 'salut') {
+    const { JERSEY } = await import('/src/hall.ts');
+    shooter.startSalute(sim.ball.pos.clone().copy(JERSEY));
+  } else if (what === 'kop') {
     shooter.startKick();
     go(0.4);
     shooter.releaseKick();
