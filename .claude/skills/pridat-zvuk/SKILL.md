@@ -33,7 +33,7 @@ python tools/voices.py check shots/voices/becko/say-*.wav
 
 - Délka: asi 1 s na dvě až tři slova a k tomu 0,3 až 0,5 s navíc, jinak bývá konec useknutý. Konec nikdy nedodělávej uměle, zní to roboticky. Když přepis komolí krátké slovo, přidej 0,2 s a zkus jiný `--seed`.
 - `check` vypíše, co rozumí přepis řeči. Vyřaď návrhy s jiným slovem nebo useknutým koncem; drobnosti jako „bečka“ místo „béčka“ rozhodne poslech.
-- Papoušek: `--voice mlady` nebo `--deeper`, volby jsou v tabulce v dokumentaci.
+- Papoušek: `--voice spravce`, schválený hlas správce.
 
 **Skutečné zvuky a smích:** nahrávky z Freesoundu jen s licencí CC0. Zapiš si autora a adresu. Smích zpoza dveří dělá příkaz `door`.
 
@@ -63,7 +63,7 @@ python tools/voices.py build
 | Co | Kam patří úsek |
 | --- | --- |
 | Hláška hráče | `src/lines.ts`: do pole podle příležitosti (`CALLS`, `ANY`, `SHORT`, `BEER_TALK`, `UNLUCKY`, `HOT`…) a pole musí být v `LINES`. Kdy zazní po hodu, určuje `remark`, smůlu a série hlídá `Mood`, jinak volání `say` v `src/main.ts`. |
-| Papoušek | `TAKES.parrot` v `src/sound.ts` a časy slov ve `WORDS` v `src/parrot.ts` |
+| Papoušek | `TAKES.parrot` v `src/sound.ts` a text, délka a časy slov v `SAYINGS` v `src/parrot.ts` |
 | Smích | `TAKES.laugh` v `src/sound.ts` |
 | Nový druh zvuku | nový soubor `sound_*.mp3`, typ `Clip`, `TAKES` a `VOLUME` v `src/sound.ts` |
 

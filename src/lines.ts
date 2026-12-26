@@ -106,9 +106,12 @@ export const LINES = [...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...LON
 const ALWAYS = [1, 0];
 const STRONG = [0.5, 0.35];
 const COMMON = [0.5, 0.2];
+/** Míč minul i obruč. */
+const WIDE = [0.7, 0.25];
 const BOUNCE = [0.25, 0.15];
 const chances = new Map([
   ...[CORNER, ...HOTTER, ...HOTTEST].map((line) => [line, ALWAYS] as const),
+  ...[AIRBALL, BRICK, ...ANY, ...SHORT, ...LONG].map((line) => [line, WIDE] as const),
   ...[...HOT, ...RELIEF, ...STREAK_LOST, DAMN, ...CLOSE].map((line) => [line, STRONG] as const),
 ]);
 /** `bounced`: míč se jen odrazil od obruče ven. */
@@ -127,7 +130,7 @@ export function offRim({ scored, touchedRim, touchedFront }: Pick<Simulation, 's
 }
 
 /** Hlášky se střídají; není-li dáno, kterou začít, je první náhodná. */
-export function inTurn(lines: Line[], next = Math.floor(Math.random() * lines.length)): () => Line {
+export function inTurn<T>(lines: T[], next = Math.floor(Math.random() * lines.length)): () => T {
   return () => lines[next++ % lines.length];
 }
 const nextShort = inTurn(SHORT);

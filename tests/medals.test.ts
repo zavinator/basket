@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { Medals, type ShotResult } from '../src/medals';
 
-const shot = (o: Partial<ShotResult> = {}): ShotResult => ({ scored: true, clean: false, bank: false, corner: false, airball: false, spin: false, ...o });
+const shot = (o: Partial<ShotResult> = {}): ShotResult => ({ scored: true, clean: false, bank: false, corner: false, airball: false, spin: false, dark: false, ...o });
 const ids = (m: { id: string }[]) => m.map((x) => x.id);
 
 it('série se počítají za sebou a každá medaile se dá získat jen jednou', () => {
@@ -48,6 +48,13 @@ it('zhasnutí a rozsvícení mají každé svou medaili, jen jednou a bez ohledu
   expect(ids(medals.lights(false, 'easy'))).toEqual(['dark']);
   expect(ids(medals.lights(true, 'easy'))).toEqual(['light']);
   expect([...medals.lights(false, 'hard'), ...medals.lights(true, 'hard')]).toEqual([]);
+});
+
+it('koš potmě má medaili, minutý hod ne', () => {
+  const medals = new Medals();
+  expect(ids(medals.record(shot({ scored: false, dark: true }), 'easy'))).toEqual([]);
+  expect(ids(medals.record(shot({ dark: true }), 'easy'))).toEqual(['first', 'darkin']);
+  expect(medals.record(shot({ dark: true }), 'easy')).toEqual([]);
 });
 
 it('za roh desky je medaile, i když koš nepadl', () => {

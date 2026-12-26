@@ -51,7 +51,8 @@ it('jak často hráč promluví nebo udělá jen gesto, závisí na tom, jak sil
   };
   for (const text of ['Do prdele, na roh desky!', 'To jsme si je dali!', 'Hotovej Michael Jordan!']) expect(shares(text)).toEqual([1, 0]);
   for (const text of ['Padá to tam samo!', 'Jó!', 'To je škoda!', 'Doprčic!', 'Né!']) expectShares(shares(text), 0.5, 0.35);
-  for (const text of ['Airball!', 'Já se na to…', 'To je tím míčem!', 'Tak jsem to chtěl!']) expectShares(shares(text), 0.5, 0.2);
+  for (const text of ['Airball!', 'Cihla!', 'Haluz!', 'Málo!', 'To je moc!']) expectShares(shares(text), 0.7, 0.25);
+  for (const text of ['Já se na to…', 'To je tím míčem!', 'Tak jsem to chtěl!']) expectShares(shares(text), 0.5, 0.2);
   for (const text of ['Málo!', 'Doprčic!']) expectShares(shares(text, true), 0.25, 0.15);
 });
 
@@ -106,6 +107,8 @@ it('zásah do rohu desky nebo těsně vedle něj má vlastní hlášku', () => {
   // horní hrana uprostřed ani boční hrana v půli výšky roh není
   expect(hit(0.4, 3.9).touchedCorner).toBe(false);
   expect(hit(0.85, 3.45).touchedCorner).toBe(false);
+  // ani místo mezi malým čtvercem a rohem desky
+  for (const [x, y] of [[0.3, 3.5], [0.65, 3.7], [-0.7, 3.15]]) expect(hit(x, y).touchedCorner, `${x} ${y}`).toBe(false);
 });
 
 it('stejnou hlášku dvakrát po sobě neřekne', () => {

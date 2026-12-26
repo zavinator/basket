@@ -38,6 +38,7 @@ export const MEDALS: Medal[] = [
   { id: 'kickin', tier: 'silver', mark: '⚽', name: 'Fotbalista', text: 'Dej koš nohou, stačí slabší kop' },
   { id: 'dark', tier: 'bronze', mark: '☾', name: 'Kdo zhasnul?', text: 'Zažij, jak správce Papoušek zhasne', anyLevel: true },
   { id: 'light', tier: 'bronze', mark: '☀', name: 'Budiž světlo', text: 'Zavolej na Papouška, ať rozsvítí', anyLevel: true },
+  { id: 'darkin', tier: 'silver', mark: '🦇', name: 'Netopýr', text: 'Dej koš potmě' },
   { id: 'airball', tier: 'bronze', mark: '💨', name: 'Airball', text: 'Netref ani desku, ani obruč', anyLevel: true },
   { id: 'corner', tier: 'bronze', mark: '◥', name: 'Na roh desky', text: 'Tref míčem roh desky', anyLevel: true },
   { id: 'beer', tier: 'bronze', mark: '🍺', name: 'Pivo', text: 'Najdi, čím se tu slaví výhra', anyLevel: true },
@@ -62,6 +63,8 @@ export interface ShotResult {
   airball: boolean;
   /** Hod s výraznou boční rotací. */
   spin: boolean;
+  /** V hale bylo zhasnuto. */
+  dark: boolean;
 }
 
 const KEY = 'basket.medals';
@@ -95,6 +98,7 @@ export class Medals {
     if (shot.scored) this.total++;
     const reached = [
       ...(shot.scored ? ['first'] : []),
+      ...(shot.scored && shot.dark ? ['darkin'] : []),
       ...(shot.corner ? ['corner'] : []),
       ...(shot.airball ? ['airball'] : []),
       ...(level === 'hard' && runs.streak >= 5 ? ['hard'] : []),

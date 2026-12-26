@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { Texture, Vector3 } from 'three';
-import { Parrot } from '../src/parrot';
+import { Parrot, SAYINGS } from '../src/parrot';
 import { GALLERY, HALL } from '../src/physics/constants';
 
 const player = new Vector3(0, 1, 4);
@@ -92,6 +92,25 @@ it('bez hry nepřiletí; na kliknutí mluví, ale neskáče si do řeči', () =>
   wait(2, true);
   parrot.talk();
   expect(said).toBe(2);
+});
+
+it('na kliknutí říká pořád totéž, sám od sebe střídá ostatní hlášky', () => {
+  const parrot = new Parrot(new Texture(), new Texture());
+  const said: number[] = [];
+  parrot.onTalk = (take) => said.push(take);
+  for (let visit = 0; visit < 6; visit++) {
+    while (!parrot.seated) parrot.update(1 / 20, player, true);
+    parrot.talk();
+    while (parrot.here) {
+      parrot.update(1 / 20, player, true);
+      if (!parrot.talking) parrot.tease();
+    }
+  }
+  expect(said.filter((_, i) => i % 2 === 0)).toEqual([0, 0, 0, 0, 0, 0]);
+  const own = said.filter((_, i) => i % 2);
+  expect([...own.slice(0, 3)].sort()).toEqual([1, 2, 3]);
+  expect(own.slice(3)).toEqual(own.slice(0, 3));
+  for (const { length, words } of SAYINGS) expect(words.flat().at(-1)).toBeLessThanOrEqual(length);
 });
 
 it('po vypnutí v menu hned zmizí a nezhasne', () => {

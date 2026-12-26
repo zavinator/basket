@@ -10,7 +10,7 @@ const TAKES: Record<Clip, [number, number][]> = {
   rim: [[0.14, 0.9], [1.7, 0.9], [3.18, 0.8], [4.54, 0.8], [5.91, 0.8]],
   board: [[0.05, 0.5]],
   net: [[1.62, 0.3], [4.14, 0.42]],
-  parrot: [[0, 0.8], [0.9, 0.75]],
+  parrot: [[0, 1.05], [1.15, 1.1], [2.35, 0.9], [3.35, 2.2]],
   shout: LINES.map((line) => line.take),
   laugh: [[0, 4.4], [4.5, 3.65], [8.25, 4.2]],
 };
@@ -105,7 +105,7 @@ export class Sound {
     this.play('net', ballSpeed * 1.3);
   }
 
-  /** „Hudry, hudry!“ */
+  /** Správce Papoušek řekne hlášku s daným pořadím. */
   parrot(take: number): void {
     this.play('parrot', LOUDEST, { index: take });
   }

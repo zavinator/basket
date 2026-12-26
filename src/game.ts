@@ -298,8 +298,8 @@ export class Game {
   }
 
   /** `aim` je hod tak, jak vyšel z tahu. */
-  record(sim: Simulation, aim: Launch, tooSlow: boolean): void {
-    const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, corner: !sim.scored && sim.touchedCorner, airball: !sim.scored && !sim.touchedHoop, spin: isSpun(aim) };
+  record(sim: Simulation, aim: Launch, tooSlow: boolean, dark: boolean): void {
+    const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, corner: !sim.scored && sim.touchedCorner, airball: !sim.scored && !sim.touchedHoop, spin: isSpun(aim), dark };
     this.results.push(shot.scored);
     this.offer.record(sim.scored);
     this.mood.record(sim.scored, this.offer.open && !this.hurry && !this.over);

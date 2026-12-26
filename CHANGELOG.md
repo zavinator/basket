@@ -2,6 +2,14 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 26. 12. 2026 11:11
+
+- Správce Papoušek má vlastní hlas a dvě nové hlášky
+- Nová medaile za koš potmě
+- Správce při odchodu zhasne poprvé vždy, potom už jen někdy
+- Velké minely hráč komentuje častěji
+- Hláška i medaile za roh desky platí jen pro opravdový zásah rohu
+
 ## 26. 12. 2026 0:32
 
 - Hráč má nová gesta: vrtí hlavou, plácne se do stehen, vyčítavě rozhodí ruce, nechá střeleckou ruku nahoře nebo pokrčí rameny jako Michael Jordan

@@ -30,6 +30,7 @@ ORIGINALS = os.path.join(HERE, 'voices', 'originals', 'hrac')
 VOICES = {
     'hrac': ('hrac.wav', 'Haló, správče, ještě hrajeme!'),
     'mlady': ('mlady.wav', 'Papoušku, rozsviť!'),
+    'spravce': ('spravce.wav', 'Zhasínejte na tom záchodě!'),
 }
 
 

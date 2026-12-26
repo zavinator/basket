@@ -3,6 +3,7 @@ import {
   PlaneGeometry, Quaternion, SphereGeometry, SplineCurve, TorusGeometry, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { inTurn } from './lines';
 import { GALLERY, HALL } from './physics/constants';
 
 // Správce haly pan Papoušek: ara, který občas přiletí na ochoz nad košem, chvíli kouká, jak se hází, a zase odletí.
@@ -18,12 +19,14 @@ const AGAIN = [60, 150] as const;
 const STAY = [14, 26] as const;
 /** O kolik odlet odloží, když ještě nic neřekl a čeká na další hod [s]. */
 const PATIENCE = 20;
-/** Jak dlouho drží bublina [s]. */
-const TALK = 1.6;
-/** Začátky a konce slov v jednotlivých nahrávkách `sound_parrot.mp3` [s]; při nich otevírá zobák. */
-const WORDS = [
-  [[0.02, 0.44], [0.49, 0.68]],
-  [[0.03, 0.46], [0.49, 0.67]],
+/** O kolik déle než hlas drží bublina [s]. */
+const LINGER = 0.6;
+/** Hlášky v pořadí nahrávek `sound_parrot.mp3`: délka a začátky a konce slov [s], při nich dvakrát otevře zobák. První říká na kliknutí. */
+export const SAYINGS = [
+  { text: 'Hudry, hudry!', length: 1.05, words: [[0.1, 0.63], [0.68, 0.97]] },
+  { text: 'Hudry, hudry!', length: 1.1, words: [[0.1, 0.7], [0.76, 1.05]] },
+  { text: 'Nedáš!', length: 0.9, words: [[0.1, 0.78]] },
+  { text: 'Zhasínejte na tom záchodě!', length: 2.2, words: [[0.26, 0.6], [0.6, 0.95], [1, 1.18], [1.25, 1.62], [1.62, 2.05]] },
 ];
 /** Průměrná rychlost letu [m/s] a počet mávnutí za vteřinu. */
 const SPEED = 3.6;
@@ -328,7 +331,7 @@ function frames(): BufferGeometry {
 
 export class Parrot {
   readonly root = new Group();
-  /** Zavolá se, když začne mluvit, s pořadím náhodně vybrané nahrávky. */
+  /** Zavolá se, když začne mluvit, s pořadím nahrávky. */
   onTalk: ((take: number) => void) | null = null;
   /** Zavolá se, když si sedne na ochoz. */
   onSeated: (() => void) | null = null;
@@ -352,7 +355,8 @@ export class Parrot {
   /** Čas od začátku hlášky [s]; null, když mlčí. */
   private spoken: number | null = null;
   /** Kterou nahrávkou právě mluví. */
-  private version = 0;
+  private saying = SAYINGS[0];
+  private readonly nextSaying = inTurn(SAYINGS.slice(1));
 
   private readonly torso = new Group();
   private readonly skull = new Group();
@@ -441,12 +445,22 @@ export class Parrot {
     return this.spoken !== null;
   }
 
-  /** Řekne svou hlášku, pokud zrovna nemluví. */
-  talk(): void {
+  /** Je právě slyšet; bublina drží o chvíli déle. */
+  get audible(): boolean {
+    return this.spoken !== null && this.spoken < this.saying.length;
+  }
+
+  /** Co právě říká, nebo řekl naposled. */
+  get text(): string {
+    return this.saying.text;
+  }
+
+  /** Na kliknutí řekne svou obvyklou hlášku, pokud zrovna nemluví. */
+  talk(saying = SAYINGS[0]): void {
     if (!this.here || this.talking) return;
     this.spoken = 0;
-    this.version = Math.floor(Math.random() * WORDS.length);
-    this.onTalk?.(this.version);
+    this.saying = saying;
+    this.onTalk?.(SAYINGS.indexOf(saying));
   }
 
   /** Hned zmizí a příště přiletí zase až za čas. */
@@ -457,17 +471,17 @@ export class Parrot {
     this.root.visible = false;
   }
 
-  /** Hráč právě hodil: v druhé půlce návštěvy ho jednou popíchne. */
+  /** Hráč právě hodil: v druhé půlce návštěvy ho jednou popíchne, pokaždé jinak. */
   tease(): void {
     if (this.state !== 'watching' || this.talking || this.chat === null || this.wait > this.chat) return;
     this.chat = null;
-    this.talk();
+    this.talk(this.nextSaying());
   }
 
   /** `watched` je míč; `invited` dovolí nový přílet. Hlas běží i při zpomaleném záběru normálně, podle `real`. */
   update(dt: number, watched: Vector3, invited: boolean, real = dt): void {
     // domluví, i když mezitím zmizel
-    if (this.spoken !== null && (this.spoken += real) > TALK) this.spoken = null;
+    if (this.spoken !== null && (this.spoken += real) > this.saying.length + LINGER) this.spoken = null;
     if (this.state === 'away') {
       if (!invited || (this.wait -= dt) > 0) return;
       this.arrive();
@@ -577,7 +591,7 @@ export class Parrot {
   /** Jak moc má otevřený zobák 0–1. */
   private voice(): number {
     if (this.spoken === null) return 0;
-    const word = WORDS[this.version].find(([from, to]) => this.spoken! > from && this.spoken! < to);
+    const word = this.saying.words.find(([from, to]) => this.spoken! > from && this.spoken! < to);
     return word ? Math.min(1, 0.45 + 0.75 * Math.abs(Math.sin(((this.spoken - word[0]) / (word[1] - word[0])) * 2 * Math.PI))) : 0.1;
   }
 

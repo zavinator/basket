@@ -58,8 +58,8 @@ export function acceleration(vel: Vector3, omega: Vector3, out: Vector3): Vector
   return out;
 }
 
-/** Jak daleko od obou hran desky má střed míče být, aby šlo o zásah do rohu [m]. */
-const CORNER = 0.28;
+/** Jak daleko od obou hran desky smí být střed míče, aby šlo o zásah do rohu [m]; míč pak roh skoro překryje. */
+const CORNER = 0.15;
 
 export class Simulation {
   readonly ball: Ball = { pos: new Vector3(), vel: new Vector3(), omega: new Vector3(), quat: new Quaternion() };

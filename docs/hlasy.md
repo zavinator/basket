@@ -1,10 +1,11 @@
 # Hlasy a smích
 
-Jak vznikly nahrávky `sound_shout.mp3` (hráč), `sound_parrot.mp3` („Hudry, hudry!“) a `sound_laugh.mp3` (smích správce) a jak přidat další. Licence jsou v `public/assets/LICENSES.md`.
+Jak vznikly nahrávky `sound_shout.mp3` (hráč), `sound_parrot.mp3` (správce Papoušek) a `sound_laugh.mp3` (smích správce) a jak přidat další. Licence jsou v `public/assets/LICENSES.md`.
 
 ## Co se osvědčilo
 
-- **Hlas s českou výslovností dělá model [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice)**, který napodobí krátkou předlohu. Předlohy jsou v `tools/voices/`: `hrac.wav` je schválený hlas hráče („hlas C“, rozčilený), `mlady.wav` druhý, vyšší. Obě vytvořil OmniVoice podle vzorku z modelu [Bark](https://github.com/suno-ai/bark).
+- **Hlas s českou výslovností dělá model [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice)**, který napodobí krátkou předlohu. Předlohy jsou v `tools/voices/`: `hrac.wav` je schválený hlas hráče („hlas C“, rozčilený), `mlady.wav` druhý, vyšší. Obě vytvořil OmniVoice podle vzorku z modelu [Bark](https://github.com/suno-ai/bark). `spravce.wav` je schválený hlas správce Papouška.
+- **Úplně nový hlas** umí OmniVoice vymyslet i bez předlohy: `generate` se místo `ref_audio` předá popis `instruct`, u správce `male, elderly, low pitch`. Pokaždé vyjde trochu jiný člověk, proto se jeden návrh uloží jako předloha a další hlášky se dělají podle něj.
 - **H musí být měkké.** Hlasy z bulharštiny, polštiny, ruštiny nebo slovinštiny (Piper) říkají „Chudry“. Maďarský hlas H má, ale česky vyslovuje jen přibližně.
 - **Nezpomalovat.** Hloubka získaná pomalejším přehráním zní nad `--deeper 1.1` divně; u verze 23 se proto část zpomalení vrací zpátky přes `--speed`.
 - **Křik nestačí napsat s vykřičníkem.** Rozhoduje předloha, která sama křičí, a úprava `--shout`.
@@ -40,7 +41,7 @@ V `tools/voices/originals/` jsou bezeztrátově (FLAC) všechny vybrané nahráv
 
 ## Papoušek a smích
 
-- **Papoušek:** nahrávky vybírá náhodně `Parrot.talk`. Nová potřebuje úsek v `TAKES.parrot` (`src/sound.ts`) a časy obou slov ve `WORDS` (`src/parrot.ts`), při kterých otevírá zobák. Do 1,6 s.
+- **Papoušek:** na kliknutí říká vždy první hlášku ze `SAYINGS` (`src/parrot.ts`), sám od sebe střídá ostatní. Nová tam potřebuje text, délku a časy slov, při kterých otevírá zobák, a úsek v `TAKES.parrot` (`src/sound.ts`). Soubor se skládá celý znovu: každý originál upravit `finish --shout 2.2` a výsledky v pořadí ze `SAYINGS` předat příkazu `pack`.
 - **Smích:** `python tools/voices.py door smich.mp3 hotovo.wav --start 1 --length 3.9` ho ztlumí, jako by zněl za dveřmi. Úsek patří do `TAKES.laugh`; hra vybírá náhodně, jen ne dvakrát po sobě tentýž.
 
 ## Použitá nastavení
@@ -96,10 +97,14 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Dobrý den, pane správče! | `--length 1.7 --seed 41 --count 8` | 7 |
 | Pane správče, dal bych si uzenku! | `--length 2.15 --seed 41 --count 8` | 2 |
 | Pane správče, jedno pivečko! | `--length 1.95 --seed 41 --count 8` | 3 |
-| Hudry, hudry! (25) | `--deeper 1.06 --length 0.75 --seed 279` | 2 |
-| Hudry, hudry! (28) | `--voice mlady --deeper 1.1 --length 0.75 --seed 280` | 2 |
+| Zhasínejte na tom záchodě! (správce) | `--voice spravce --length 2.3 --seed 401 --count 12` | 9 |
+| Nedáš! (správce) | `--voice spravce --length 1.1 --seed 403 --count 12` | 0 |
+| Hudry, hudry! (správce, na kliknutí) | `--voice spravce --length 1.3 --seed 405 --count 12` | 10 |
+| Hudry, hudry! (správce, sám od sebe) | `--voice spravce --length 1.6 --seed 406 --count 12` | 7 |
+| Hudry, hudry! (25, vyřazená) | `--deeper 1.06 --length 0.75 --seed 279` | 2 |
+| Hudry, hudry! (28, vyřazená) | `--voice mlady --deeper 1.1 --length 0.75 --seed 280` | 2 |
 
-Hráč se dokončil příkazem `finish` beze změn, papoušek s `--shout 2.2`. Originály `papousek/25` a `28` jsou před touto úpravou, `23` (vyřazená) a smích po ní.
+Hráč se dokončil příkazem `finish` beze změn, papoušek s `--shout 2.2`. Originály `papousek` jsou před touto úpravou, jen vyřazená `23` a smích po ní.
 
 | Smích | Zdroj | Úsek (`--start`, `--length`) |
 | --- | --- | --- |

@@ -172,7 +172,7 @@ async function start(): Promise<void> {
     rig.lefty = guide.lefty = game.lefty;
     document.body.classList.toggle('lefty', game.lefty);
     if (!game.parrot) banish();
-    greeted = false;
+    greeted = darkened = false;
     prepare();
     shooter.dress(game.away);
     rig.reset();
@@ -241,6 +241,8 @@ async function start(): Promise<void> {
   let greeted = false;
   let greet = false;
   parrot.onSeated = () => (greet = !greeted || Math.random() < 0.5);
+  /** Poprvé ve hře správce při odchodu zhasne vždy, pak jen někdy. */
+  let darkened = false;
   /** Kolik zbývá do zhasnutí [s]; null, když se zhasínat nemá. */
   let darkIn: number | null = null;
   const lightButton = document.getElementById('light')!;
@@ -252,7 +254,8 @@ async function start(): Promise<void> {
     game.lights(on);
   };
   parrot.onLeft = () => {
-    if (!game.parrot || !lamps.on) return;
+    if (!game.parrot || !lamps.on || (darkened && Math.random() < 0.5)) return;
+    darkened = true;
     darkIn = SWITCH_OFF[0] + Math.random() * (SWITCH_OFF[1] - SWITCH_OFF[0]);
   };
   lightButton.addEventListener('click', () => {
@@ -288,7 +291,7 @@ async function start(): Promise<void> {
   const updateSpeech = () => {
     const shout = speaking() ? call!.line.text : null;
     const at = shout ? rig.screen(shooter.crown) : parrot.talking ? rig.screen(parrot.head) : null;
-    speech.textContent = shout ?? 'Hudry, hudry!';
+    speech.textContent = shout ?? parrot.text;
     speech.hidden = !at || (!shout && (at.x < 0 || at.x > innerWidth || at.y < 0 || at.y > innerHeight));
     if (!at || speech.hidden) return;
     const half = speech.offsetWidth / 2;
@@ -523,13 +526,15 @@ async function start(): Promise<void> {
       }
     }
     if (kick === null && flying && judged === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
-      game.record(sim, aim!, tooSlow);
+      game.record(sim, aim!, tooSlow, !lamps.on);
       judged = 0;
       const length = reach(sim, aim!);
       const quiet = speaking() && !sim.touchedCorner;
       const special = quiet ? null : remark(sim, length, remarked) ?? game.mood.speak() ?? (replay.messy(sim) ? nextMessy() : null);
       const line = special ?? (quiet ? null : offRim(sim, length, replay.spatOut, remarked));
-      const reacts = line && reaction(line, !special && !replay.spatOut);
+      let reacts = line && reaction(line, !special && !replay.spatOut);
+      // správci do řeči neskočí, jen zagestikuluje; roh desky je silnější
+      if (reacts === 'aloud' && parrot.audible && !sim.touchedCorner) reacts = 'gesture';
       // přeruší-li volání na správce, světlo se rozsvítí po ní
       if (line && reacts === 'aloud') say((remarked = line), !!call?.light);
       // na čas není na gesta čas, míč se vrací hned
