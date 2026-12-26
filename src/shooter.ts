@@ -348,8 +348,13 @@ export class Shooter {
     return this.hurry ? hurried(style) : style;
   }
 
+  /** Jak daleko od osy koše stojí [m]. */
+  get side(): number {
+    return this.style.lefty ? -this.style.stand : this.style.stand;
+  }
+
   private get stand(): Vector3 {
-    return STAND.clone().setX(this.style.lefty ? -this.style.stand : this.style.stand);
+    return STAND.clone().setX(this.side);
   }
 
   /** Každá fáze podle stylu, jinak společná. */

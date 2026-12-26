@@ -970,6 +970,8 @@ interface CameraView extends Framing {
   label: string;
   /** Jak silně pohled sleduje letící míč. */
   track: number;
+  /** Poloha do strany se počítá od hráče, ne od osy koše; každý stojí trochu jinde. */
+  follows?: boolean;
   /** Záběry pro střelbu trojek, aby v nich byl hráč i vzdálenější koš. */
   three: Framing;
 }
@@ -987,11 +989,12 @@ export const CAMERA_VIEWS = {
   },
   shoulder: {
     label: 'Přes rameno',
-    landscape: [{ at: [0.5, 2.05, 6], look: [0, 2.45, 0], fov: 50 }, { at: [0.5, 2.15, 6], look: [0, 2.5, 0], fov: 42 }],
-    portrait: [{ at: [0.5, 2.05, 6.5], look: [0.05, 2.3, 0], fov: 60 }, { at: [0.45, 2.15, 6.3], look: [0.05, 2.5, 0], fov: 50 }],
+    follows: true,
+    landscape: [{ at: [0.5, 2.1, 6.6], look: [0, 2.25, 0], fov: 50 }, { at: [0.5, 2.15, 6.5], look: [0, 2.4, 0], fov: 42 }],
+    portrait: [{ at: [0.5, 2.05, 6.85], look: [0.05, 2.25, 0], fov: 60 }, { at: [0.5, 2.15, 6.75], look: [0.05, 2.4, 0], fov: 52 }],
     three: {
-      landscape: [{ at: [0.5, 2.05, 8.53], look: [0, 2.45, 0], fov: 46 }, { at: [0.5, 2.15, 8.53], look: [0, 2.5, 0], fov: 38 }],
-      portrait: [{ at: [0.5, 2.05, 9.03], look: [0.05, 2.3, 0], fov: 56 }, { at: [0.45, 2.15, 8.83], look: [0.05, 2.5, 0], fov: 46 }],
+      landscape: [{ at: [0.5, 2.1, 9.13], look: [0, 2.25, 0], fov: 48 }, { at: [0.5, 2.15, 9.03], look: [0, 2.4, 0], fov: 40 }],
+      portrait: [{ at: [0.5, 2.05, 9.38], look: [0.05, 2.25, 0], fov: 57 }, { at: [0.5, 2.15, 9.28], look: [0.05, 2.4, 0], fov: 49 }],
     },
     track: 0.3,
   },
@@ -1071,6 +1074,8 @@ export class CameraRig {
   three = false;
   /** Ukazatel tahu je vlevo. */
   lefty = false;
+  /** Kde stojí hráč. */
+  player: { readonly side: number } = { side: 0 };
   /** Předmět na zdi za tribunou, na který kamera najela. */
   private subject: Mounted | null = null;
 
@@ -1138,8 +1143,8 @@ export class CameraRig {
     const chosen: CameraView = CAMERA_VIEWS[this.name];
     const view = this.three ? chosen.three : chosen;
     const format = this.camera.aspect < 1 ? 'portrait' : 'landscape';
-    if (!this.lefty) return view[format];
-    return view.lefty?.[format] ?? (view[format].map(mirror) as [Shot, Shot]);
+    const shots = this.lefty ? view.lefty?.[format] ?? view[format].map(mirror) : view[format];
+    return (chosen.follows ? shots.map((s) => ({ ...s, at: [s.at[0] + this.player.side, s.at[1], s.at[2]] })) : shots) as [Shot, Shot];
   }
 
   reset(): void {

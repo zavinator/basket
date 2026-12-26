@@ -34,6 +34,7 @@ async function start(): Promise<void> {
   const [world] = await Promise.all([createScene(renderer), shooter.load()]);
   world.scene.add(shooter.root);
   const rig = new CameraRig();
+  rig.player = shooter;
   await step('Rozsvěcím', 0.85);
   const { camera } = rig;
   await world.prepare(camera);

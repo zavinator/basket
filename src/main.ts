@@ -60,6 +60,7 @@ async function start(): Promise<void> {
   const parrot = new Parrot(featherVane(), vest());
   scene.add(shooter.root, parrot.root);
   const rig = new CameraRig();
+  rig.player = shooter;
   await shooter.wear(savedLook());
   await step('Rozsvěcím', 0.8);
   await world.prepare(rig.camera);
