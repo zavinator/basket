@@ -3,15 +3,18 @@ import { reach } from '../src/game';
 import { DIFFICULTIES, RELEASE, swipeToLaunch } from '../src/input';
 import { LINES, Mood, offRim, reaction, remark, type Line } from '../src/lines';
 import { Simulation } from '../src/physics/simulation';
+import { evenly, pick, use } from '../src/variety';
 
+/** Hráč hlášku řekne nahlas. */
+const say = (line: Line | null) => (line ? use(line).text : '');
 /** Všechny hlášky, které po takovém hodu můžou zaznít; `length` je délka tahu vůči ideální. */
-function said(length: number, side = 0, last: Line | null = null): string[] {
+function said(length: number, side = 0): string[] {
   const aim = swipeToLaunch({ x: 0, y: 0 }, { x: Math.sin(side) * length * 340, y: -Math.cos(side) * length * 340 }, 1000, DIFFICULTIES.medium)!;
   const sim = new Simulation();
   sim.launch(RELEASE, aim);
   while (!sim.scored && !sim.floorHits) sim.step();
   const all = new Set<string>();
-  for (let i = 0; i < 200; i++) all.add(remark(sim, reach(sim, aim), last)?.text ?? '');
+  for (let i = 0; i < 200; i++) all.add(say(remark(sim, reach(sim, aim))));
   return [...all].sort();
 }
 
@@ -32,7 +35,7 @@ it('minutou obruč hráč okomentuje podle toho, jak hod dopadl', () => {
   let last: Line | null = null;
   // ozve se po každém takovém hodu, pokaždé jinak
   for (let i = 0; i < 200; i++) {
-    const line: Line = remark(board, null, last)!;
+    const line: Line = use(remark(board, null)!);
     expect(line).not.toBe(last);
     all.add((last = line).text);
   }
@@ -62,7 +65,7 @@ it('odraz od obruče ven má hlášku podle toho, jestli byl krátký, nebo dlou
     const sim = new Simulation();
     sim.launch(RELEASE, aim);
     while (!sim.scored && !sim.floorHits) sim.step();
-    return { front: sim.touchedFront, rim: sim.touchedRim, scored: sim.scored, said: Array.from({ length: 300 }, () => offRim(sim, reach(sim, aim), false, null)?.text ?? '') };
+    return { front: sim.touchedFront, rim: sim.touchedRim, scored: sim.scored, said: Array.from({ length: 300 }, () => say(offRim(sim, reach(sim, aim), false))) };
   };
   const short = lines(0.9);
   expect([short.front, short.scored]).toEqual([true, false]);
@@ -80,7 +83,7 @@ it('míč, který na obruči zatancoval a vypadl, hráč okomentuje pokaždé ji
   const all = new Set<string>();
   let last: Line | null = null;
   for (let i = 0; i < 12; i++) {
-    const line: Line = offRim(sim, 'short', true, last)!;
+    const line: Line = use(offRim(sim, 'short', true)!);
     expect(line).not.toBe(last);
     all.add((last = line).text);
   }
@@ -98,11 +101,11 @@ it('zásah do rohu desky nebo těsně vedle něj má vlastní hlášku', () => {
   for (const [x, y] of [[0.85, 3.9], [-0.95, 4], [0.8, 3], [-0.85, 2.95]]) {
     const sim = hit(x, y);
     expect(sim.touchedBoard).toBe(true);
-    const line = remark(sim, null, null)!;
+    const line = remark(sim, null)!;
     expect(line.text).toBe('Do prdele, na roh desky!');
     // ozve se vždy, i podruhé za sebou a když se míč pak dotkl obruče, jen ne po koši
-    expect(remark({ ...sim, touchedRim: true }, null, line)).toBe(line);
-    expect(remark({ ...sim, scored: true }, null, null)).toBe(null);
+    expect(remark({ ...sim, touchedRim: true }, null)).toBe(line);
+    expect(remark({ ...sim, scored: true }, null)).toBe(null);
   }
   // horní hrana uprostřed ani boční hrana v půli výšky roh není
   expect(hit(0.4, 3.9).touchedCorner).toBe(false);
@@ -111,9 +114,27 @@ it('zásah do rohu desky nebo těsně vedle něj má vlastní hlášku', () => {
   for (const [x, y] of [[0.3, 3.5], [0.65, 3.7], [-0.7, 3.15]]) expect(hit(x, y).touchedCorner, `${x} ${y}`).toBe(false);
 });
 
-it('stejnou hlášku dvakrát po sobě neřekne', () => {
-  const fluke = LINES.find((line) => line.text === 'Haluz!')!;
-  expect(said(0.5, 0, fluke)).not.toContain('Haluz!');
+it('stejnou hlášku nezopakuje hned, ani když přijde z jiné příležitosti nebo se mezitím jen chystal něco říct', () => {
+  const rim = { scored: false, touchedRim: true, touchedFront: false };
+  const wide = { scored: false, touchedRim: false, touchedBoard: false, touchedCorner: false };
+  let last: Line | null = null;
+  for (let i = 0; i < 600; i++) {
+    const line: Line = [() => offRim(rim, null, false), () => offRim(rim, 'long', false), () => offRim(rim, null, true), () => remark(wide, 'long')][Math.floor(Math.random() * 4)]()!;
+    // jen část hlášek opravdu zazní
+    if (Math.random() < 0.6) continue;
+    expect(line).not.toBe(last);
+    last = use(line);
+  }
+});
+
+it('výběr se dostane na všechny možnosti a každou nechá odpočinout', () => {
+  const options = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const order = Array.from({ length: 600 }, () => use(pick(options)));
+  order.forEach((item, i) => expect(order.slice(Math.max(0, i - 4), i)).not.toContain(item));
+  for (const item of options) expect(order.filter((o) => o === item).length).toBeGreaterThan(70);
+  // poloviční šance nevyjde víc než dvakrát za sebou stejně
+  const roll = evenly();
+  expect(Array.from({ length: 300 }, () => (roll() < 0.5 ? 'A' : 'N')).join('')).not.toMatch(/AAA|NNN/);
 });
 
 const FED_UP = ['Já se na to…', 'To snad není možný!'];
@@ -146,7 +167,7 @@ it('stížnost, kterou předběhla jiná hláška, počká na další minutý ho
 
 it('sérii hráč oslaví třetím, pátým, desátým a pak každým pátým košem', () => {
   const mood = new Mood();
-  const cheers = Array.from({ length: 20 }, () => (mood.record(true, false), mood.speak()?.text));
+  const cheers = Array.from({ length: 20 }, () => (mood.record(true, false), say(mood.speak())));
   expect(cheers.flatMap((text, i) => (text ? [i + 1] : []))).toEqual([3, 5, 10, 15, 20]);
   expect(['Jó, to je bomba!', 'Padá to tam samo!', 'Dneska mi to lepí!', 'Krása střídá nádheru!']).toContain(cheers[2]);
   expect(['To může hrát koza s prasetem!', 'To bych dal i po pěti pivech!', 'To jsme si je dali!']).toContain(cheers[4]);

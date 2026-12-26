@@ -1,5 +1,6 @@
 import type { Move } from './moves';
 import type { Simulation } from './physics/simulation';
+import { evenly, pick } from './variety';
 
 /** Co hráč říká: text do bubliny a úsek nahrávky `sound_shout.mp3` [začátek, délka v sekundách]. */
 export interface Line {
@@ -31,12 +32,12 @@ const ANY: Line[] = [
   { text: 'Ježišmarja!', take: [15.1, 1.1], moves: ['head', 'slap'] },
 ];
 const SHORT: Line[] = [
-  { text: 'Das ist wenig!', take: [16.3, 1.25], moves: ['wave'] },
+  { text: 'Das ist wenig!', take: [16.3, 1.25], moves: ['wave', 'shrug'] },
   { text: 'To je málo!', take: [17.65, 0.95], moves: ['wave', 'no'] },
-  { text: 'Málo!', take: [18.7, 0.95], moves: ['wave'] },
+  { text: 'Málo!', take: [18.7, 0.95], moves: ['wave', 'no'] },
 ];
 const LONG: Line[] = [
-  { text: 'Moc!', take: [19.75, 0.75], moves: ['wave'] },
+  { text: 'Moc!', take: [19.75, 0.75], moves: ['wave', 'no'] },
   { text: 'To je moc!', take: [20.6, 1], moves: ['wave', 'no'] },
 ];
 /** Míč se odrazil od obruče ven. */
@@ -114,30 +115,28 @@ const chances = new Map([
   ...[AIRBALL, BRICK, ...ANY, ...SHORT, ...LONG].map((line) => [line, WIDE] as const),
   ...[...HOT, ...RELIEF, ...STREAK_LOST, DAMN, ...CLOSE].map((line) => [line, STRONG] as const),
 ]);
+/** Každá četnost má vlastní rovnoměrné losování, aby hráč chvíli nemluvil pořád a chvíli vůbec. */
+const rolls = new Map([ALWAYS, STRONG, COMMON, WIDE, BOUNCE].map((chance) => [chance, evenly()]));
 /** `bounced`: míč se jen odrazil od obruče ven. */
 export function reaction(line: Line, bounced: boolean): 'aloud' | 'gesture' | null {
-  const [aloud, gesture] = bounced ? BOUNCE : (chances.get(line) ?? COMMON);
-  const roll = Math.random();
+  const chance = bounced ? BOUNCE : (chances.get(line) ?? COMMON);
+  const [aloud, gesture] = chance;
+  const roll = rolls.get(chance)!();
   return roll < aloud ? 'aloud' : roll < aloud + gesture ? 'gesture' : null;
 }
 
 /** Míč se odrazil od obruče ven, od přední obroučky byl krátký. `spatOut`: předtím na obruči zatancoval. */
-export function offRim({ scored, touchedRim, touchedFront }: Pick<Simulation, 'scored' | 'touchedRim' | 'touchedFront'>, length: Reach, spatOut: boolean, last: Line | null): Line | null {
+export function offRim({ scored, touchedRim, touchedFront }: Pick<Simulation, 'scored' | 'touchedRim' | 'touchedFront'>, length: Reach, spatOut: boolean): Line | null {
   if (scored || !touchedRim) return null;
-  const next = spatOut ? nextSpatOut : touchedFront ? nextShort : length === 'long' ? nextLong : nextClose;
-  const line = next();
-  return line === last ? next() : line;
+  const close = [...CLOSE, DAMN];
+  return pick(spatOut ? [...close, ...STREAK_LOST] : touchedFront ? SHORT : length === 'long' ? [...close, ...LONG] : close);
 }
 
 /** Hlášky se střídají; není-li dáno, kterou začít, je první náhodná. */
 export function inTurn<T>(lines: T[], next = Math.floor(Math.random() * lines.length)): () => T {
   return () => lines[next++ % lines.length];
 }
-const nextShort = inTurn(SHORT);
-const nextClose = inTurn([...CLOSE, DAMN]);
-const nextLong = inTurn([...CLOSE, DAMN, ...LONG]);
-const nextSpatOut = inTurn([...CLOSE, DAMN, ...STREAK_LOST]);
-const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN], RELIEF, HOT, HOTTER, HOTTEST].map((lines) => inTurn(lines));
+const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN], RELIEF, HOT, HOTTER, HOTTEST].map((lines) => () => pick(lines));
 
 /** Série košů a minutých hodů jednoho hráče a co k nim má na jazyku. */
 export class Mood {
@@ -173,12 +172,11 @@ export class Mood {
   }
 }
 
-/** Čím hráč okomentuje hod, který minul i obruč nebo trefil roh desky; obecnou hlášku dvakrát po sobě neřekne. */
-export function remark({ scored, touchedRim, touchedBoard, touchedCorner }: Pick<Simulation, 'scored' | 'touchedRim' | 'touchedBoard' | 'touchedCorner'>, length: Reach, last: Line | null): Line | null {
+/** Čím hráč okomentuje hod, který minul i obruč nebo trefil roh desky. */
+export function remark({ scored, touchedRim, touchedBoard, touchedCorner }: Pick<Simulation, 'scored' | 'touchedRim' | 'touchedBoard' | 'touchedCorner'>, length: Reach): Line | null {
   if (scored) return null;
   // roh desky je vzácný a je za něj medaile, ozve se proto vždy
   if (touchedCorner) return CORNER;
   if (touchedRim) return null;
-  const options = [...ANY, touchedBoard ? BRICK : AIRBALL, ...(length === 'short' ? SHORT : length === 'long' ? LONG : [])].filter((line) => line !== last);
-  return options[Math.floor(Math.random() * options.length)];
+  return pick([...ANY, touchedBoard ? BRICK : AIRBALL, ...(length === 'short' ? SHORT : length === 'long' ? LONG : [])]);
 }

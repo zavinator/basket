@@ -1,3 +1,4 @@
+import { followBack } from './back';
 import { DIFFICULTIES, isSpun, SPOTS, type Difficulty, type Level, type Spot, type SpotName } from './input';
 import { canVibrate } from './haptics';
 import { beatZone, type JumpShot } from './jump';
@@ -117,6 +118,10 @@ export class Game {
   /** Naposledy zobrazený stav tabule. */
   private shown = '';
   private readonly toasts: Award[] = [];
+  private readonly moved = followBack(() => (this.playing ? (this.paused ? 1 : 2) : this.page ? 1 : 0), () => {
+    if (this.active) this.pause(true);
+    else byId(this.playing ? 'quit' : `${this.page}-close`).click();
+  });
   private toasting = false;
 
   /** `onPause` se volá před pauzou, `onQuit`, když hráč kolo ukončí; `onBoard` při každé změně údajů na tabuli, `onMusic` při změně nastavení hudby. */
@@ -151,6 +156,7 @@ export class Game {
       byId('hint').textContent = this.spot.jump ? JUMP_HINT : HINT;
       this.showHint();
       this.render();
+      this.moved();
       onStart();
     });
     byId('vibrations').hidden = !canVibrate;
@@ -176,8 +182,7 @@ export class Game {
     byId('resume').addEventListener('click', () => this.pause(false));
     addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || e.repeat) return;
-      const open = PAGES.find((id) => !byId(id).hidden);
-      if (open) byId(`${open}-close`).click();
+      if (this.page) byId(`${this.page}-close`).click();
       else if (this.playing) this.pause(!this.paused);
     });
     byId('quit').addEventListener('click', () => {
@@ -193,6 +198,7 @@ export class Game {
         byId(`${id}-${open ? 'open' : 'close'}`).addEventListener('click', () => {
           byId(id).hidden = !open;
           byId('setup').hidden = open;
+          this.moved();
         });
       }
     }
@@ -203,6 +209,11 @@ export class Game {
     return this.playing && !this.paused;
   }
 
+  /** Otevřená stránka z menu. */
+  private get page(): string | undefined {
+    return PAGES.find((id) => !byId(id).hidden);
+  }
+
   private pause(on: boolean): void {
     if (on) this.onPause();
     this.paused = on;
@@ -211,6 +222,7 @@ export class Game {
     byId('setup').hidden = on;
     byId('panel').hidden = !on;
     if (on) byId('resume').focus();
+    this.moved();
   }
 
   get difficulty(): Difficulty {
@@ -245,6 +257,7 @@ export class Game {
   ready(): void {
     byId('loading').hidden = true;
     byId('setup').hidden = false;
+    this.moved();
   }
 
   /** Posune čas kola. */
@@ -394,6 +407,7 @@ export class Game {
     byId('start').textContent = button;
     byId('hud').hidden = true;
     byId('panel').hidden = false;
+    this.moved();
   }
 
   private describeMode(): void {

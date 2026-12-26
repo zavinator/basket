@@ -42,7 +42,8 @@ V `tools/voices/originals/` jsou bezeztrátově (FLAC) všechny vybrané nahráv
 ## Papoušek a smích
 
 - **Papoušek:** na kliknutí říká vždy první hlášku ze `SAYINGS` (`src/parrot.ts`), sám od sebe střídá ostatní. Nová tam potřebuje text, délku a časy slov, při kterých otevírá zobák, a úsek v `TAKES.parrot` (`src/sound.ts`). Soubor se skládá celý znovu: každý originál upravit `finish --shout 2.2` a výsledky v pořadí ze `SAYINGS` předat příkazu `pack`.
-- **Smích:** `python tools/voices.py door smich.mp3 hotovo.wav --start 1 --length 3.9` ho ztlumí, jako by zněl za dveřmi. Úsek patří do `TAKES.laugh`; hra vybírá náhodně, jen ne dvakrát po sobě tentýž.
+- **Smích:** `python tools/voices.py door smich.mp3 hotovo.wav --start 1 --length 3.9` ho ztlumí, jako by zněl za dveřmi. Úsek patří do `TAKES.laugh`; hra vybírá náhodně, jen ne dvakrát po sobě tentýž. Když do něj hráč něco zavolá, smích se ztiší, aby hlášku nepřehlušil.
+- **Výběr hlášek a gest** dělá `pick` ze `src/variety.ts`: losuje z té třetiny možností, které nezazněly nejdéle. Pořadí je společné pro všechny příležitosti a počítá se jen to, co opravdu zaznělo nebo co hráč naznačil gestem (`use`).
 
 ## Použitá nastavení
 

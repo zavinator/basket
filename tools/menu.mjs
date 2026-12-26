@@ -49,6 +49,13 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   await page.screenshot({ path: `shots/menu-${mode}-5.png` });
   await page.keyboard.press('Escape');
   check(`${mode}: druhý Esc hru obnoví`, !(await visible('#panel')));
+  await page.evaluate(() => history.back());
+  await page.locator('#pause').waitFor();
+  await page.evaluate(() => history.back());
+  await page.locator('#setup').waitFor();
+  check(`${mode}: Zpět vede ze hry do pauzy a z ní do menu`, !(await visible('#hud')));
+  await page.click('#start');
+  await swipe();
   await page.click('#menu');
   await page.click('#quit');
   check(`${mode}: přerušení za letu vrátí do menu`, (await visible('#panel')) && !(await visible('#hud')));

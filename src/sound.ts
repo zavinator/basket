@@ -81,6 +81,8 @@ export class Sound {
   private laughed = -1;
   /** Hlasitost poslední hlášky hráče. */
   private voice: GainNode | null = null;
+  /** Hlasitost posledního správcova smíchu. */
+  private laughter: GainNode | null = null;
 
   private readonly output: AudioNode;
 
@@ -110,17 +112,25 @@ export class Sound {
     this.play('parrot', LOUDEST, { index: take });
   }
 
-  /** Hráč něco zavolá; nedořečenou hlášku tím přeruší. */
+  /** Hráč něco zavolá; nedořečenou hlášku tím přeruší a správcův smích překřičí. */
   shout(line: Line): void {
     this.voice?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+    this.hush(0.2);
     this.voice = this.play('shout', LOUDEST, { index: LINES.indexOf(line) });
   }
 
   /** Správce se za dveřmi zasměje, pokaždé jinak než minule. */
   laugh(): void {
+    this.hush(0);
     const others = this.takes.laugh.map((_, i) => i).filter((i) => i !== this.laughed);
     this.laughed = others[Math.floor(Math.random() * others.length)];
-    this.play('laugh', LOUDEST, { index: this.laughed, delay: 1 });
+    this.laughter = this.play('laugh', LOUDEST, { index: this.laughed, delay: 1 });
+  }
+
+  /** Ztlumí smích na podíl jeho hlasitosti, i když teprve má začít. */
+  private hush(share: number): void {
+    const now = this.ctx.currentTime;
+    this.laughter?.gain.cancelScheduledValues(now).setTargetAtTime(VOLUME.laugh * share, now, 0.08);
   }
 
   /** Cvaknutí jističe a při rozsvěcení ťukání startérů. */
@@ -161,7 +171,8 @@ export class Sound {
     const { ctx } = this;
     const now = ctx.currentTime + delay;
     const level = VOLUME[clip] * Math.min(1, speed / LOUDEST) ** 1.2;
-    if (level < 0.015 || now - (this.last.get(clip) ?? -1) < GAP) return null;
+    // hláška má bublinu, takže zazní vždycky
+    if (level < 0.015 || (!VOICES.has(clip) && now - (this.last.get(clip) ?? -1) < GAP)) return null;
     this.last.set(clip, now);
 
     const options = this.takes[clip];
@@ -170,6 +181,8 @@ export class Sound {
     source.buffer = take;
     source.playbackRate.value = 0.96 + Math.random() * 0.08;
     const gain = ctx.createGain();
+    // hlasitost platí hned, aby ji `hush` mohl ztlumit, i když zvuk teprve začne
+    gain.gain.value = level;
     gain.gain.setValueAtTime(level, now);
     if (!VOICES.has(clip)) {
       gain.gain.setValueAtTime(level, now + take.duration * 0.6);

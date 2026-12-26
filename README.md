@@ -42,6 +42,8 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/bench.ts` | věci hráče na lavici: ručník a taška |
 | `src/silhouettes.ts` | siluety sportovců a kresba plakátu obkreslené z fotografií |
 | `src/progress.ts` | ukazatel načítání |
+| `src/back.ts` | tlačítko Zpět: ze hry do pauzy, z pauzy do menu |
+| `src/variety.ts` | výběr hlášek a gest tak, aby se neopakovaly |
 | `src/haptics.ts` | vibrace telefonu při nárazu do koše |
 | `src/offline.ts`, `public/sw.js` | hraní bez internetu a přechod na novou verzi |
 | `src/changelog.ts` | verze a seznam změn v menu, čte `CHANGELOG.md` |
