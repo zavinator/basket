@@ -2,6 +2,13 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 26. 12. 2026 20:44
+
+- Hod začíná jen u panelu s kuželem, tah jinde na displeji už nehodí
+- Prst nebo palec opřený jinde na displeji hodu nepřekáží
+- Trojky na telefonu: kroužek výskoku i načasování se řídí přesně podle prstu, bez zpoždění displeje
+- Na telefonu na výšku je při pohledu z tribuny, od lavičky i od koše vidět hráč i koš
+
 ## 26. 12. 2026 19:25
 
 - Tlačítko Zpět na telefonu hru hned nezavře: ze hry vede do pauzy a z pauzy do menu

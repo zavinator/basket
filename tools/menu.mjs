@@ -75,7 +75,7 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   check(`${mode}: po ukončení výsledek „${await text('#title')}“, „${await text('#text')}“`, (await text('#text')).includes('Nejdelší série'));
   await page.screenshot({ path: `shots/menu-${mode}-4.png` });
   await page.click('#news-open');
-  check(`${mode}: novinky ukazují posledních pět vydání`, (await page.locator('#news-list h2').count()) === 5);
+  check(`${mode}: novinky ukazují poslední tři vydání`, (await page.locator('#news-list h2').count()) === 3);
   check(`${mode}: autor a zdrojový kód jsou u novinek`, await page.evaluate(() => {
     const r = document.getElementById('author').getBoundingClientRect();
     return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight;
