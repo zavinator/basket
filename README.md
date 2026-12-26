@@ -39,7 +39,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/shooter.ts`, `src/moves.ts`, `src/skeleton.ts` | pohyb střelce, gesta po hodu, inverzní kinematika; návod je v `docs/animace.md` |
 | `src/styles.ts` | čím se liší střela jednotlivých hráčů; návod je v `docs/hraci.md` |
 | `src/skin.ts` | kůže, úplet a oči hráče |
-| `src/looks.ts` | hráči na výběr: vlasy, vousy a brýle |
+| `src/looks.ts` | hráči na výběr: vlasy, vousy a brýle; návod je v `docs/hraci.md` |
 | `src/hall.ts` | tvar nehybné haly, zářivky, odrazivost ploch |
 | `src/bench.ts` | věci hráče na lavici: ručník a taška |
 | `src/silhouettes.ts` | siluety sportovců a kresba plakátu obkreslené z fotografií |
@@ -68,7 +68,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 - **Chování koše a míče:** `src/physics/constants.ts`. Testy zapisují mapu úspěšnosti (rychlost × směr) do `shots/map*.txt`.
 - **Hala:** po změně `src/hall.ts` spusťte `npm run bake` (asi minutu), jinak osvětlení neodpovídá geometrii a hlídá to test. Světlo lamp a oken se ukládá zvlášť, aby šlo okna ztlumit podle denní doby. Stínění koutů i odražené světlo jsou už v tomto výpočtu, ambient occlusion v obraze proto nic viditelného nepřidá. Barvy materiálů jsou v `hallMaterials` v `src/scene.ts`.
 - **Výkon:** na telefonu hra běží nejvýš na 60 FPS, aby se nezahřál a nezpomalil. Odraz v podlaze se kreslí jen pro tu část obrazu, kde je podlaha, a záře se přičítá až ve výstupním shaderu. Hra začíná na plné kvalitě a při nízkém FPS nebo pár vteřinách škubání přechází na úspornější stupeň z tabulky `LEVELS` v `src/scene.ts`: nejdřív kreslí odraz a stíny jen každý druhý snímek, pak ubírá rozlišení, záři a vyhlazení hran. Po 10 s plynulého běhu zkusí stupeň zpět a poslední stupeň si pamatuje. Na plné kvalitě po 3 s dotáhne textury z `public/assets/hi/` (počítač, telefon s velkou pamětí). Čas grafické karty na snímek měří `node tools/gpu.mjs`.
-- **Hráči:** všichni mají stejný model, liší se hlavou a střelou. Střelu mění `src/styles.ts`, jak má kdo střílet a jak se to ladí, je v `docs/hraci.md`; na úspěšnost nemá vliv. `src/looks.ts` posouvá její body (`reshape`) a vlasy a vousy dokresluje do textury v shaderu (`MAPS`); žádné skutečné vlasy, aby hra nezpomalila. Navíc má jen Fík brýle. Medaile za hráče jsou v `src/medals.ts`.
+- **Hráči:** všichni mají stejný model, liší se hlavou a střelou. Střelu mění `src/styles.ts`, jak má kdo vypadat a střílet a jak se to ladí, je v `docs/hraci.md`; na úspěšnost nemá vliv. `src/looks.ts` posouvá její body (`reshape`) a vlasy a vousy dokresluje do textury v shaderu (`MAPS`); žádné skutečné vlasy, aby hra nezpomalila. Navíc má jen Fík brýle. Medaile za hráče jsou v `src/medals.ts`.
 - **Pohyb hráče:** hod, čekání na míč, gesta i kop popisuje `docs/animace.md`.
 
 ## Vizuální kontrola

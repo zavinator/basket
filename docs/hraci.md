@@ -1,8 +1,49 @@
-# Hráči: styl střelby
+# Hráči: vzhled a styl střelby
 
-Jak má který hráč střílet, kde se to nastavuje a jak se to ladilo. Obecná stavba pohybu, gest a kopu je v `docs/animace.md`.
+Jak má který hráč vypadat a střílet, kde se to nastavuje a jak se to ladilo. Obecná stavba pohybu, gest a kopu je v `docs/animace.md`.
 
-## Jak kdo střílí
+## Vzhled
+
+### Jak má kdo vypadat
+
+Schváleno 26. 12. 2026. Tělo i dres mají všichni stejné, liší se jen hlavou.
+
+| Hráč | Vzhled | Na čem záleží |
+| --- | --- | --- |
+| **Čépa** | původní hlava modelu: krátké tmavé vlasy, bez vousů | neměnit |
+| **Stanley** | velká pleš od čela až dozadu na temeno, šedivé vlasy jen po stranách, prošedivělá bradka s knírem kolem úst, zaoblená | nad čelem nesmí zůstat pruh vlasů |
+| **Tejdy** | černé vlasy, vysoký a velmi pozvolný přechod: boky skoro na kůži, plné vlasy až nahoře; krátký černý plnovous | kotleta plynule navazuje na vlasy i vousy, vousy jdou i pod čelist |
+| **Fík** | světle hnědé, rozcuchané a trochu vlnité vlasy, úzké obdélníkové brýle s tenkými obroučkami | střední odstín vlasů, vlny jen jemné |
+
+Medaile patří tomu, kdo hraje, ne postavám: za každého hráče je jedna, za to, že si za něj zahrál.
+
+### Kde se co ladí
+
+Všechno je v `src/looks.ts`, hlavu vymění `Wardrobe`. Polohy jsou v centimetrech na hlavě v klidové póze: x do strany, y dozadu, z nahoru.
+
+| Chci | Kde |
+| --- | --- |
+| jméno v menu a ve 4. pádě | `LOOKS` |
+| jiný tvar vlasů, vousů, brady | `reshape`: posouvá body hlavy, jejich počet se nemění |
+| barvu, pleš, přechod do ztracena, kresbu vousů | `MAPS`: kresba do textury hlavy v shaderu |
+| co se pozná jako vlasy, spánek nebo okolí ucha | společný začátek v `lookMaterial` (`hairy`, `halo`, `temple`, `skull`, `overEar`) |
+| ucho oddělené od lebky | obrys `EAR` |
+| brýle | `glasses` |
+
+### Co jsme se při ladění naučili
+
+- **Žádné skutečné vlasy ani vrstvy navíc.** Hra běží i na telefonu; posun bodů a kresba v materiálu hlavy na rychlosti nic znatelného nestojí. Jediná geometrie navíc jsou brýle.
+- **Prameny z původní fotografie vypadají nejlíp.** Stačí je přebarvit, jemně zvlnit nebo prosvětlit. Kudrlinky nakreslené přes vlasy vypadaly jako červi.
+- **Každý okraj potřebuje nepravidelnost a měkký přechod.** Rovná hranice mezi vlasy a kůží je hned vidět jako nálepka.
+- **Pod ostříhanými vlasy musí být nová kůže** (`smoothSkin`). Zbytky původních tmavých vlasů prosvítají hlavně na čele, spáncích a kolem uší.
+- **Uši jsou nejtěžší.** Textura tam má odstín kůže a vlasů promíchaný, proto se ucho pozná podle tvaru (`EAR`), ne podle barvy. Kontrolujte je zepředu, z boku i šikmo zezadu.
+- **Vyhlazené místo potřebuje i hladký povrch** (`lookFlat`), jinak na pleši zůstane reliéf vlasů. Vlasy a vousy se naopak nesmí lesknout (`lookRough`).
+- **Herní kamera ukazuje hlavu zezadu a malou.** Pleš a střih tam rozhodují, vousy jsou vidět jen zblízka a v pohledu od koše.
+- **Shadery se překládají předem** (`compile` ve `wear`), jinak hra při výběru hráče škubne.
+
+## Střela
+
+### Jak kdo střílí
 
 Platí pro trestné hody, uživatel je schválil 26. 12. 2026. Z výskoku zatím střílejí všichni stejně (`jumper` v `src/styles.ts`), levák zrcadlově.
 
@@ -15,13 +56,13 @@ Platí pro trestné hody, uživatel je schválil 26. 12. 2026. Z výskoku zatím
 
 U všech platí, že míč jde blízko středu těla, ne před ramenem.
 
-## Co se nesmí rozbít
+### Co se nesmí rozbít
 
 - **Styl nemá vliv na úspěšnost.** Míč každému odlétá z bodu `RELEASE` stejnou rychlostí. Když má jít blíž ke středu těla, posune se hráč (`stand`), ne míč.
 - **Ani na čas.** Tejdymu trvá hod o 0,3 s déle, proto se jeho pohyb při hře na čas zkrátí (`hurried`).
 - **Na postavení závisí i další pohyby.** Kop je rozvržený na `KICK_STAND`; hráč k němu krokem uhne, takže se nárt s míčem potká vždy ve stejném místě. Míč v podpaží, chycení a směr salutu se počítají od skutečného postavení.
 
-## Levák
+### Levák
 
 Celá střela se počítá pro praváka a nakonec překlopí podle osy koše (`turnOver` v `src/shooter.ts`), hodnoty ve stylu proto vždy popisují praváka.
 
@@ -30,7 +71,7 @@ Celá střela se počítá pro praváka a nakonec překlopí podle osy koše (`t
 - Pohled hlavy se nezrcadlí; u gesta `jordan` musí mířit na tribunu.
 - Nesouvisí to s volbou ukazatele vlevo v nastavení, ta mění jen ovládání a kameru.
 
-## Kde se co ladí
+### Kde se co ladí
 
 Všechno je v `src/styles.ts`, každá položka tam má popis. Fáze jsou stejné jako v `docs/animace.md`; co styl neuvádí, bere se ze společných tabulek v `src/shooter.ts`.
 
@@ -44,7 +85,7 @@ Všechno je v `src/styles.ts`, každá položka tam má popis. Fáze jsou stejn�
 | co dělá druhá ruka | `both`, `leave`, `helper`, `helperShoulder` |
 | míč blíž ke středu těla | `stand` |
 
-## Co jsme se při ladění naučili
+### Co jsme se při ladění naučili
 
 - **Zápěstí se nesmí zlomit.** V podřepu je předloktí skoro vodorovné, a když prsty mířily nahoru, ohnulo se zápěstí o 144° a hráč míč divně podebral. Dlaň proto míří po směru předloktí; ohyb do 85° vypadá přirozeně.
 - **Po hodu se ruka neotáčí přímo.** Nejkratší cesta z natažené ruky do svěšené přetočila zápěstí o 122°. Dlaně jdou přes mezipolohu `LOWERING`.
@@ -58,15 +99,16 @@ Všechno je v `src/styles.ts`, každá položka tam má popis. Fáze jsou stejn�
 ## Postup
 
 1. **Upřesnit zadání** a držet se ho doslova. Když uživatel řekne „jinak je to dobré“, nic dalšího neměnit.
-2. **Upravit** `src/styles.ts`, změřit a natočit:
+   - Předlohy jen prohlédnout. Fotky lidí se nikam neukládají, nekopírují do projektu a nedělají se z nich textury.
+2. **Upravit** `src/looks.ts` nebo `src/styles.ts`. Vzhled prohlédnout zepředu, z boku, zezadu a v herní kameře, střelu změřit a natočit:
 
    ```
    node tools/strela.mjs tejdy                 # čísla; druhý údaj „three“ měří trojku
    node tools/film.mjs hod http://localhost:5173 po tejdy
    ```
 
-3. **Ukázat ke schválení.** `node tools/ukazka/build.mjs` sestaví do `shots/ukazka` samostatnou stránku, kde hráči házejí pořád dokola a dá se přepínat hráč, pohled a zpomalení. Uloží se jako soukromý artefakt (stejná stránka jede i na `/tools/ukazka/index.html` u `npm run dev`). Na malých věcech, jako je palec nebo zápěstí, uživatel pozná víc než měření, proto nejméně jedno kolo připomínek patří k věci.
-4. **Prověřit všechno ostatní,** když se změnilo postavení nebo ruka: `kop`, `salut`, `gesto:hello`, `vyskok`, `cekani` a gesta po hodu v `tools/film.mjs` a pohledy kamery, jestli hráč nezakrývá koš.
+3. **Ukázat ke schválení.** `node tools/ukazka/build.mjs` sestaví do `shots/ukazka` samostatnou stránku, kde hráči házejí pořád dokola a dá se přepínat hráč, pohled (i zblízka na obličej) a zpomalení. Uloží se jako soukromý artefakt (stejná stránka jede i na `/tools/ukazka/index.html` u `npm run dev`). Na malých věcech, jako je palec nebo zápěstí, uživatel pozná víc než měření, proto nejméně jedno kolo připomínek patří k věci.
+4. **Prověřit hru.** Po změně vzhledu rychlost (`node tools/gpu.mjs`) a výběr v menu. Po změně střely všechno ostatní, když se změnilo postavení nebo ruka: `kop`, `salut`, `gesto:hello`, `vyskok`, `cekani` a gesta po hodu v `tools/film.mjs` a pohledy kamery, jestli hráč nezakrývá koš.
 5. **Zapsat sem,** co se ukázalo.
 
 ### Co znamenají čísla z `tools/strela.mjs`
