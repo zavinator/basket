@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { MEDAL_GROUPS, Medals, type ShotResult } from '../src/medals';
 
-const shot = (o: Partial<ShotResult> = {}): ShotResult => ({ scored: true, clean: false, bank: false, corner: false, airball: false, spin: false, dark: false, three: null, ...o });
+const shot = (o: Partial<ShotResult> = {}): ShotResult => ({ scored: true, clean: false, bank: false, corner: false, airball: false, spin: false, dark: false, three: null, night: false, ...o });
 const ids = (m: { id: string }[]) => m.map((x) => x.id);
 
 it('série se počítají za sebou a každá medaile se dá získat jen jednou', () => {
@@ -105,7 +105,7 @@ it('airball má medaili', () => {
 it('jediný koš za dohrané kolo má medaili, ve volné hře ne', () => {
   const medals = new Medals();
   expect(medals.finish('unlimited', 1, 8, 'easy')).toEqual([]);
-  expect([...medals.finish('10', 0, 10, 'easy'), ...medals.finish('10', 2, 10, 'easy')]).toEqual([]);
+  expect(medals.finish('10', 2, 10, 'easy')).toEqual([]);
   expect(ids(medals.finish('survival', 1, 4, 'easy'))).toEqual(['single']);
 });
 
@@ -115,6 +115,19 @@ it('každé překvapení v hale má svou medaili, jen jednou', () => {
     expect(ids(medals.found(id, 'easy'))).toEqual([id]);
     expect(medals.found(id, 'hard')).toEqual([]);
   }
+});
+
+it('noční směna chce koš', () => {
+  const medals = new Medals();
+  expect(medals.record(shot({ scored: false, night: true }), 'easy')).toEqual([]);
+  expect(ids(medals.record(shot({ night: true }), 'easy'))).toEqual(['first', 'night']);
+});
+
+it('kolo bez koše a dohraný souboj mají medaili', () => {
+  const medals = new Medals();
+  expect(medals.finish('20', 0, 20, 'easy')).toEqual([]);
+  expect(ids(medals.finish('10', 0, 10, 'easy'))).toEqual(['unlucky']);
+  expect(ids(medals.finish('duel', 1, 20, 'easy'))).toEqual(['duel']);
 });
 
 it('medaile za zrušený režim se z uloženého postupu nepočítá', () => {

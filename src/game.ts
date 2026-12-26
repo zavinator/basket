@@ -356,7 +356,8 @@ export class Game {
   record(sim: Simulation, aim: Launch, tooSlow: boolean, dark: boolean, jump: JumpShot | null): void {
     const rush = jump ? rushOf(jump, this.difficulty, this.spot) : 0;
     const three = jump && phaseOf(jump.timing, !rush);
-    const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, corner: !sim.scored && sim.touchedCorner, airball: !sim.scored && !sim.touchedHoop, spin: isSpun(aim), dark, three };
+    const hour = new Date().getHours();
+    const shot: ShotResult = { scored: sim.scored, clean: sim.clean, bank: sim.touchedBoard, corner: !sim.scored && sim.touchedCorner, airball: !sim.scored && !sim.touchedHoop, spin: isSpun(aim), dark, three, night: hour >= 22 || hour < 4 };
     this.results.push(shot.scored);
     this.offer.record(sim.scored);
     this.mood.record(sim.scored, this.offer.open && !this.hurry && !this.over);
@@ -397,6 +398,7 @@ export class Game {
     const { made } = this;
     if (this.mode.duel) {
       const [home, away] = duelScore(this.results);
+      this.celebrate(this.medals.finish(this.modeName, made, this.results.length, this.level));
       const extra = this.results.length > shots! ? ' po rozstřelu' : '';
       this.showPanel(`${home} : ${away}`, `Vyhráli ${SIDES[home > away ? 0 : 1].toLowerCase()}${extra}!`, 'Odveta');
       return;

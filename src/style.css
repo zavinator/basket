@@ -165,6 +165,19 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #more button { padding: 10px clamp(6px, 2.4vw, 20px); font-size: clamp(13px, 4vw, 16px); white-space: nowrap; }
   button.link { padding: 6px 0; font-size: 12px; white-space: nowrap; }
 }
+/* nízký telefon na výšku: menu se má vejít bez posouvání */
+@media (max-height: 700px) and (max-width: 480px) {
+  #panel { padding: 6px; }
+  #panel > div { padding: 8px 14px; }
+  #panel #setup h1 { font-size: 28px; }
+  #panel #setup p { margin: 4px auto 6px; }
+  fieldset { margin-top: 7px; }
+  fieldset legend { margin-bottom: 3px; }
+  #setup fieldset label { padding-block: 6px; }
+  #start { padding-block: 11px; }
+  #more { margin: 9px 0 6px; }
+  #setup button.link { margin: 2px auto 0; }
+}
 /* telefon na šířku: málo výšky, hláška vlevo pod tlačítky, mimo koš */
 @media (max-height: 480px) and (min-width: 560px) {
   #message { left: max(14px, env(safe-area-inset-left)); right: auto; top: 148px; }
@@ -175,18 +188,37 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
   #panel p { max-width: 70ch; margin: 2px auto 8px; }
   fieldset { margin-top: 6px; }
   fieldset label { padding: 6px 12px; }
-  #spots, #players { display: inline-flex; margin: 6px 10px 0; vertical-align: top; }
-  #rounds { grid-template-columns: repeat(6, auto); gap: 6px; }
+  /* volby pod sebou jako tabulka, popisky v levém sloupci; plovoucí legenda se řadí jako ostatní prvky */
+  #setup:not([hidden]) { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; }
+  #setup > * { grid-column: 1 / -1; }
+  #setup fieldset { margin: 6px 0 0; justify-self: start; justify-content: start; gap: 6px; }
+  #setup legend { float: left; align-self: center; width: 68px; margin: 0; padding: 0; text-align: left; }
+  #setup #spots, #setup #start { grid-column: 1; }
+  #setup #players, #setup #more { grid-column: 2; }
+  #setup #players { margin-left: 16px; }
+  #setup #players legend { width: auto; }
+  #rounds { grid-template-columns: repeat(7, auto); }
   #rounds label { padding: 6px 7px; font-size: 14px; }
   #panel #mode-text { margin: 6px auto; }
   #start, #more { display: inline-flex; vertical-align: middle; margin: 6px 4px; }
   #help-list { margin: 6px 0 10px; max-height: 64vh; }
   #help-list li { margin-top: 4px; }
-  #start { padding: 10px 40px; }
+  #start { padding: 10px 40px; justify-content: center; }
   button.quiet { padding: 7px 18px; }
   fieldset legend { margin-bottom: 4px; }
   #options { grid-template-columns: auto auto; column-gap: 28px; margin-bottom: 10px; grid-auto-flow: dense; }
   #options #volume { grid-column: 2; }
-  button.link { display: inline-flex; margin: 2px 8px; padding: 2px 0; }
+  button.link { display: inline-flex; justify-self: center; margin: 2px 8px; padding: 2px 0; }
   #author { display: inline-block; margin: 0 14px 0 0; }
+}
+/* nejmenší telefony na šířku */
+@media (max-height: 335px) and (min-width: 560px) {
+  #setup fieldset { margin-top: 4px; }
+  #panel #setup p { margin: 2px auto 4px; }
+  #setup #start, #setup #more { margin-block: 3px; }
+}
+@media (max-height: 480px) and (min-width: 560px) and (max-width: 640px) {
+  #setup fieldset label { padding-inline: 7px; font-size: 14px; }
+  #setup #players { margin-left: 10px; }
+  #setup button.quiet { padding-inline: 11px; font-size: 15px; white-space: nowrap; }
 }

@@ -60,21 +60,29 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
     medals: (Object.keys(LOOKS) as LookName[]).map((id) => ({ id, tier: 'bronze', mark: LOOKS[id].label[0], name: LOOKS[id].label, text: `Zahraj si za ${LOOKS[id].whom}`, anyLevel: true })),
   },
   {
+    name: 'Kola a souboje',
+    medals: [
+      { id: 'time', tier: 'silver', mark: '60', name: 'Rychlá ruka', text: '8 košů v režimu Na čas' },
+      { id: 'survival', tier: 'silver', mark: '♥', name: 'Přeživší', text: '15 košů v režimu Tři životy' },
+      { id: 'single', tier: 'bronze', mark: '🤦', name: 'Trapáro jednoboďáro', text: 'Dej za celé kolo jediný koš', anyLevel: true },
+      { id: 'unlucky', tier: 'bronze', mark: '☔', name: 'Smolař', text: 'Dohraj kolo deseti hodů bez jediného koše', anyLevel: true },
+      { id: 'duel', tier: 'bronze', mark: '⚔', name: 'Souboj', text: 'Dohrajte hru dvou hráčů', anyLevel: true },
+    ],
+  },
+  {
     name: 'Co se v hale semele',
     medals: [
       ...series('total', 'Dříč', 'koše celkem', 'košů celkem', [[50, 'bronze'], [250, 'silver'], [1000, 'gold']]).map((m) => ({ ...m, anyLevel: true })),
       { id: 'hard', tier: 'gold', mark: '5', name: 'Mistr', text: '5 košů za sebou na těžkou obtížnost', anyLevel: true },
-      { id: 'time', tier: 'silver', mark: '60', name: 'Rychlá ruka', text: '8 košů v režimu Na čas' },
-      { id: 'survival', tier: 'silver', mark: '♥', name: 'Přeživší', text: '15 košů v režimu Tři životy' },
-      { id: 'single', tier: 'bronze', mark: '🤦', name: 'Trapáro jednoboďáro', text: 'Dej za celé kolo jediný koš', anyLevel: true },
       { id: 'airball', tier: 'bronze', mark: '💨', name: 'Airball', text: 'Netref ani desku, ani obruč', anyLevel: true },
       { id: 'corner', tier: 'bronze', mark: '◥', name: 'Na roh desky', text: 'Tref míčem roh desky', anyLevel: true },
-      { id: 'clock', tier: 'silver', mark: '24', name: 'Čtyřiadvacítka', text: 'Přestřel trojku až do měřiče 24 vteřin nad košem', anyLevel: true },
+      { id: 'clock', tier: 'silver', mark: '24', name: 'Čtyřiadvacítka', text: 'Tref míčem měřič 24 vteřin nad košem', anyLevel: true },
       { id: 'kick', tier: 'bronze', mark: '⚡', name: 'Nervy', text: 'Nakopni míč, když se nedaří', anyLevel: true },
       { id: 'kickin', tier: 'silver', mark: '⚽', name: 'Fotbalista', text: 'Dej koš nohou, stačí slabší kop' },
       { id: 'dark', tier: 'bronze', mark: '☾', name: 'Kdo zhasnul?', text: 'Zažij, jak správce Papoušek zhasne', anyLevel: true },
       { id: 'light', tier: 'bronze', mark: '☀', name: 'Budiž světlo', text: 'Zavolej na Papouška, ať rozsvítí', anyLevel: true },
       { id: 'darkin', tier: 'silver', mark: '🦇', name: 'Netopýr', text: 'Dej koš potmě' },
+      { id: 'night', tier: 'bronze', mark: '🌙', name: 'Noční směna', text: 'Dej koš mezi desátou večer a čtvrtou ráno', anyLevel: true },
       { id: 'parrot', tier: 'bronze', mark: '🦜', name: 'Bába', text: 'Hudry, hudry', anyLevel: true },
       { id: 'beer', tier: 'bronze', mark: '🍺', name: 'Pivo', text: 'Najdi, čím se tu slaví výhra', anyLevel: true },
       { id: 'george', tier: 'bronze', mark: '4', name: 'George', text: 'Vzdej čest legendě', anyLevel: true },
@@ -100,6 +108,8 @@ export interface ShotResult {
   spin: boolean;
   /** V hale bylo zhasnuto. */
   dark: boolean;
+  /** Hází se pozdě v noci. */
+  night: boolean;
   /** Trojka: vypuštěná hned po odrazu, u vrcholu výskoku, přesně na něm, v pádu, nebo jindy; null u trestného hodu. */
   three: 'rise' | 'apex' | 'peak' | 'fade' | 'other' | null;
 }
@@ -153,6 +163,7 @@ export class Medals {
       ...(shot.scored && shot.clean && shot.three === 'peak' ? ['peak'] : []),
       ...(shot.scored && (phase === 'rise' || phase === 'fade') ? [phase] : []),
       ...(['rise', 'apex', 'fade'] as const).every((p) => phases.has(p)) ? ['phases'] : [],
+      ...(shot.scored && shot.night ? ['night'] : []),
       ...(shot.corner ? ['corner'] : []),
       ...(shot.airball ? ['airball'] : []),
       ...(level === 'hard' && runs.streak >= 5 ? ['hard'] : []),
@@ -183,7 +194,8 @@ export class Medals {
   /** Medaile za výsledek celého kola. */
   finish(mode: string, ok: number, shots: number, level: Level, three = false): Award[] {
     return this.award([
-      ...(mode !== 'unlimited' && ok === 1 ? ['single'] : []),
+      ...(mode === 'duel' ? ['duel'] : mode !== 'unlimited' && ok === 1 ? ['single'] : []),
+      ...(mode === '10' && ok === 0 && shots === 10 ? ['unlucky'] : []),
       ...(mode === '10' && ok === 10 && shots === 10 ? [three ? 'perfect3' : 'perfect'] : []),
       ...(mode === 'time' && ok >= 8 ? ['time'] : []),
       ...(mode === 'survival' && ok >= 15 ? ['survival'] : []),
