@@ -51,8 +51,8 @@ const VIBRATION_KEY = 'basket.vibration';
 const LEFTY_KEY = 'basket.lefty';
 const PARROT_KEY = 'basket.parrot';
 const SIDES = ['Domácí', 'Hosté'];
-const HINT = 'Rychlým tahem dojeď k zelené značce.';
-const JUMP_HINT = 'Podrž prst a nahoře táhni k zelené značce.';
+const HINT = 'Rychle táhni v panelu k zelené značce.';
+const JUMP_HINT = 'Podrž prst v panelu a nahoře táhni k zelené.';
 const SPOT_LABELS: Record<SpotName, string> = { free: 'Šestky', three: 'Trojky' };
 /** Od kterého okamžiku je hod z výskoku znatelně ještě při odrazu a kdy už v pádu (1 odraz, 0 vrchol, -1 dopad). */
 const RISING = 0.5;

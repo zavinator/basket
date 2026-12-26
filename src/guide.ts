@@ -14,7 +14,7 @@ const RING = { radius: 52, width: 9 };
 const SMALL_RING = { radius: 25, width: 6 };
 
 /**
- * Ukazatel tahu: pevná dráha se značkou ideální délky. Tah může začít kdekoli, do dráhy se
+ * Ukazatel tahu: pevná dráha se značkou ideální délky. Tah může začít kdekoli v panelu, do dráhy se
  * promítá relativně, takže se nic neposouvá. Stopa má barvu výsledku; po hodu zůstane stát, aby bylo vidět, co se stalo.
  */
 export class Guide {

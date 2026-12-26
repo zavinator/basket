@@ -43,6 +43,8 @@ const REACTION = 0.7;
 const SWITCH_OFF = [2, 3.5];
 /** O kolik se smí prst na tlačítku posunout nahoru [px]. */
 const SLIP = 30;
+/** O kolik smí tah začít vedle panelu ukazatele [px]; na širokém displeji víc. */
+const nearby = () => Math.max(60, innerWidth * 0.1);
 /** Déle ležící prst už není klepnutí [s]. */
 const TAP = 0.25;
 const CAMERA_KEY = 'basket.camera';
@@ -391,7 +393,8 @@ async function start(): Promise<void> {
     kickButton.addEventListener(type, (e) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && act());
   }
   const swipes = listenForSwipes(canvas, () => game.difficulty, () => game.spot, {
-    onPress: (samples) => {
+    aims: (start) => guide.covers(start, nearby()),
+    onPress: (samples, aimed) => {
       // stisk, který jen zavře ukázku nebo přijde za letu, se nesmí vyhodnotit jako předchozí klepnutí
       pressed = [];
       finger = samples;
@@ -405,6 +408,7 @@ async function start(): Promise<void> {
       if (!game.active || launch || busy()) return;
       pressed = samples;
       game.clearMessage();
+      if (!aimed) return;
       // na dres a nástěnku se klepe; hráč se tam začne chystat až ve chvíli, kdy je jasné, že jde o tah
       if (game.hurry || ![JERSEY, CORKBOARD, BEER].some((it) => rig.hits(it, samples[0]))) press();
       guide.track(samples, null);

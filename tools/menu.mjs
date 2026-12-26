@@ -13,11 +13,11 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   const text = (id) => page.textContent(id);
   const visible = (id) => page.isVisible(id);
   const pick = (value) => page.locator(`input[value="${value}"]`).check({ force: true });
-  const swipe = async () => {
-    await page.mouse.move(width * 0.78, height * 0.84);
+  const swipe = async (x = width * 0.78) => {
+    await page.mouse.move(x, height * 0.84);
     await page.mouse.down();
     await page.waitForTimeout(80);
-    for (let i = 1; i <= 6; i++) await page.mouse.move(width * 0.78, height * (0.84 - (0.34 * i) / 6));
+    for (let i = 1; i <= 6; i++) await page.mouse.move(x, height * (0.84 - (0.34 * i) / 6));
     await page.mouse.up();
   };
   const shots = async (n) => {
@@ -65,6 +65,8 @@ await Promise.all([['desktop', 1280, 720], ['portrait', 390, 844], ['landscape',
   await pick('unlimited');
   await page.click('#start');
   check(`${mode}: neomezená hra začíná od nuly`, (await text('#shot')) === 'Hod 1' && (await text('#score')) === '0');
+  await swipe(width * 0.3);
+  check(`${mode}: tah mimo panel ukazatele nehodí`, await visible('#hint'));
   await shots(mode === 'desktop' ? 11 : 2);
   if (mode === 'desktop') check('neomezená hra pokračuje po 10. hodu', (await text('#shot')) === 'Hod 12');
   await page.screenshot({ path: `shots/menu-${mode}-3.png` });

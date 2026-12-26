@@ -132,7 +132,9 @@ function clamp(value: number, limit: number): number {
 }
 
 export interface SwipeHandlers {
-  onPress(samples: Sample[]): void;
+  /** Smí tady začít tah? Jinde se jen klepe na věci v hale. */
+  aims(start: Sample): boolean;
+  onPress(samples: Sample[], aimed: boolean): void;
   /** Hod, který by vznikl, kdyby hráč pustil právě teď. */
   onMove(samples: Sample[], launch: Launch | null): void;
   /** `timedOut`: tah nestihl časový limit. */
@@ -143,16 +145,17 @@ export interface SwipeHandlers {
 /** Než se začne táhnout, smí prst při výskoku ležet a trochu se posouvat; tah začíná tam, kde byl před touto dobou [ms]. */
 const DWELL = 120;
 
-/** `cancel` rozdělaný tah zruší, `finish` ho ukončí, jako kdyby vypršel čas; `down` říká, že prst leží. */
+/** `cancel` rozdělaný tah zruší, `finish` ho ukončí, jako kdyby vypršel čas; `down` říká, že leží prst, kterým se hází. */
 export function listenForSwipes(element: HTMLElement, difficulty: () => Difficulty, spot: () => Spot, handlers: SwipeHandlers): { cancel(): void; finish(): void; readonly down: boolean } {
   let pointer: number | null = null;
+  let aimed = false;
   let samples: Sample[] = [];
   let times: number[] = [];
   let limit = 0;
   const add = (e: PointerEvent) => {
     samples.push({ x: e.clientX, y: e.clientY });
     times.push(e.timeStamp);
-    if (!spot().jump || limit) return;
+    if (!aimed || !spot().jump || limit) return;
     let old = 0;
     while (old < times.length - 1 && times[old + 1] < e.timeStamp - DWELL) old++;
     samples.splice(0, old);
@@ -166,23 +169,28 @@ export function listenForSwipes(element: HTMLElement, difficulty: () => Difficul
     pointer = null;
     clearTimeout(limit);
     limit = 0;
-    const launch = preview();
+    const launch = aimed && preview();
     if (launch) handlers.onShoot(launch, timedOut);
     else handlers.onCancel();
   };
 
   element.addEventListener('pointerdown', (e) => {
-    if (pointer !== null || e.button !== 0) return;
+    if (e.button !== 0) return;
+    const aims = handlers.aims({ x: e.clientX, y: e.clientY });
+    // prst opřený o displej jinde nesmí zablokovat ten, kterým se hází
+    if (pointer !== null && (aimed || !aims)) return;
     pointer = e.pointerId;
+    aimed = aims;
     element.setPointerCapture(pointer);
     samples = [];
     times = [];
     add(e);
-    handlers.onPress(samples);
+    handlers.onPress(samples, aimed);
   });
   element.addEventListener('pointermove', (e) => {
     if (e.pointerId !== pointer) return;
     add(e);
+    if (!aimed) return;
     const launch = preview();
     if (launch && !limit) limit = window.setTimeout(finish, difficulty().limit, true);
     handlers.onMove(samples, launch);
@@ -202,5 +210,5 @@ export function listenForSwipes(element: HTMLElement, difficulty: () => Difficul
   element.addEventListener('pointercancel', (e) => {
     if (e.pointerId === pointer) cancel();
   });
-  return { cancel, finish: () => pointer !== null && finish(true), get down() { return pointer !== null; } };
+  return { cancel, finish: () => pointer !== null && finish(true), get down() { return pointer !== null && aimed; } };
 }
