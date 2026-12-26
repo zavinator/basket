@@ -2,6 +2,15 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 26. 12. 2026 19:25
+
+- Tlačítko Zpět na telefonu hru hned nezavře: ze hry vede do pauzy a z pauzy do menu
+- Hráčovy hlášky a gesta se lépe střídají, stejná už nezazní několikrát po sobě
+- Volání na správce, ať rozsvítí, nepřehluší jeho smích
+- Nad koši jsou měřiče 24 vteřin podle skutečné haly a míč se od jejich tyčí odráží
+- Tabule v hledišti zmizela, zůstala ta za košem a ta vedle dresu
+- Zpomalené záběry jsou ještě o něco vzácnější
+
 ## 26. 12. 2026 18:01
 
 - Trojky: v menu si vybereš, jestli střílíš šestky, nebo trojky. Trojka se střílí z výskoku, podržením prstu vyskočíš a tahem hodíš; postup je v Jak hrát
