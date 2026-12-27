@@ -27,7 +27,6 @@ export const SAYINGS = [
   { text: 'Hudry, hudry!', length: 1.1, words: [[0.1, 0.7], [0.76, 1.05]] },
   { text: 'Nedáš!', length: 0.9, words: [[0.1, 0.78]] },
   { text: 'Zhasínejte na tom záchodě!', length: 2.2, words: [[0.26, 0.6], [0.6, 0.95], [1, 1.18], [1.25, 1.62], [1.62, 2.05]] },
-  { text: 'Hergot, zhasínej na tom hajzlu!', length: 2.27, words: [[0.02, 0.44], [0.66, 1.05], [1.07, 1.43], [1.47, 2.17]] },
 ];
 /** Průměrná rychlost letu [m/s] a počet mávnutí za vteřinu. */
 const SPEED = 3.6;

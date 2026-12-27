@@ -108,8 +108,8 @@ it('na kliknutí říká pořád totéž, sám od sebe střídá ostatní hláš
   }
   expect(said.filter((_, i) => i % 2 === 0)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   const own = said.filter((_, i) => i % 2);
-  expect([...own.slice(0, 4)].sort()).toEqual([1, 2, 3, 4]);
-  expect(own.slice(4)).toEqual(own.slice(0, 4));
+  expect([...own.slice(0, 3)].sort()).toEqual([1, 2, 3]);
+  expect(own.slice(3)).toEqual(own.slice(0, -3));
   for (const { length, words } of SAYINGS) expect(words.flat().at(-1)).toBeLessThanOrEqual(length);
 });
 
