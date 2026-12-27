@@ -34,6 +34,7 @@ Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění,
 - **Levák.** Paže se počítají pro praváka a nakonec překlopí. Nový pohyb proto vyzkoušejte i s Tejdym.
 - **Chycení.** Při něm `reset` skočí do fáze 0. Fáze 6 proto musí být stejná póza jako 0 a všechno přidané navíc se do té chvíle musí vrátit na nulu, jinak ruce cuknou.
 - **Délka gesta.** Od minutého hodu do chycení jsou asi 2 s, gesto smí trvat nejvýš 1,8 s (hlídá test). Přihrávka ho za 0,35 s utlumí.
+- **Kostra se přepočítává jednou.** `rotateWorld` a `setWorldQuat` kost jen natočí; matice potomků spočítá až `updateMatrixWorld` po natočení trupu a na konci `Limb.solve`. Kdo čte polohu kosti (`worldPos`) dřív, musí ji předtím přepočítat jako `turnHead`. Volání po každé kosti stálo o 60 % víc času.
 - **Zpomalený záběr kopu** ukazuje hráče podle času (`showKick`) a pak ho vrací do původního stavu.
 
 ## Co se osvědčilo

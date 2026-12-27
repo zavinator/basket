@@ -726,7 +726,6 @@ export class Shooter {
     // ve volném postoji přenáší váhu z nohy na nohu
     const sway = -hipShift.x + (1 - kicking) * (1 - jumping) * loose * side * (0.022 + 0.012 * Math.sin(this.time * 0.9)) + 0.025 * (this.swing(STEPS[1], STEPS[0]) - this.swing(STEPS[0], STEPS[1]));
     hips.position.x += (sway - aside([0.1, 0.7], [2.05, 2.8])) * 100;
-    this.root.updateMatrixWorld(true);
 
     const lean = mix('lean') + deep + extra('lean') + 0.06 * reaching;
     rotateWorld(hips, X, -lean);
@@ -756,6 +755,8 @@ export class Shooter {
     const [raiseRight, raiseLeft] = style.lefty ? [helping, 1] : [1, helping];
     rotateWorld(this.bone('R_Clavicle'), Z, shoulder * raiseRight + shrug * (move?.to[style.lefty ? 'left' : 'right'] ? 1 : 0));
     rotateWorld(this.bone('L_Clavicle'), Z, -shoulder * raiseLeft - shrug * (move?.to[style.lefty ? 'right' : 'left'] ? 1 : 0));
+    // celá kostra se přepočítá jednou, až je trup natočený
+    this.root.updateMatrixWorld(true);
 
     this.legs.forEach((l, i) => {
       const pole = v(i === 0 ? 0.12 : -0.12, 0, -1);
@@ -805,13 +806,14 @@ export class Shooter {
   private turnHead(angle: number): void {
     const [neck, head] = [this.bone('Neck'), this.bone('Head')];
     const collars = ['R_Clavicle', 'L_Clavicle'].map((name) => this.bone(name));
+    neck.updateWorldMatrix(true, true);
     const anchors = collars.map((bone) => bone.matrixWorld.clone());
     rotateWorld(neck, Y, angle * 0.4);
     rotateWorld(head, Y, angle * 0.6);
+    neck.updateMatrixWorld(true);
     const inverse = neck.matrixWorld.clone().invert();
     collars.forEach((bone, i) => {
       anchors[i].premultiply(inverse).decompose(bone.position, bone.quaternion, bone.scale);
-      bone.updateMatrixWorld(true);
     });
   }
 

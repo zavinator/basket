@@ -23,10 +23,9 @@ export function worldQuat(o: Object3D, out = new Quaternion()): Quaternion {
   return o.getWorldQuaternion(out);
 }
 
-/** Nastaví kosti natočení ve světě a přepočítá její potomky. */
+/** Nastaví kosti natočení ve světě. Předky si `worldQuat` přepočítá sám, matice kosti a jejích potomků čekají na `updateMatrixWorld`. */
 export function setWorldQuat(bone: Object3D, q: Quaternion): void {
   bone.quaternion.copy(worldQuat(bone.parent!, q1).invert()).multiply(q);
-  bone.updateMatrixWorld(true);
 }
 
 /** Pootočí kost kolem osy zadané ve světě. */
@@ -136,5 +135,6 @@ export class Limb {
     }
     setWorldQuat(this.b, forearm);
     setWorldQuat(this.end, endQuat);
+    this.a.updateMatrixWorld(true);
   }
 }
