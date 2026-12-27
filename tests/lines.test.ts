@@ -181,6 +181,11 @@ it('sérii hráč oslaví třetím, pátým, desátým a pak každým pátým ko
   });
   expect(night(false).some(Boolean)).toBe(false);
   expect([...new Set(night(true))].sort()).toEqual([0, 3, 5]);
+  // od desáté trojky v řadě se střídá s Michaelem Jordanem a zazní vždycky
+  const threes = new Mood(true);
+  const late = Array.from({ length: 25 }, () => (threes.record(true, false), { text: say(threes.speak()), triumph: threes.triumph }));
+  expect(late.flatMap(({ triumph }, i) => (triumph ? [i + 1] : []))).toEqual([10, 15, 20, 25]);
+  expect([9, 14, 19].filter((i) => late[i].text === 'Dobrou noc!')).toHaveLength(1);
   // střídají se
   expect(cheers[14]).not.toBe(cheers[9]);
 });
@@ -240,5 +245,5 @@ it('ruku nechá hráč po hodu nahoře jen před koši, u kterých ji pak gesto 
     mood.record(true, false);
     if (mood.speak()?.moves?.includes('follow')) expect(proud).toBe(true);
   }
-  expect(LINES.filter((line) => line.moves?.includes('follow')).map((line) => line.text)).toEqual(['Dneska mi to lepí!', 'Krása střídá nádheru!', 'Říkejte mi Michael Jordan!']);
+  expect(LINES.filter((line) => line.moves?.includes('follow')).map((line) => line.text)).toEqual(['Dneska mi to lepí!', 'Krása střídá nádheru!', 'Čistá hra!', 'Říkejte mi Michael Jordan!']);
 });

@@ -668,7 +668,7 @@ async function start(): Promise<void> {
       const quiet = speaking() && !sim.touchedCorner && !game.mood.urgent;
       const special = quiet ? null : remark(sim, length) ?? game.mood.speak() ?? (replay.messy(sim) ? pick(MESSY) : sim.scored && sim.touchedBoard ? pick(BANK) : null);
       const line = special ?? (quiet ? null : offRim(sim, length, replay.spatOut));
-      let reacts = line && reaction(line, !special && !replay.spatOut, sim.scored);
+      let reacts = line && (game.mood.triumph ? 'aloud' : reaction(line, !special && !replay.spatOut, sim.scored));
       // správci do řeči neskočí, jen zagestikuluje; roh desky je silnější
       if (reacts === 'aloud' && parrot.audible && !sim.touchedCorner) reacts = 'gesture';
       // přeruší-li volání na správce, světlo se rozsvítí po ní
@@ -717,7 +717,11 @@ async function start(): Promise<void> {
       reply = { to: greeting, saying: REPLIES[GREETINGS.indexOf(greeting)] };
     }
     // když mezitím odletí nebo hráč zavolá něco jiného, odpověď se vynechá
-    if (reply && (!game.playing || !parrot.seated || (call && call.line !== reply.to))) reply = null;
+    if (reply && (!game.playing || !parrot.seated || (call && call.line !== reply.to))) {
+      // pozdrav přerušený odchodem do menu v dalším kole zopakuje
+      greet = !game.playing;
+      reply = null;
+    }
     if (reply && !speaking() && !parrot.talking) {
       parrot.talk(reply.saying);
       reply = null;

@@ -7,7 +7,7 @@ Jak vznikly nahrávky `sound_shout.mp3` (hráč), `sound_parrot.mp3` (správce P
 - **Hlas s českou výslovností dělá model [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice)**, který napodobí krátkou předlohu. Předlohy jsou v `tools/voices/`: `hrac.wav` je schválený hlas hráče („hlas C“, rozčilený), `mlady.wav` druhý, vyšší. Obě vytvořil OmniVoice podle vzorku z modelu [Bark](https://github.com/suno-ai/bark). `spravce.wav` je schválený hlas správce Papouška.
 - **Úplně nový hlas** umí OmniVoice vymyslet i bez předlohy: `generate` se místo `ref_audio` předá popis `instruct`, u správce `male, elderly, low pitch`. Pokaždé vyjde trochu jiný člověk, proto se jeden návrh uloží jako předloha a další hlášky se dělají podle něj.
 - **H musí být měkké.** Hlasy z bulharštiny, polštiny, ruštiny nebo slovinštiny (Piper) říkají „Chudry“. Maďarský hlas H má, ale česky vyslovuje jen přibližně.
-- **Nezpomalovat.** Hloubka získaná pomalejším přehráním zní nad `--deeper 1.1` divně; u verze 23 se proto část zpomalení vrací zpátky přes `--speed`.
+- **Nezpomalovat.** Hloubka získaná pomalejším přehráním zní nad `--deeper 1.1` divně; část zpomalení jde vrátit zpátky přes `--speed`.
 - **Křik nestačí napsat s vykřičníkem.** Rozhoduje předloha, která sama křičí, a úprava `--shout`.
 - **Smích z modelu nefungoval** (hluboký, pomalý). Dobré jsou skutečné nahrávky „evil laugh“ z [Freesoundu](https://freesound.org) s licencí CC0; nejlépe vyšly ty se 4 až 5 „ha“ za vteřinu.
 - Model dává pokaždé něco jiného, proto se dělá víc návrhů a vybírá se poslechem. Předvýběr usnadní přepis řeči (faster-whisper): co nepozná, tomu nerozumí ani hráč. Dělá to příkaz `check` a stránku k poslechu připraví `page`.
@@ -37,12 +37,12 @@ Když si `omnivoice` stěžuje na balíček `kernels`, odinstalujte ho a nastavt
 
 ## Originály
 
-V `tools/voices/originals/` jsou bezeztrátově (FLAC) všechny vybrané nahrávky: `hrac/` přímo z modelu před úpravou křiku, i ty později vyřazené, `papousek/` a `smich/`. MP3 se skládá vždy celé z nich, nikdy se k němu nepřipojuje, jinak by se starší hlášky při každém přidání znovu komprimovaly a zhoršovaly.
+V `tools/voices/originals/` jsou bezeztrátově (FLAC) nahrávky, které jsou ve hře: `hrac/` přímo z modelu před úpravou křiku, `papousek/` a `smich/`. MP3 se skládá vždy celé z nich, nikdy se k němu nepřipojuje, jinak by se starší hlášky při každém přidání znovu komprimovaly a zhoršovaly.
 
 ## Papoušek a smích
 
 - **Papoušek:** na kliknutí říká vždy první hlášku ze `SAYINGS` (`src/parrot.ts`), sám od sebe střídá další tři a na konci jsou odpovědi na pozdravy hráče (`REPLIES`, ve stejném pořadí jako `GREETINGS`). Nová tam potřebuje text, délku a časy slov, při kterých otevírá zobák, a úsek v `TAKES.parrot` (`src/sound.ts`). Soubor se skládá celý znovu: každý originál upravit `finish --shout 2.2` a výsledky v pořadí ze `SAYINGS` předat příkazu `pack`.
-- **Odpovědi správce:** přijdou, až hráč domluví, a jen když správce ještě sedí a hráč mezitím nezavolal nic jiného. Hláška s `wave: true` se říká s mávnutím křídla (`WAVE`), s `medal` za ni hráč dostane medaili. „Zdár!“ uživatel nechtěl, místo něj je „Dobrej!“.
+- **Odpovědi správce:** přijdou, až hráč domluví, a jen když správce ještě sedí a hráč mezitím nezavolal nic jiného. Hláška s `wave: true` se říká s mávnutím křídla (`WAVE`), s `medal` za ni hráč dostane medaili.
 - **Smích:** `python tools/voices.py door smich.mp3 hotovo.wav --start 1 --length 3.9` ho ztlumí, jako by zněl za dveřmi. Úsek patří do `TAKES.laugh`; hra vybírá náhodně, jen ne dvakrát po sobě tentýž. Když do něj hráč něco zavolá, smích se ztiší, aby hlášku nepřehlušil.
 - **Výběr hlášek a gest** dělá `pick` ze `src/variety.ts`: losuje z té třetiny možností, které nezazněly nejdéle. Pořadí je společné pro všechny příležitosti a počítá se jen to, co opravdu zaznělo nebo co hráč naznačil gestem (`use`).
 
@@ -71,7 +71,6 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Das ist wenig! | `--lang de --length 1.2 --seed 208 --count 10` | 4 |
 | To je málo. | `--length 1.15 --seed 207 --count 8` | 4 |
 | Cihla! | `--length 0.75 --seed 223 --count 6` | 1 |
-| To snad ne! | `--length 0.9 --seed 218 --count 6` | 3 |
 | Ježišmarja! | `--length 1.05 --seed 228 --count 6` | 0 |
 | Do prdele, na roh desky! | `--length 1.7 --seed 1 --count 8` | 2 |
 | Jdeme do béčka! | `--length 1.35 --seed 21 --count 12` | 9 |
@@ -118,17 +117,14 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Dobrou noc! | `--length 1.2 --seed 741 --count 10` | 7 |
 | Hrajeme o pivo! (začátek z „Hrajeme o pivo! Jdeme na to!“) | `--length 2.8 --seed 762 --count 10` | 8 |
 | Zhasínejte na tom záchodě! (správce) | `--voice spravce --length 2.3 --seed 401 --count 12` | 9 |
-| Hergot, zhasínej na tom hajzlu! (správce, vyřazená) | `--voice spravce --length 2.5 --seed 501 --count 14` | 0 |
 | Nedáš! (správce) | `--voice spravce --length 1.1 --seed 403 --count 12` | 0 |
 | Hudry, hudry! (správce, na kliknutí) | `--voice spravce --length 1.3 --seed 405 --count 12` | 10 |
 | Hudry, hudry! (správce, sám od sebe) | `--voice spravce --length 1.6 --seed 406 --count 12` | 7 |
 | Dobrej! (správce, začátek z „Dobrej! Tak jak to jde?“) | `--voice spravce --length 2.4 --seed 812 --count 14` | 7 |
 | Pivo, né? (správce, začátek z „Pivo, né? To já bych si dal.“) | `--voice spravce --length 2.9 --seed 804 --count 12` | 0 |
 | Jelita si tady dali sraz! (správce) | `--voice spravce --length 2.3 --seed 805 --count 14` | 6 |
-| Hudry, hudry! (25, vyřazená) | `--deeper 1.06 --length 0.75 --seed 279` | 2 |
-| Hudry, hudry! (28, vyřazená) | `--voice mlady --deeper 1.1 --length 0.75 --seed 280` | 2 |
 
-Hráč se dokončil příkazem `finish` beze změn, papoušek s `--shout 2.2`. Originály `papousek` jsou před touto úpravou, jen vyřazená `23` a smích po ní.
+Hráč se dokončil příkazem `finish` beze změn, papoušek s `--shout 2.2`. Originály `papousek` jsou před touto úpravou, smích po ní.
 
 | Smích | Zdroj | Úsek (`--start`, `--length`) |
 | --- | --- | --- |

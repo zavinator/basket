@@ -60,7 +60,7 @@ python tools/voices.py build
 
 `keep` uloží vybraný návrh bezeztrátově do `tools/voices/originals/hrac/` pod jménem podle textu, patří do gitu. Do `src/lines.ts` přidej řádek s `take: [0, 0]` a `build` složí celý `sound_shout.mp3` z originálů a úseky doplní. Text v `keep` a v `src/lines.ts` musí být stejný.
 
-**Nikdy nepřidávej do hotového MP3**, každá další komprese zhoršuje i starší hlášky. Totéž platí pro papouška a smích: originál ulož do `tools/voices/originals/` a soubor slož celý znovu příkazem `pack`. Při vyřazení hlášky smaž řádek v `src/lines.ts`, spusť `build` a originál nech, ať se dá vrátit.
+**Nikdy nepřidávej do hotového MP3**, každá další komprese zhoršuje i starší hlášky. Totéž platí pro papouška a smích: originál ulož do `tools/voices/originals/` a soubor slož celý znovu příkazem `pack`. Při vyřazení hlášky smaž řádek v `src/lines.ts`, spusť `build` a smaž i její originál a řádek v `docs/hlasy.md`. Vyřazené a nevybrané hlášky se nikam neukládají a dokumentace je nezmiňuje.
 
 | Co | Kam patří úsek |
 | --- | --- |

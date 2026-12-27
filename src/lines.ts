@@ -120,28 +120,28 @@ const UNLUCKY: Line[] = [
 ];
 const RELIEF: Line[] = [
   { text: 'Jó!', take: [58.9, 0.7], moves: ['punch'] },
-  { text: 'No konečně!', take: [59.7, 1.05], moves: ['arms'] },
+  { text: 'No konečně!', take: [59.7, 1.05], moves: ['arms', 'punch'] },
   SLAVA,
 ];
 /** Oslava tří, pěti a deseti košů v řadě. */
 const HOT: Line[] = [
   BOMB,
-  { text: 'Padá to tam samo!', take: [62.15, 1.25], moves: ['fist', 'jordan'] },
+  { text: 'Padá to tam samo!', take: [62.15, 1.25], moves: ['fist', 'jordan', 'give'] },
   { text: 'Dneska mi to lepí!', take: [63.5, 1.4], moves: ['follow'] },
   { text: 'Krása střídá nádheru!', take: [65, 1.65], moves: ['fist', 'follow'] },
   { text: 'Dej, dej!', take: [66.75, 0.7], moves: ['give'], acted: 'karl' },
 ];
 const HOTTER: Line[] = [
   { text: 'To může hrát koza s prasetem!', take: [67.55, 2.05], moves: ['arms'] },
-  { text: 'To bych dal i po pěti pivech!', take: [69.7, 1.95], moves: ['arms', 'jordan'] },
-  { text: 'To jsme si je dali!', take: [71.75, 1.1], moves: ['arms'] },
-  { text: 'Čistá hra!', take: [72.95, 0.85], moves: ['arms', 'fist'] },
+  { text: 'To bych dal i po pěti pivech!', take: [69.7, 1.95], moves: ['arms', 'jordan', 'give'] },
+  { text: 'To jsme si je dali!', take: [71.75, 1.1], moves: ['arms', 'punch'] },
+  { text: 'Čistá hra!', take: [72.95, 0.85], moves: ['arms', 'fist', 'follow'] },
 ];
 const HOTTEST: Line[] = [
   { text: 'Říkejte mi Michael Jordan!', take: [73.9, 1.85], moves: ['follow'] },
   { text: 'Hotovej Michael Jordan!', take: [75.85, 1.65], moves: ['jordan'], acted: 'jordan' },
 ];
-/** Stephen Curry po trojce uspává soupeře; přidává se k oslavě tří a pěti trojek v řadě. */
+/** Stephen Curry po trojce uspává soupeře; přidává se k oslavě tří, pěti, deseti a pak každých dalších pěti trojek v řadě. */
 const NIGHT: Line = { text: 'Dobrou noc!', take: [77.6, 1.1], moves: ['sleep'], acted: 'curry' };
 /** Sedmý koš v kole a sedmý v řadě. */
 const SIX_SEVEN: Line = { text: 'Six seven!', take: [78.8, 1.15], moves: ['sixseven'] };
@@ -182,7 +182,7 @@ export function offRim({ scored, touchedRim, touchedFront }: Pick<Simulation, 's
 export function inTurn<T>(lines: T[], next = Math.floor(Math.random() * lines.length)): () => T {
   return () => lines[next++ % lines.length];
 }
-const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest, hotThrees, hotterThrees, sixSeven] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN, NOT_TRUE], RELIEF, HOT, HOTTER, HOTTEST, [...HOT, NIGHT], [...HOTTER, NIGHT], [SIX_SEVEN]].map((lines) => () => pick(lines));
+const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest, hotThrees, hotterThrees, hottestThrees, sixSeven] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN, NOT_TRUE], RELIEF, HOT, HOTTER, HOTTEST, [...HOT, NIGHT], [...HOTTER, NIGHT], [...HOTTEST, NIGHT], [SIX_SEVEN]].map((lines) => () => pick(lines));
 
 /** „Six seven!“ se zopakuje nejdřív sedmým hodem po tom, u kterého zaznělo. */
 const REST = 7;
@@ -208,17 +208,22 @@ export class Mood {
     const { points, made, threes } = this;
     if (!this.rest && (points === 6 || made === 6)) return sixSeven;
     if (this.missed >= 3) return relief;
-    return made === 2 ? (threes ? hotThrees : hot) : made === 4 ? (threes ? hotterThrees : hotter) : made > 8 && made % 5 === 4 ? hottest : null;
+    return made === 2 ? (threes ? hotThrees : hot) : made === 4 ? (threes ? hotterThrees : hotter) : made > 8 && made % 5 === 4 ? (threes ? hottestThrees : hottest) : null;
   }
 
   /** Dá-li hráč i příští hod, může si ho užít s rukou nahoře. */
   get proud(): boolean {
-    return [hot, hotThrees, hottest].includes(this.cheer!);
+    return [hot, hotThrees, hotter, hotterThrees, hottest, hottestThrees].includes(this.cheer!);
   }
 
   /** Právě hozený koš hráč oslaví, i kdyby tím přerušil jinou svou hlášku. */
   get urgent(): boolean {
     return this.due === sixSeven;
+  }
+
+  /** Desátý a pak každý pátý koš v řadě hráč oslaví vždycky nahlas. */
+  get triumph(): boolean {
+    return this.made > 9 && this.made % 5 === 0;
   }
 
   /** `offered`: po tomhle hodu si může míč nakopnout. */
