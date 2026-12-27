@@ -99,6 +99,15 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Pane správče, dal bych si uzenku! | `--length 2.15 --seed 41 --count 8` | 2 |
 | Pane správče, jedno pivečko! | `--length 1.95 --seed 41 --count 8` | 3 |
 | Six seven! (sedmý koš) | `--lang en --length 1.1 --seed 671 --count 8` | 5 |
+| Takovej haluz! | `--length 1.4 --seed 703 --count 10` | 7 |
+| Jak do míchačky! (začátek z „Jak do míchačky! Dal jsem koš!“) | `--length 3 --seed 711 --count 8` | 7 |
+| Slává! (začátek z „Slávááá! Dal jsem koš!“) | `--length 3.4 --seed 712 --count 8` | 6 |
+| Čistá hra! (začátek z „Čistá hra! Dal jsem koš!“) | `--length 2.7 --seed 710 --count 10` | 0 |
+| Týý voéé! (začátek z „Týýý voééé! Zase vedle!“) | `--length 3.4 --seed 724 --count 10` | 7 |
+| Drncák! (začátek z „Drncák! Dal jsem koš!“) | `--length 2.6 --seed 721 --count 10` | 4 |
+| Dej, dej! (začátek z „Dej, dej! Přihraj mi to!“) | `--length 2.6 --seed 732 --count 10` | 2 |
+| Dobrou noc! | `--length 1.2 --seed 741 --count 10` | 7 |
+| Hrajeme o pivo! (začátek z „Hrajeme o pivo! Jdeme na to!“) | `--length 2.8 --seed 762 --count 10` | 8 |
 | Zhasínejte na tom záchodě! (správce) | `--voice spravce --length 2.3 --seed 401 --count 12` | 9 |
 | Hergot, zhasínej na tom hajzlu! (správce, vyřazená) | `--voice spravce --length 2.5 --seed 501 --count 14` | 0 |
 | Nedáš! (správce) | `--voice spravce --length 1.1 --seed 403 --count 12` | 0 |

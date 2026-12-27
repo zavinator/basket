@@ -695,7 +695,7 @@ export class Shooter {
     };
     const move = this.move && moveAt(this.move.name, this.move.time);
     const moved = move ? move.weight * smooth(this.free) : 0;
-    const extra = (key: 'crouch' | 'lean' | 'nod' | 'shake' | 'shrug') => (move ? lerp(move.from[key], move.to[key], move.t) * moved : 0);
+    const extra = (key: 'crouch' | 'lean' | 'nod' | 'shake' | 'shrug' | 'tilt') => (move ? lerp(move.from[key] ?? 0, move.to[key] ?? 0, move.t) * moved : 0);
     const { loose } = this;
     const breath = Math.sin(this.time * 1.9) * 0.004;
     // póza se počítá čelem ke koši, celá postava se otočí až nakonec
@@ -747,6 +747,8 @@ export class Shooter {
       rotateWorld(this.bone(bone), Y, look * 0.8 * share);
     }
     if (refusing) this.turnHead(extra('shake'));
+    const bow = extra('tilt');
+    if (bow) rotateWorld(this.bone('Head'), Z, -bow * side);
     this.bone('MJaw').rotateZ(0.3 * this.mouth);
     const shoulder = mix('shoulder');
     const shrug = extra('shrug');

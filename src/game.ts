@@ -63,6 +63,8 @@ const RISING = 0.5;
 const FADING = -0.35;
 /** Odchylka od vrcholu, která se bere jako přesně na něm: asi 0,02 s. */
 const PEAK = 0.08;
+/** Kolik medailí se ukáže najednou, aby se vešly i na malý telefon. */
+const TOASTS = 4;
 /** Stránky, které se otevírají z menu. */
 const PAGES = ['help', 'medals', 'settings', 'news'];
 
@@ -164,7 +166,7 @@ export class Game {
       this.playing = true;
       this.side = 0;
       this.offers = [new KickOffer(), new KickOffer()];
-      this.moods = [new Mood(), new Mood()];
+      this.moods = [new Mood(this.spot.jump), new Mood(this.spot.jump)];
       byId('kick').hidden = true;
       this.medals.startRound();
       byId('panel').hidden = true;
@@ -329,13 +331,15 @@ export class Game {
     this.hideHint();
   }
 
-  praiseKick(): void {
-    if (this.kickScored) return;
+  /** Pochválí koš nohou; vrací true jen poprvé. */
+  praiseKick(): boolean {
+    if (this.kickScored) return false;
     this.kickScored = true;
     if (!this.mode.duel) this.celebrate(this.medals.kick(true, this.level));
     byId('verdict').textContent = 'Koš nohou!';
     byId('advice').textContent = 'Paráda, ale nepočítá se';
     byId('message').className = 'show made';
+    return true;
   }
 
   /** Papoušek zhasl nebo rozsvítil. Medaile za dění v hale jsou na rozdíl od těch za hody i v souboji. */
@@ -412,7 +416,7 @@ export class Game {
     const { made } = this;
     if (this.mode.duel) {
       const [home, away] = duelScore(this.results);
-      this.celebrate(this.medals.finish(this.modeName, made, this.results.length, this.level));
+      this.celebrate(this.medals.finish(this.modeName, Math.max(home, away), this.results.length / 2, this.level));
       const extra = this.results.length > shots! ? ' po rozstřelu' : '';
       this.showPanel(`${home} : ${away}`, `Vyhráli ${SIDES[home > away ? 0 : 1].toLowerCase()}${extra}!`, 'Odveta');
       return;
@@ -499,30 +503,39 @@ export class Game {
     this.shown = key;
   }
 
-  /** Oznámí nové medaile jednu po druhé. */
+  /** Oznámí nové medaile; ty z jednoho hodu společně a jen názvem, aby nezakryly hru. */
   private celebrate(medals: Award[]): void {
     if (!medals.length) return;
     this.renderMedals();
     this.toasts.push(...medals);
-    if (!this.toasting) this.showToast();
+    if (this.toasting) return;
+    this.toasting = true;
+    // za jeden hod jich může přijít víc, každá odjinud
+    queueMicrotask(() => this.showToast());
   }
 
   private showToast(): void {
-    const [medal] = this.toasts;
+    const medals = this.toasts.splice(0, TOASTS);
     const toast = byId('toast');
-    this.toasting = !!medal;
-    toast.classList.toggle('show', this.toasting);
-    if (!medal) return;
-    toast.replaceChildren(medalIcon(medal, true), Object.assign(document.createElement('div'), { innerHTML: '<small></small><b></b><span></span>' }));
-    const level = DIFFICULTIES[medal.level].label.toLowerCase();
-    toast.querySelector('small')!.textContent = `${medal.upgrade ? 'Vylepšená' : 'Nová'} medaile${medal.anyLevel ? '' : ` · obtížnost ${level}`}`;
-    toast.querySelector('b')!.textContent = medal.name;
-    toast.querySelector('span')!.textContent = medal.text;
+    this.toasting = medals.length > 0;
+    if (!this.toasting) return;
+    toast.replaceChildren(...medals.map((medal) => {
+      const row = document.createElement('div');
+      row.append(medalIcon(medal, true), Object.assign(document.createElement('div'), { innerHTML: '<small></small><b></b><span></span>' }));
+      const level = DIFFICULTIES[medal.level].label.toLowerCase();
+      row.querySelector('small')!.textContent = `${medal.upgrade ? 'Vylepšená' : 'Nová'} medaile${medal.anyLevel ? '' : ` · obtížnost ${level}`}`;
+      row.querySelector('b')!.textContent = medal.name;
+      row.querySelector('span')!.textContent = medal.text;
+      return row;
+    }));
+    const many = medals.length > 1;
+    if (many) toast.prepend(Object.assign(document.createElement('small'), { textContent: 'Získané medaile' }));
+    toast.classList.toggle('many', many);
+    toast.classList.add('show');
     setTimeout(() => {
       toast.classList.remove('show');
-      this.toasts.shift();
       setTimeout(() => this.showToast(), 300);
-    }, 2600);
+    }, 2200 + 400 * medals.length);
   }
 
   private renderMedals(): void {

@@ -21,7 +21,7 @@ it('medaile za celé kolo a těžkou obtížnost', () => {
   for (let i = 0; i < 4; i++) medals.record(shot(), 'hard');
   expect(ids(medals.record(shot(), 'hard'))).toContain('hard');
   expect(medals.finish('10', 9, 10, 'hard')).toEqual([]);
-  expect(ids(medals.finish('10', 10, 10, 'hard'))).toEqual(['perfect']);
+  expect(ids(medals.finish('10', 10, 10, 'hard'))).toEqual(['perfect', 'karbanik']);
 });
 
 it('stejná medaile na vyšší obtížnosti se vylepší, na nižší už ne', () => {
@@ -68,7 +68,7 @@ it('trojky mají vlastní medaile, šestka je nedá', () => {
   expect(medals.record(shot({ scored: false, three: 'fade' }), 'easy')).toEqual([]);
   expect(ids(medals.record(shot({ three: 'fade' }), 'easy'))).toEqual(['fade']);
   expect([medals.threes, medals.total]).toEqual([4, 7]);
-  expect(ids(medals.finish('10', 10, 10, 'easy', true))).toEqual(['perfect3']);
+  expect(ids(medals.finish('10', 10, 10, 'easy', true))).toEqual(['perfect3', 'karbanik']);
 });
 
 it('série šestek a trojek se nemíchají, výkony napříč hrou platí u obojího', () => {
@@ -111,7 +111,7 @@ it('jediný koš za dohrané kolo má medaili, ve volné hře ne', () => {
 
 it('každé překvapení v hale má svou medaili, jen jednou', () => {
   const medals = new Medals();
-  for (const id of ['beer', 'george', 'board', 'parrot', 'clock', 'cepa', 'stanley', 'tejdy', 'fik'] as const) {
+  for (const id of ['beer', 'george', 'board', 'parrot', 'clock', 'dedek', 'manolo', 'prcinek', 'jordan', 'karl', 'curry', 'cepa', 'stanley', 'tejdy', 'fik'] as const) {
     expect(ids(medals.found(id, 'easy'))).toEqual([id]);
     expect(medals.found(id, 'hard')).toEqual([]);
   }
@@ -128,6 +128,14 @@ it('kolo bez koše a dohraný souboj mají medaili', () => {
   expect(medals.finish('20', 0, 20, 'easy')).toEqual([]);
   expect(ids(medals.finish('10', 0, 10, 'easy'))).toEqual(['unlucky']);
   expect(ids(medals.finish('duel', 1, 20, 'easy'))).toEqual(['duel']);
+});
+
+it('karbaník promění všechny hody v kole nebo v souboji, jinde ne', () => {
+  for (const mode of ['10', '20', 'duel']) {
+    expect(ids(new Medals().finish(mode, 9, 10, 'easy'))).not.toContain('karbanik');
+    expect(ids(new Medals().finish(mode, 10, 10, 'easy'))).toContain('karbanik');
+  }
+  for (const mode of ['time', 'unlimited']) expect(ids(new Medals().finish(mode, 5, 5, 'easy'))).not.toContain('karbanik');
 });
 
 it('medaile za zrušený režim se z uloženého postupu nepočítá', () => {

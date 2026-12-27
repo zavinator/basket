@@ -42,6 +42,8 @@ const GESTURES: Gesture[] = [
   { move: 'salute', name: 'Zasalutování', when: 'Klepnutí na dres legendy.' },
   { move: 'kick', name: 'Nakopnutí míče', when: 'Když se dlouho nedaří.' },
   { move: 'sixseven', name: 'Six seven', when: 'Sedmý koš v kole a sedmý v řadě.', after: 'made' },
+  { move: 'give', name: 'Dej, dej!', when: 'Série košů: rukou si říká o další míč.', after: 'made' },
+  { move: 'sleep', name: 'Dobrou noc', when: 'Série trojek: Curryho uspání soupeře „Dobrou noc!“', after: 'made' },
 ];
 // úhel kolem hráče [rad], sklon a vzdálenost kamery a výška, na kterou míří [m]; u leváka se zrcadlí
 const VIEWS = { 'Zepředu': [Math.PI - 0.35, 0.02, 4.9, 1.2], 'Zboku': [Math.PI / 2, 0.02, 4.9, 1.2], 'Zezadu': [0.35, 0.08, 4.9, 1.2], 'Zblízka': [Math.PI - 0.35, 0, 2.4, 1.5], 'Jako ve hře': null } as const;

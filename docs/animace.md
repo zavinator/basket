@@ -62,7 +62,7 @@ Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění,
 
 1. **Název** přidejte do `Move` v `src/moves.ts` a do seznamu v `tests/moves.test.ts`.
 2. **Pózy** přidejte do `MOVES` tamtéž. První je nástup, poslední se drží, než se hráč uvolní. Gesto má trvat nejvýš 1,8 s i s návratem 0,45 s, poslední póza tedy může být v čase 1,35 s.
-   - `crouch`, `lean`, `nod`, `shake`, `shrug` se přičítají k postoji. Tělo má vždy trochu pomáhat rukám.
+   - `crouch`, `lean`, `nod`, `shake`, `shrug` se přičítají k postoji, `tilt` ukloní hlavu ke střílející ruce. Tělo má vždy trochu pomáhat rukám.
    - Paže se popisuje pravá, levá se zrcadlí a levák si je prohodí sám. `null` nechá paži, jak je.
    - `wrist` je od ramene v délkách paže a musí být kratší než 1. `palm` je směr dlaně, `fingers` prstů, `elbow` lokte, `curl` ohnutí prstů.
    - Dotek hlavy nebo stehna: `onHead`, `onThigh`. Náraz: `hit` u pózy, do které se udeří.

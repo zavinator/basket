@@ -1,3 +1,4 @@
+import type { Discovery } from './medals';
 import type { Move } from './moves';
 import type { Simulation } from './physics/simulation';
 import { evenly, pick } from './variety';
@@ -10,6 +11,10 @@ export interface Line {
   moves?: Move[];
   /** Gesta pro chvíli, kdy hráč hlášku neřekne nahlas; uvádí se, když některé z `moves` beze slov nedává smysl. */
   quiet?: Move[];
+  /** Medaile za to, že ji hráč řekne nahlas. */
+  medal?: Discovery;
+  /** Medaile za to, že ji hráč řekne nahlas i s gestem. */
+  acted?: Discovery;
 }
 
 /** Hod byl krátký, nebo dlouhý. */
@@ -26,84 +31,118 @@ export const CALLS: Line[] = [
 ];
 const AIRBALL: Line = { text: 'Airball!', take: [10.6, 0.9], moves: ['head', 'no'] };
 const BRICK: Line = { text: 'Cihla!', take: [11.6, 0.7], moves: ['shrug', 'no'] };
-const CORNER: Line = { text: 'Do prdele, na roh desky!', take: [12.4, 1.75], moves: ['head'] };
+const CORNER: Line = { text: 'Do prdele, na roh desky!', take: [12.4, 1.75], moves: ['head'], medal: 'dedek' };
+/** Hlášky, které se hodí k víc příležitostem. */
+const HALUZ: Line = { text: 'Haluz!', take: [14.25, 0.75], moves: ['jordan', 'shrug'], quiet: ['shrug'] };
+const NOT_TRUE: Line = { text: 'To snad není pravda!', take: [15.1, 1.4], moves: ['head', 'no'] };
+const BECKO: Line = { text: 'Jdeme do béčka!', take: [16.6, 1.4] };
+const BESEDA: Line = { text: 'Už se těším do besedy!', take: [18.1, 1.65] };
+const PANAKY: Line = { text: 'Kdo prohraje, platí panáky!', take: [19.85, 1.95] };
+const PIVO: Line = { text: 'Hrajeme o pivo!', take: [21.9, 1.25] };
+const MEANT: Line = { text: 'Tak jsem to chtěl!', take: [23.25, 1.25], moves: ['jordan'] };
+const TAKOVEJ: Line = { text: 'Takovej haluz!', take: [24.6, 1.1], moves: ['shrug', 'jordan'] };
+const BOMB: Line = { text: 'Jó, to je bomba!', take: [25.8, 1.45], moves: ['punch'] };
+const DRNCAK: Line = { text: 'Drncák!', take: [27.35, 0.8], moves: ['shrug', 'fist'] };
 const ANY: Line[] = [
-  { text: 'Haluz!', take: [14.25, 0.75], moves: ['jordan', 'shrug'], quiet: ['shrug'] },
-  { text: 'Ježišmarja!', take: [15.1, 1.1], moves: ['head', 'slap'] },
+  HALUZ,
+  { text: 'Ježišmarja!', take: [28.25, 1.1], moves: ['head', 'slap'] },
 ];
 const SHORT: Line[] = [
-  { text: 'Das ist wenig!', take: [16.3, 1.25], moves: ['wave', 'shrug'] },
-  { text: 'To je málo!', take: [17.65, 0.95], moves: ['wave', 'no'] },
-  { text: 'Málo!', take: [18.7, 0.95], moves: ['wave', 'no'] },
+  { text: 'Das ist wenig!', take: [29.45, 1.25], moves: ['wave', 'shrug'] },
+  { text: 'To je málo!', take: [30.8, 0.95], moves: ['wave', 'no'] },
+  { text: 'Málo!', take: [31.85, 0.95], moves: ['wave', 'no'] },
 ];
 const LONG: Line[] = [
-  { text: 'Moc!', take: [19.75, 0.75], moves: ['wave', 'no'] },
-  { text: 'To je moc!', take: [20.6, 1], moves: ['wave', 'no'] },
+  { text: 'Moc!', take: [32.9, 0.75], moves: ['wave', 'no'] },
+  { text: 'To je moc!', take: [33.75, 1], moves: ['wave', 'no'] },
 ];
 /** Míč se odrazil od obruče ven. */
 const CLOSE: Line[] = [
-  { text: 'Né!', take: [21.7, 0.8], moves: ['no', 'head'] },
-  { text: 'To snad není pravda!', take: [22.6, 1.4], moves: ['head', 'no'] },
+  { text: 'Né!', take: [34.85, 0.8], moves: ['no', 'head'] },
+  NOT_TRUE,
 ];
 /** Minutý hod po aspoň třech koších v řadě; říká se i míči, který z obruče vypadl. */
 const STREAK_LOST: Line[] = [
-  { text: 'Ale próč, co blbneš?!', take: [24.1, 1.7], moves: ['scold'], quiet: ['no'] },
-  { text: 'To je škoda!', take: [25.9, 0.7], moves: ['slap', 'no'] },
+  { text: 'Ale próč, co blbneš?!', take: [35.75, 1.7], moves: ['scold'], quiet: ['no'] },
+  { text: 'To je škoda!', take: [37.55, 0.7], moves: ['slap', 'no'] },
 ];
 /** Hodí se k odrazu od obruče i ke konci série. */
-const DAMN: Line = { text: 'Doprčic!', take: [26.7, 0.85], moves: ['slap'] };
+const DAMN: Line = { text: 'Doprčic!', take: [38.35, 0.85], moves: ['slap'] };
 /** Když hráč zavadí o láhev na polici. */
 export const BEER_TALK: Line[] = [
-  { text: 'Jdeme do béčka!', take: [27.65, 1.4] },
-  { text: 'Už se těším do besedy!', take: [29.15, 1.65] },
-  { text: 'Kdo prohraje, platí panáky!', take: [30.9, 1.95] },
+  BECKO,
+  BESEDA,
+  PANAKY,
+  PIVO,
 ];
 /** Míč do koše dotancoval po obruči. */
 export const MESSY: Line[] = [
-  { text: 'Tak jsem to chtěl!', take: [32.95, 1.25], moves: ['jordan'] },
-  { text: 'Pěkně čistej!', take: [34.3, 1.2], moves: ['fist'] },
-  { text: 'Taková veverka!', take: [35.6, 1.1], moves: ['shrug', 'jordan'] },
+  MEANT,
+  { text: 'Pěkně čistej!', take: [39.3, 1.2], moves: ['fist'] },
+  { text: 'Taková veverka!', take: [40.6, 1.1], moves: ['shrug', 'jordan'] },
+  TAKOVEJ,
+  DRNCAK,
 ];
+/** Koš o desku. */
+export const BANK: Line[] = [
+  { text: 'Jak do míchačky!', take: [41.8, 1.3], moves: ['fist', 'jordan'] },
+  DRNCAK,
+  HALUZ,
+  TAKOVEJ,
+  MEANT,
+];
+/** Koš nohou. */
+export const KICKED_IN: Line[] = [MEANT, TAKOVEJ, BOMB];
+/** Než začne souboj dvou hráčů. */
+export const BEFORE_DUEL: Line[] = [PANAKY, PIVO];
+/** Po souboji. */
+export const AFTER_DUEL: Line[] = [BECKO, BESEDA];
 /** Pozdrav správci, když si sedne na ochoz. */
 export const GREETINGS: Line[] = [
-  { text: 'Dobrý den, pane správče!', take: [36.8, 1.75], moves: ['hello'] },
-  { text: 'Pane správče, dal bych si uzenku!', take: [38.65, 2.1] },
-  { text: 'Pane správče, jedno pivečko!', take: [40.85, 1.95] },
+  { text: 'Dobrý den, pane správče!', take: [43.2, 1.75], moves: ['hello'] },
+  { text: 'Pane správče, dal bych si uzenku!', take: [45.05, 2.1] },
+  { text: 'Pane správče, jedno pivečko!', take: [47.25, 1.95] },
 ];
 /** Hráč už to chce zkusit nohou. */
 const FED_UP: Line[] = [
-  { text: 'Já se na to…', take: [42.9, 0.85], moves: ['wave'] },
-  { text: 'To snad není možný!', take: [43.85, 1.35], moves: ['head', 'no'] },
+  { text: 'Já se na to…', take: [49.3, 0.85], moves: ['wave'] },
+  { text: 'To snad není možný!', take: [50.25, 1.35], moves: ['head', 'no'] },
 ];
 const UNLUCKY: Line[] = [
-  { text: 'Ten koš je nějakej malej!', take: [45.3, 1.75], moves: ['shrug', 'scold'], quiet: ['shrug'] },
-  { text: 'To je tím míčem!', take: [47.15, 1.25], moves: ['scold'], quiet: ['no'] },
-  { text: 'Teď v tom brouzdám, teď v tom brouzdám!', take: [48.5, 2.45], moves: ['head', 'no'] },
+  { text: 'Ten koš je nějakej malej!', take: [51.7, 1.75], moves: ['shrug', 'scold'], quiet: ['shrug'] },
+  { text: 'To je tím míčem!', take: [53.55, 1.25], moves: ['scold'], quiet: ['no'] },
+  { text: 'Teď v tom brouzdám, teď v tom brouzdám!', take: [54.9, 2.45], moves: ['head', 'no'] },
+  { text: 'Týý voéé!', take: [57.45, 1.35], moves: ['head', 'slap'], medal: 'manolo' },
 ];
 const RELIEF: Line[] = [
-  { text: 'Jó!', take: [51.05, 0.7], moves: ['punch'] },
-  { text: 'No konečně!', take: [51.85, 1.05], moves: ['arms'] },
+  { text: 'Jó!', take: [58.9, 0.7], moves: ['punch'] },
+  { text: 'No konečně!', take: [59.7, 1.05], moves: ['arms'] },
+  { text: 'Slává!', take: [60.85, 1.2], moves: ['arms'], medal: 'prcinek' },
 ];
 /** Oslava tří, pěti a deseti košů v řadě. */
 const HOT: Line[] = [
-  { text: 'Jó, to je bomba!', take: [53, 1.45], moves: ['punch'] },
-  { text: 'Padá to tam samo!', take: [54.55, 1.25], moves: ['fist', 'jordan'] },
-  { text: 'Dneska mi to lepí!', take: [55.9, 1.4], moves: ['follow'] },
-  { text: 'Krása střídá nádheru!', take: [57.4, 1.65], moves: ['fist', 'follow'] },
+  BOMB,
+  { text: 'Padá to tam samo!', take: [62.15, 1.25], moves: ['fist', 'jordan'] },
+  { text: 'Dneska mi to lepí!', take: [63.5, 1.4], moves: ['follow'] },
+  { text: 'Krása střídá nádheru!', take: [65, 1.65], moves: ['fist', 'follow'] },
+  { text: 'Dej, dej!', take: [66.75, 0.7], moves: ['give'], acted: 'karl' },
 ];
 const HOTTER: Line[] = [
-  { text: 'To může hrát koza s prasetem!', take: [59.15, 2.05], moves: ['arms'] },
-  { text: 'To bych dal i po pěti pivech!', take: [61.3, 1.95], moves: ['arms', 'jordan'] },
-  { text: 'To jsme si je dali!', take: [63.35, 1.1], moves: ['arms'] },
+  { text: 'To může hrát koza s prasetem!', take: [67.55, 2.05], moves: ['arms'] },
+  { text: 'To bych dal i po pěti pivech!', take: [69.7, 1.95], moves: ['arms', 'jordan'] },
+  { text: 'To jsme si je dali!', take: [71.75, 1.1], moves: ['arms'] },
+  { text: 'Čistá hra!', take: [72.95, 0.85], moves: ['arms', 'fist'] },
 ];
 const HOTTEST: Line[] = [
-  { text: 'Říkejte mi Michael Jordan!', take: [64.55, 1.85], moves: ['follow'] },
-  { text: 'Hotovej Michael Jordan!', take: [66.5, 1.65], moves: ['jordan'] },
+  { text: 'Říkejte mi Michael Jordan!', take: [73.9, 1.85], moves: ['follow'] },
+  { text: 'Hotovej Michael Jordan!', take: [75.85, 1.65], moves: ['jordan'], acted: 'jordan' },
 ];
+/** Stephen Curry po trojce uspává soupeře; přidává se k oslavě tří a pěti trojek v řadě. */
+const NIGHT: Line = { text: 'Dobrou noc!', take: [77.6, 1.1], moves: ['sleep'], acted: 'curry' };
 /** Sedmý koš v kole a sedmý v řadě. */
-const SIX_SEVEN: Line = { text: 'Six seven!', take: [68.25, 1.15], moves: ['sixseven'] };
+const SIX_SEVEN: Line = { text: 'Six seven!', take: [78.8, 1.15], moves: ['sixseven'] };
 /** Všechny nahrávky, aby se každá vystřihla jen jednou. */
-export const LINES = [...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...LONG, ...CLOSE, ...STREAK_LOST, DAMN, ...BEER_TALK, ...MESSY, ...GREETINGS, ...FED_UP, ...UNLUCKY, ...RELIEF, ...HOT, ...HOTTER, ...HOTTEST, SIX_SEVEN];
+export const LINES = [...new Set([...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...LONG, ...CLOSE, ...STREAK_LOST, DAMN, ...BEER_TALK, ...MESSY, ...BANK, ...GREETINGS, ...FED_UP, ...UNLUCKY, ...RELIEF, ...HOT, ...HOTTER, ...HOTTEST, NIGHT, SIX_SEVEN])];
 
 /** Jak často hráč hlášku řekne i s gestem a jak často udělá jen gesto; jinak hod nechá být. */
 const ALWAYS = [1, 0];
@@ -115,7 +154,7 @@ const BOUNCE = [0.25, 0.15];
 const chances = new Map([
   ...[CORNER, ...HOTTER, ...HOTTEST, SIX_SEVEN].map((line) => [line, ALWAYS] as const),
   ...[AIRBALL, BRICK, ...ANY, ...SHORT, ...LONG].map((line) => [line, WIDE] as const),
-  ...[...HOT, ...RELIEF, ...STREAK_LOST, DAMN, ...CLOSE].map((line) => [line, STRONG] as const),
+  ...[...HOT, NIGHT, ...RELIEF, ...STREAK_LOST, DAMN, ...CLOSE].map((line) => [line, STRONG] as const),
 ]);
 /** Každá četnost má vlastní rovnoměrné losování, aby hráč chvíli nemluvil pořád a chvíli vůbec. */
 const rolls = new Map([ALWAYS, STRONG, COMMON, WIDE, BOUNCE].map((chance) => [chance, evenly()]));
@@ -138,13 +177,16 @@ export function offRim({ scored, touchedRim, touchedFront }: Pick<Simulation, 's
 export function inTurn<T>(lines: T[], next = Math.floor(Math.random() * lines.length)): () => T {
   return () => lines[next++ % lines.length];
 }
-const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest, sixSeven] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN], RELIEF, HOT, HOTTER, HOTTEST, [SIX_SEVEN]].map((lines) => () => pick(lines));
+const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest, hotThrees, hotterThrees, sixSeven] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN, NOT_TRUE], RELIEF, HOT, HOTTER, HOTTEST, [...HOT, NIGHT], [...HOTTER, NIGHT], [SIX_SEVEN]].map((lines) => () => pick(lines));
 
 /** „Six seven!“ se zopakuje nejdřív sedmým hodem po tom, u kterého zaznělo. */
 const REST = 7;
 
 /** Série košů a minutých hodů jednoho hráče a co k nim má na jazyku. */
 export class Mood {
+  /** `threes`: střílejí se trojky. */
+  constructor(private readonly threes = false) {}
+
   /** Koše za celé kolo. */
   private points = 0;
   /** Kolik hodů ještě musí být bez „Six seven!“. */
@@ -158,15 +200,15 @@ export class Mood {
 
   /** Co hráč řekne, dá-li příští hod. */
   private get cheer(): (() => Line) | null {
-    const { points, made } = this;
+    const { points, made, threes } = this;
     if (!this.rest && (points === 6 || made === 6)) return sixSeven;
     if (this.missed >= 3) return relief;
-    return made === 2 ? hot : made === 4 ? hotter : made > 8 && made % 5 === 4 ? hottest : null;
+    return made === 2 ? (threes ? hotThrees : hot) : made === 4 ? (threes ? hotterThrees : hotter) : made > 8 && made % 5 === 4 ? hottest : null;
   }
 
   /** Dá-li hráč i příští hod, může si ho užít s rukou nahoře. */
   get proud(): boolean {
-    return [hot, hottest].includes(this.cheer!);
+    return [hot, hotThrees, hottest].includes(this.cheer!);
   }
 
   /** Právě hozený koš hráč oslaví, i kdyby tím přerušil jinou svou hlášku. */

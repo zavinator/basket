@@ -57,7 +57,16 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
   },
   {
     name: 'Hráči',
-    medals: (Object.keys(LOOKS) as LookName[]).map((id) => ({ id, tier: 'bronze', mark: LOOKS[id].label[0], name: LOOKS[id].label, text: `Zahraj si za ${LOOKS[id].whom}`, anyLevel: true })),
+    medals: [
+      ...(Object.keys(LOOKS) as LookName[]).map((id): Medal => ({ id, tier: 'bronze', mark: LOOKS[id].label[0], name: LOOKS[id].label, text: `Zahraj si za ${LOOKS[id].whom}`, anyLevel: true })),
+      { id: 'george', tier: 'bronze', mark: '4', name: 'George', text: 'Vzdej čest legendě', anyLevel: true },
+      { id: 'dedek', tier: 'bronze', mark: '👴', name: 'Dědek', text: 'Zavzpomínej na legendu u rohu desky', anyLevel: true },
+      { id: 'manolo', tier: 'bronze', mark: 'M', name: 'Manolo', text: 'Týý voéé!', anyLevel: true },
+      { id: 'prcinek', tier: 'bronze', mark: '17', name: 'Prcínek', text: 'Hráč číslo 17 – Sláva', anyLevel: true },
+      { id: 'jordan', tier: 'bronze', mark: '23', name: 'Michael Jordan', text: 'Řekni, kdo jsi, a pokrč u toho rameny jako on', anyLevel: true },
+      { id: 'karl', tier: 'bronze', mark: '7', name: 'George Kárl', text: 'Legendární hráč a trenér', anyLevel: true },
+      { id: 'curry', tier: 'bronze', mark: '30', name: 'Stephen Curry', text: 'Ulož soupeře ke spánku sérií trojek', anyLevel: true },
+    ],
   },
   {
     name: 'Kola a souboje',
@@ -66,6 +75,7 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
       { id: 'survival', tier: 'silver', mark: '♥', name: 'Přeživší', text: '15 košů v režimu Tři životy' },
       { id: 'single', tier: 'bronze', mark: '🤦', name: 'Trapáro jednoboďáro', text: 'Dej za celé kolo jediný koš', anyLevel: true },
       { id: 'unlucky', tier: 'bronze', mark: '☔', name: 'Smolař', text: 'Dohraj kolo deseti hodů bez jediného koše', anyLevel: true },
+      { id: 'karbanik', tier: 'gold', mark: '♠', name: 'Karbaník', text: 'Čistá hra: v kole 10 nebo 20 hodů či v souboji dej koš z každého svého hodu' },
       { id: 'duel', tier: 'bronze', mark: '⚔', name: 'Souboj', text: 'Dohrajte hru dvou hráčů', anyLevel: true },
     ],
   },
@@ -85,15 +95,14 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
       { id: 'night', tier: 'bronze', mark: '🌙', name: 'Noční směna', text: 'Dej koš mezi desátou večer a čtvrtou ráno', anyLevel: true },
       { id: 'parrot', tier: 'bronze', mark: '🦜', name: 'Bába', text: 'Hudry, hudry', anyLevel: true },
       { id: 'beer', tier: 'bronze', mark: '🍺', name: 'Pivo', text: 'Najdi, čím se tu slaví výhra', anyLevel: true },
-      { id: 'george', tier: 'bronze', mark: '4', name: 'George', text: 'Vzdej čest legendě', anyLevel: true },
       { id: 'board', tier: 'bronze', mark: '📌', name: 'Nástěnkář', text: 'Prohlédni si zblízka, co tu visí', anyLevel: true },
     ],
   },
 ];
 export const MEDALS = MEDAL_GROUPS.flatMap((g) => g.medals);
 
-/** Medaile za to, na co hráč v hale narazí a za koho si zahraje. */
-export type Discovery = 'beer' | 'george' | 'board' | 'parrot' | 'clock' | LookName;
+/** Medaile za to, na co hráč v hale narazí, za koho si zahraje a co vykřikne. */
+export type Discovery = 'beer' | 'george' | 'dedek' | 'manolo' | 'prcinek' | 'jordan' | 'karl' | 'curry' | 'board' | 'parrot' | 'clock' | LookName;
 
 export interface ShotResult {
   scored: boolean;
@@ -186,17 +195,18 @@ export class Medals {
     return this.award([on ? 'light' : 'dark'], level);
   }
 
-  /** Medaile za objevené překvapení v hale nebo za hru za některého hráče. */
+  /** Medaile za objevené překvapení v hale, za hru za některého hráče nebo za hlášku. */
   found(id: Discovery, level: Level): Award[] {
     return this.award([id], level);
   }
 
-  /** Medaile za výsledek celého kola. */
+  /** Medaile za výsledek celého kola; v souboji jsou `ok` a `shots` koše a hody lepšího z hráčů. */
   finish(mode: string, ok: number, shots: number, level: Level, three = false): Award[] {
     return this.award([
       ...(mode === 'duel' ? ['duel'] : mode !== 'unlimited' && ok === 1 ? ['single'] : []),
       ...(mode === '10' && ok === 0 && shots === 10 ? ['unlucky'] : []),
       ...(mode === '10' && ok === 10 && shots === 10 ? [three ? 'perfect3' : 'perfect'] : []),
+      ...(['10', '20', 'duel'].includes(mode) && ok === shots ? ['karbanik'] : []),
       ...(mode === 'time' && ok >= 8 ? ['time'] : []),
       ...(mode === 'survival' && ok >= 15 ? ['survival'] : []),
     ], level);

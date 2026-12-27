@@ -9,7 +9,7 @@ import { BEER, CORKBOARD, JERSEY } from './hall';
 import { aimKick, chargePower, MIN_HOLD } from './kick';
 import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
 import { jumpShot, LAST_HOLD, type JumpShot } from './jump';
-import { BEER_TALK, CALLS, GREETINGS, MESSY, inTurn, offRim, reaction, remark, type Line } from './lines';
+import { AFTER_DUEL, BANK, BEER_TALK, BEFORE_DUEL, CALLS, GREETINGS, KICKED_IN, MESSY, inTurn, offRim, reaction, remark, type Line } from './lines';
 import { BALL, DT, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
 import type { Move } from './moves';
@@ -30,6 +30,8 @@ const SHOT_LIMIT = 7;
 const KICK_LIMIT = 6;
 /** Jak dlouho po posledním hodu kola se ukáže výsledek a kdy se vrátí míč, který se nikde neodráží [s]. */
 const RESULT_DELAY = 1.6;
+/** Za jak dlouho od začátku souboje hráč něco prohodí [s]. */
+const OPENING = 0.7;
 const PASS_LIMIT = 3.5;
 /** Kdy po proměnění hodu začne případný zpomalený záběr [s]. */
 const REPLAY_DELAY = 0.8;
@@ -197,6 +199,7 @@ async function start(): Promise<void> {
     document.body.classList.toggle('lefty', game.lefty);
     if (!game.parrot) banish();
     greeted = darkened = false;
+    openIn = game.duel && sometimes() ? OPENING : null;
     shooter.hurry = game.hurry;
     dress();
     if (game.guest) void shooter.expect(game.guest, compile);
@@ -257,6 +260,7 @@ async function start(): Promise<void> {
     call = { line, time: 0, light };
     use(line);
     sound?.shout(line);
+    if (line.medal) game.found(line.medal);
   };
   /** Stejné gesto dvakrát po sobě jen tehdy, když ho hráč doprovodí hláškou, která jiné nemá. */
   let gestured: Move | null = null;
@@ -272,6 +276,11 @@ async function start(): Promise<void> {
   let greet = false;
   const greetRoll = evenly();
   parrot.onSeated = () => (greet = !greeted || greetRoll() < 0.5);
+  /** Kolem souboje a po koši nohou hráč promluví jen někdy. */
+  const occasionRoll = evenly();
+  const sometimes = () => occasionRoll() < 0.5;
+  /** Kolik zbývá do hlášky před soubojem [s]; null, když žádná nebude. */
+  let openIn: number | null = null;
   /** Poprvé ve hře správce při odchodu zhasne vždy, pak jen někdy. */
   let darkened = false;
   const darkRoll = evenly();
@@ -602,7 +611,7 @@ async function start(): Promise<void> {
       game.found('clock');
     }
     if (kick !== null && flying && !route) {
-      if (sim.scored) game.praiseKick();
+      if (sim.scored && game.praiseKick() && sometimes() && !speaking() && !parrot.audible) say(pick(KICKED_IN), !!call?.light);
       if (!replayOffered && replay.kickOver(sim.time)) {
         replayOffered = true;
         if (game.playing && replay.startKick()) return showReplay(true);
@@ -614,7 +623,7 @@ async function start(): Promise<void> {
       shooter.savor = false;
       const length = reach(sim, jumped ? { ...aim!, speed: game.spot.nominal * (1 + jumped.power) } : aim!, game.spot);
       const quiet = speaking() && !sim.touchedCorner && !game.mood.urgent;
-      const special = quiet ? null : remark(sim, length) ?? game.mood.speak() ?? (replay.messy(sim) ? pick(MESSY) : null);
+      const special = quiet ? null : remark(sim, length) ?? game.mood.speak() ?? (replay.messy(sim) ? pick(MESSY) : sim.scored && sim.touchedBoard ? pick(BANK) : null);
       const line = special ?? (quiet ? null : offRim(sim, length, replay.spatOut));
       let reacts = line && reaction(line, !special && !replay.spatOut);
       // správci do řeči neskočí, jen zagestikuluje; roh desky je silnější
@@ -623,7 +632,10 @@ async function start(): Promise<void> {
       if (line && reacts === 'aloud') say(line, !!call?.light);
       else if (line && reacts) use(line);
       // na čas není na gesta čas, míč se vrací hned
-      if (line && reacts && !game.hurry) gesticulate(reacts === 'aloud' ? line.moves : line.quiet ?? line.moves, reacts === 'gesture');
+      if (line && reacts && !game.hurry) {
+        gesticulate(reacts === 'aloud' ? line.moves : line.quiet ?? line.moves, reacts === 'gesture');
+        if (reacts === 'aloud' && line.acted) game.found(line.acted);
+      }
     }
     if (judged !== null) judged += dt;
     if (judged !== null && judged > REPLAY_DELAY && !route && !replayOffered) {
@@ -634,12 +646,17 @@ async function start(): Promise<void> {
     if (game.playing && game.over && (judged === null ? !launch : judged > RESULT_DELAY && !route)) {
       game.next();
       guide.hide();
+      if (game.duel && sometimes() && !speaking() && !parrot.audible) say(pick(AFTER_DUEL), !!call?.light);
     }
     // čas a tabule stojí, dokud míč letí
     if (!flying || game.hurry) game.tick(dt);
     rig.update(dt, flying && !route && game.playing ? ball.position : null);
     updateClip(dt);
     parrot.update(dt, ball.position, game.playing && game.parrot);
+    if (openIn !== null && (openIn -= dt) <= 0) {
+      openIn = null;
+      if (game.playing && shooter.standing && !launch && !call && !parrot.talking) say(pick(BEFORE_DUEL), false);
+    }
     if (!parrot.seated) greet = false;
     if (greet && game.playing && !game.hurry && shooter.standing && !launch && !busy() && !call && !parrot.talking) {
       greet = false;

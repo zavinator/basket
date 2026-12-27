@@ -138,7 +138,7 @@ it('výběr se dostane na všechny možnosti a každou nechá odpočinout', () =
 });
 
 const FED_UP = ['Já se na to…', 'To snad není možný!'];
-const UNLUCKY = ['Ten koš je nějakej malej!', 'To je tím míčem!', 'Teď v tom brouzdám, teď v tom brouzdám!'];
+const UNLUCKY = ['Ten koš je nějakej malej!', 'To je tím míčem!', 'Teď v tom brouzdám, teď v tom brouzdám!', 'Týý voéé!'];
 
 it('smůlu hráč komentuje od třetího minutého hodu a první koš po ní ocení', () => {
   const mood = new Mood();
@@ -150,7 +150,7 @@ it('smůlu hráč komentuje od třetího minutého hodu a první koš po ní oce
   expect(UNLUCKY).toContain(said(false, true));
   expect([said(false, true), said(false, true)]).toEqual([undefined, undefined]);
   expect(UNLUCKY).toContain(said(false, true));
-  expect(['Jó!', 'No konečně!']).toContain(said(true));
+  expect(['Jó!', 'No konečně!', 'Slává!']).toContain(said(true));
   expect([said(false), said(true)]).toEqual([undefined, undefined]);
 });
 
@@ -169,9 +169,16 @@ it('sérii hráč oslaví třetím, pátým, desátým a pak každým pátým ko
   const mood = new Mood();
   const cheers = Array.from({ length: 20 }, () => (mood.record(true, false), say(mood.speak())));
   expect(cheers.flatMap((text, i) => (text ? [i + 1] : []))).toEqual([3, 5, 7, 10, 15, 20]);
-  expect(['Jó, to je bomba!', 'Padá to tam samo!', 'Dneska mi to lepí!', 'Krása střídá nádheru!']).toContain(cheers[2]);
-  expect(['To může hrát koza s prasetem!', 'To bych dal i po pěti pivech!', 'To jsme si je dali!']).toContain(cheers[4]);
+  expect(['Jó, to je bomba!', 'Padá to tam samo!', 'Dneska mi to lepí!', 'Krása střídá nádheru!', 'Dej, dej!']).toContain(cheers[2]);
+  expect(['To může hrát koza s prasetem!', 'To bych dal i po pěti pivech!', 'To jsme si je dali!', 'Čistá hra!']).toContain(cheers[4]);
   for (const i of [9, 14, 19]) expect(cheers[i]).toContain('Michael Jordan');
+  // uspává se jen po trojkách
+  const night = (threes: boolean) => Array.from({ length: 60 }, () => {
+    const fresh = new Mood(threes);
+    return [1, 2, 3, 4, 5].map(() => (fresh.record(true, false), fresh.speak()?.text)).indexOf('Dobrou noc!') + 1;
+  });
+  expect(night(false).some(Boolean)).toBe(false);
+  expect([...new Set(night(true))].sort()).toEqual([0, 3, 5]);
   // střídají se
   expect(cheers[14]).not.toBe(cheers[9]);
 });
@@ -211,7 +218,7 @@ it('konec série aspoň tří košů hráče naštve, ale jen hned', () => {
   const said = (scored: boolean) => (mood.record(scored, false), mood.speak()?.text);
   expect([said(true), said(true), said(false)]).toEqual([undefined, undefined, undefined]);
   for (let i = 0; i < 3; i++) said(true);
-  expect(['Ale próč, co blbneš?!', 'Doprčic!', 'To je škoda!']).toContain(said(false));
+  expect(['Ale próč, co blbneš?!', 'Doprčic!', 'To je škoda!', 'To snad není pravda!']).toContain(said(false));
   expect(said(false)).toBe(undefined);
   // předběhla-li ji jiná hláška, už se k ní nevrátí
   for (let i = 0; i < 4; i++) said(true);

@@ -136,9 +136,12 @@ button.quiet:hover { background: #ffffff33; }
 #medal-list .locked b { color: #ffffffa6; }
 #toast {
   position: fixed; left: 0; right: 0; bottom: max(76px, env(safe-area-inset-bottom)); z-index: 1; margin: auto; width: fit-content; max-width: 92vw;
-  display: flex; align-items: center; gap: 14px; padding: 12px 22px 12px 14px; border-radius: 18px; background: #10141bf0; border: 1px solid #ffd76080;
+  display: grid; gap: 8px; padding: 12px 22px 12px 14px; border-radius: 18px; background: #10141bf0; border: 1px solid #ffd76080;
   opacity: 0; transform: translateY(16px); transition: opacity .25s, transform .25s; pointer-events: none;
 }
+#toast > div { display: flex; align-items: center; gap: 14px; }
+#toast.many div small, #toast.many span { display: none; }
+#toast.many .medal { width: 30px; height: 30px; font-size: 13px; border-width: 2px; }
 #toast.show { opacity: 1; transform: none; }
 #toast small { color: #ffd760; font-weight: 700; }
 #toast b, #toast span { display: block; line-height: 1.25; }

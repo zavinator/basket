@@ -2,11 +2,12 @@ import { Vector3 } from 'three';
 
 /**
  * Gesta po hodu: zaťatá pěst, pěst zdvižená nad hlavu, ruce nad hlavou, hlava v dlaních, rozhozené ruce, mávnutí rukou,
- * vyčítavé rozhození, střelecká ruka nechaná nahoře, plácnutí do stehen, Jordanovo pokrčení s pohledem do hlediště, zavrtění hlavou
- * a „six seven“, kdy ruce dlaněmi vzhůru střídavě stoupají a klesají.
+ * vyčítavé rozhození, střelecká ruka nechaná nahoře, plácnutí do stehen, Jordanovo pokrčení s pohledem do hlediště, zavrtění hlavou,
+ * „six seven“, kdy ruce dlaněmi vzhůru střídavě stoupají a klesají, přivolání míče rukou k sobě (`give`)
+ * a Curryho „night, night“ s hlavou položenou na spojených dlaních (`sleep`).
  * Zamávání na pozdrav (`hello`) se dělá s míčem v podpaží.
  */
-export type Move = 'fist' | 'punch' | 'arms' | 'head' | 'shrug' | 'wave' | 'scold' | 'follow' | 'slap' | 'jordan' | 'no' | 'sixseven' | 'hello';
+export type Move = 'fist' | 'punch' | 'arms' | 'head' | 'shrug' | 'wave' | 'scold' | 'follow' | 'slap' | 'jordan' | 'no' | 'sixseven' | 'give' | 'sleep' | 'hello';
 
 /**
  * Držení jedné paže. Popisuje se pravá, levá je zrcadlově. `wrist` je od ramene v délkách paže, aby gesto sedělo
@@ -33,6 +34,8 @@ interface Pose {
   nod: number;
   shake: number;
   shrug: number;
+  /** Úklon hlavy ke střílející ruce [rad]. */
+  tilt?: number;
   /** null nechá paži, jak je. */
   right: Arm | null;
   left: Arm | null;
@@ -56,6 +59,12 @@ const [THIGH, OFF_THIGH] = [onThigh(0.129), onThigh(0.18)];
 const JORDAN: Arm = { wrist: v(0.66, -0.5, -0.24), palm: v(-0.05, 1, -0.2), fingers: v(0.9, 0.05, -0.45), curl: 0.2, elbow: v(-0.1, -1, 0.6) };
 /** Dlaň vzhůru před tělem, `up` od -1 do 1 je její výška. */
 const weigh = (up: number): Arm => ({ wrist: v(0.2, -0.36 + 0.2 * up, -0.6), palm: v(-0.15, 1, 0.1), fingers: v(-0.05, 0.12, -1), curl: 0.2, elbow: v(0.35, -1, 0.5) });
+/** Natažená ruka si říká o míč a dlaň ho přitahuje k sobě; je víc stranou, aby byla vidět i zezadu. */
+const GIVE_OUT: Arm = { wrist: v(0.5, -0.06, -0.68), palm: v(-0.25, 1, 0.1), fingers: v(0.05, 0.05, -1), curl: 0.12, elbow: v(0.6, -1, 0.3) };
+const GIVE_IN: Arm = { wrist: v(0.44, 0.02, -0.42), palm: v(-0.25, 0.25, 1), fingers: v(-0.25, 1, -0.05), curl: 0.6, elbow: v(0.7, -1, 0.2) };
+/** Dlaně přitisknuté k sobě u tváře na straně střílející ruky; druhá ruka leží na tváři a je popsaná zrcadlově. */
+const PILLOW: Arm = { wrist: v(1.95, -0.75, -0.3), palm: v(-1, 0, 0), fingers: v(-0.04, 0.95, 0.25), curl: 0, elbow: v(0.8, -1, -0.3), onHead: true };
+const CHEEK: Arm = { ...PILLOW, wrist: v(-1.27, -0.75, -0.3), fingers: v(0.04, 0.95, 0.25), elbow: v(0.7, -0.8, -1) };
 const hello = (tilt: number): Arm => ({ wrist: v(0.5 + 0.2 * tilt, 0.52, -0.3), palm: v(0, 0, -1), fingers: v(0.6 * tilt, 1, 0), curl: 0.08, elbow: v(0.8, -0.9, 0.1) });
 
 const pose = (time: number, crouch: number, lean: number, nod: number, shake: number, shrug: number, right: Arm | null, left: Arm | null): Pose =>
@@ -136,6 +145,18 @@ const MOVES: Record<Move, Pose[]> = {
     pose(0.88, 0.035, 0.01, 0, -0.05, 0.05, weigh(-1), weigh(1)),
     pose(1.08, 0.02, 0, 0.02, 0.05, 0.05, weigh(1), weigh(-1)),
     pose(1.28, 0.03, 0.01, 0, -0.05, 0.05, weigh(-0.6), weigh(0.6)),
+  ],
+  give: [
+    pose(0.3, 0.01, 0.03, 0.03, 0, 0.06, GIVE_OUT, null),
+    pose(0.5, 0.01, 0.02, 0.03, 0, 0.06, GIVE_IN, null),
+    pose(0.7, 0.01, 0.03, 0.03, 0, 0.06, GIVE_OUT, null),
+    pose(0.9, 0.01, 0.02, 0.03, 0, 0.06, GIVE_IN, null),
+    pose(1.1, 0.01, 0.03, 0.03, 0, 0.06, GIVE_OUT, null),
+    pose(1.3, 0.01, 0.02, 0.03, 0, 0.06, GIVE_IN, null),
+  ],
+  sleep: [
+    { ...pose(0.42, 0.01, 0.01, -0.07, 0, 0.08, PILLOW, CHEEK), tilt: 0.48 },
+    { ...pose(1.34, 0.01, 0.01, -0.08, 0, 0.08, PILLOW, CHEEK), tilt: 0.52 },
   ],
   hello: [
     pose(0.42, 0, -0.02, 0.05, 0, 0.12, hello(-0.5), null),
