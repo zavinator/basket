@@ -35,7 +35,7 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
       { id: 'first', tier: 'bronze', mark: '1', name: 'První koš', text: 'Proměň šestku' },
       ...series('streak', 'Série', 'šestky za sebou', 'šestek za sebou', STREAKS),
       ...series('clean', 'Čistá práce', 'čisté šestky za sebou', 'čistých šestek za sebou', STREAKS),
-      ...series('bank', 'O desku', 'šestky o desku za sebou', 'šestek o desku za sebou', [[2, 'bronze'], [3, 'silver'], [5, 'gold']]),
+      ...series('bank', 'O desku', 'šestky o desku za sebou', 'šestek o desku za sebou', [[3, 'silver'], [5, 'gold']]),
       { id: 'spin1', tier: 'bronze', mark: '1', name: 'Rotace', text: 'Šestka s boční rotací míče' },
       ...series('spin', 'Rotace', 'šestky s boční rotací za sebou', 'šestek s boční rotací za sebou', [[3, 'silver'], [5, 'gold']]),
       { id: 'perfect', tier: 'gold', mark: '10', name: 'Bez chyby', text: '10 šestek z 10 v kole deseti hodů' },

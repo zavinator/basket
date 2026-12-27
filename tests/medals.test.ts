@@ -8,8 +8,8 @@ it('série se počítají za sebou a každá medaile se dá získat jen jednou',
   const medals = new Medals();
   medals.startRound();
   expect(ids(medals.record(shot(), 'easy'))).toEqual(['first']);
-  expect(medals.record(shot({ bank: true }), 'easy')).toEqual([]);
-  expect(ids(medals.record(shot({ bank: true }), 'easy'))).toEqual(['streak3', 'bank2']);
+  expect(medals.record(shot(), 'easy')).toEqual([]);
+  expect(ids(medals.record(shot(), 'easy'))).toEqual(['streak3']);
   medals.record(shot({ scored: false }), 'easy');
   for (let i = 0; i < 3; i++) expect(medals.record(shot(), 'easy')).toEqual([]);
   expect(medals.total).toBe(6);

@@ -2,6 +2,15 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu.
 
+## 27. 12. 2026 10:56
+
+- Výběr ze čtyř hráčů: Čépa, Stanley, Tejdy a Fík. Každý jinak vypadá a střílí po svém, Tejdy levou; na úspěšnost to vliv nemá
+- V souboji si každá strana vybere svého hráče
+- Nové medaile: za hru za jednotlivé hráče, za dohraný souboj, za smolné kolo a další. Medaile za dva koše o desku je zrušená
+- Hráč nově slaví sedmý koš a gesta po hodu působí přirozeněji
+- Při pohledu přes rameno je hráč vidět celý
+- Menu se vejde i na malé telefony
+
 ## 26. 12. 2026 20:44
 
 - Hod začíná jen u panelu s kuželem, tah jinde na displeji už nehodí
