@@ -2,6 +2,14 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu. Vydání ze starších dnů jsou sloučená do jednoho za den bez času a zůstává v nich jen to, co ještě platí.
 
+## 27. 12. 2026 19:31
+
+- Tentokrát hlavně opravy chyb a doladění
+- Správce Papoušek odpoví na pozdrav, i když hráč mezitím odejde do menu a začne novou hru
+- Desátý a pak každý pátý koš v řadě hráč oslaví vždycky nahlas
+- Stephen Curry se ozve i po deseti a více trojkách v řadě
+- Vzácnější gesta jsou k vidění častěji
+
 ## 27. 12. 2026 18:28
 
 - Konec kola, souboje i hry na čas ohlásí klakson
