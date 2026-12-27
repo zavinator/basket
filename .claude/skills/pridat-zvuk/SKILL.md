@@ -35,7 +35,9 @@ python tools/voices.py check shots/voices/becko/say-*.wav
 - `check` vypíše, co rozumí přepis řeči. Vyřaď návrhy s jiným slovem nebo useknutým koncem; drobnosti jako „bečka“ místo „béčka“ rozhodne poslech.
 - Papoušek: `--voice spravce`, schválený hlas správce.
 
-**Skutečné zvuky a smích:** nahrávky z Freesoundu jen s licencí CC0. Zapiš si autora a adresu. Smích zpoza dveří dělá příkaz `door`.
+**Skutečné zvuky a smích:** nahrávky z Freesoundu jen s licencí CC0. Zapiš si autora a adresu. Smích zpoza dveří dělá příkaz `door`. Freesound při více dotazech najednou odmítá, stahuj postupně.
+
+**Vypočítané zvuky:** když žádná nahrávka nesedí (klakson, pípnutí), spočítej zvuk skriptem v `tools/` podle vzoru `tools/klakson.py`. Uživatel zvuk těžko popisuje slovy, proto mu dej několik výrazně odlišných a od nejbližšího udělej v dalším kole varianty. K poslechu přidej ozvěnu haly, do hry patří zvuk bez ní.
 
 ## 3. Dát na výběr
 
@@ -63,9 +65,9 @@ python tools/voices.py build
 | Co | Kam patří úsek |
 | --- | --- |
 | Hláška hráče | `src/lines.ts`: do pole podle příležitosti (`CALLS`, `ANY`, `SHORT`, `BEER_TALK`, `UNLUCKY`, `HOT`…) a pole musí být v `LINES`. Kdy zazní po hodu, určuje `remark`, smůlu a série hlídá `Mood`, jinak volání `say` v `src/main.ts`. |
-| Papoušek | `TAKES.parrot` v `src/sound.ts` a text, délka a časy slov v `SAYINGS` v `src/parrot.ts` |
+| Papoušek | `TAKES.parrot` v `src/sound.ts` a text, délka a časy slov v `SAYINGS` v `src/parrot.ts`. Pořadí má význam: první je na klepnutí, další tři sám od sebe, zbytek odpovědi (`REPLIES`) ve stejném pořadí jako `GREETINGS`. |
 | Smích | `TAKES.laugh` v `src/sound.ts` |
-| Nový druh zvuku | nový soubor `sound_*.mp3`, typ `Clip`, `TAKES` a `VOLUME` v `src/sound.ts` |
+| Nový druh zvuku | nový soubor `sound_*.mp3`, typ `Clip`, `TAKES` a `VOLUME` v `src/sound.ts`. Co má znít celé i s tichým začátkem, patří i do `VOICES`. Hlasitost nastav podle měření vůči ostatním a řekni uživateli, ať ji posoudí. |
 
 - Totéž dvakrát po sobě nemá zaznít.
 - Zvuky musí jít přes `Sound`, jinak je nevypne přepínač v Nastavení.

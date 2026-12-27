@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { Texture, Vector3 } from 'three';
-import { Parrot, SAYINGS } from '../src/parrot';
+import { GREETINGS } from '../src/lines';
+import { Parrot, REPLIES, SAYINGS } from '../src/parrot';
 import { GALLERY, HALL } from '../src/physics/constants';
 
 const player = new Vector3(0, 1, 4);
@@ -111,6 +112,23 @@ it('na kliknutí říká pořád totéž, sám od sebe střídá ostatní hláš
   expect([...own.slice(0, 3)].sort()).toEqual([1, 2, 3]);
   expect(own.slice(3)).toEqual(own.slice(0, -3));
   for (const { length, words } of SAYINGS) expect(words.flat().at(-1)).toBeLessThanOrEqual(length);
+});
+
+it('na každý pozdrav má odpověď, na „Dobrý den“ i zamává a křídlo zase složí', () => {
+  expect(GREETINGS.map(({ text }, i) => [text, REPLIES[i].text])).toEqual([
+    ['Dobrý den, pane správče!', 'Dobrej!'], ['Pane správče, dal bych si uzenku!', 'Pivo, né?'], ['Pane správče, jedno pivečko!', 'Jelita si tady dali sraz!'],
+  ]);
+  const parrot = new Parrot(new Texture(), new Texture());
+  const medals: unknown[] = [];
+  parrot.onTalk = (_, medal) => medals.push(medal);
+  while (!parrot.seated) parrot.update(1 / 20, player, true);
+  for (const reply of REPLIES) {
+    parrot.talk(reply);
+    expect(parrot['waved'] !== null).toBe(reply === REPLIES[0]);
+    for (let t = 0; t < 3; t += 1 / 20) parrot.update(1 / 20, player, true);
+    expect(parrot['waved']).toBe(null);
+  }
+  expect(medals).toEqual([undefined, undefined, 'mytinka']);
 });
 
 it('po vypnutí v menu hned zmizí a nezhasne', () => {

@@ -12,9 +12,9 @@ const KICK_CHANCE = 0.25;
 /** Za jak dlouho po koši a po nárazu bez koše záběr kopu začne [s]. */
 const KICK_SCORED = 0.5;
 const KICK_MISSED = 1.2;
-/** Zajímavý koš se ukáže nejdřív čtvrtý hod po minulém záznamu, obyčejný až po delší době bez záznamu. */
-const PAUSE = 4;
-const PAUSE_PLAIN = 11;
+/** Zajímavý koš se ukáže nejdřív pátý hod po minulém záznamu, obyčejný až po delší době bez záznamu. */
+const PAUSE = 5;
+const PAUSE_PLAIN = 14;
 /** Dva údery o obruč blíž u sebe než takto [s] jsou jedno drnčení. */
 const SEPARATE = 0.07;
 

@@ -105,6 +105,8 @@ const PALM_GAP = BALL.radius + 0.022;
 const PALM_LENGTH = 0.085;
 /** Temeno v souřadnicích kosti hlavy [cm]. */
 const CROWN = v(24, 0, 0);
+/** Číslo na zádech v souřadnicích kosti hrudníku [cm]. */
+const NUMBER = v(-11, -8.4, 0);
 /** Střed lebky ve stejných souřadnicích a její poloměr [m]. */
 const SKULL = v(8, 2, 0);
 const SKULL_RADIUS = 0.1;
@@ -392,6 +394,11 @@ export class Shooter {
   /** Temeno hlavy, nad ním se drží bublina; kost hlavy začíná až u krku. */
   get crown(): Vector3 {
     return this.bone('Head').localToWorld(CROWN.clone());
+  }
+
+  /** Střed čísla 17 na zádech. */
+  get number(): Vector3 {
+    return this.bone('Spine2').localToWorld(NUMBER.clone());
   }
 
   private bone(name: string): Bone {

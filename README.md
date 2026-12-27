@@ -1,6 +1,6 @@
 # Trestné hody
 
-Basketbalová hra pro prohlížeč a telefon: trestné hody a trojky z výskoku v šesti režimech (10 a 20 hodů, na čas, tři životy, volná hra, dva hráči), medaile a pět pohledů kamery, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
+Basketbalová hra pro prohlížeč a telefon: trestné hody a trojky z výskoku v šesti režimech (10 a 20 hodů, na čas, tři životy, volná hra, dva hráči), medaile, pět pohledů kamery a hala s řadou překvapení, ovládání tahem prstu nebo myši. TypeScript, Three.js, vlastní fyzikální simulace.
 
 **Hrát:** https://zavinator.github.io/basket/ (po každém pushi do `main` se zveřejní nová verze)
 
@@ -35,6 +35,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/clip.ts` | ukázka z YouTube, která se po klepnutí přehraje na nástěnce |
 | `src/daylight.ts` | světlo za okny podle skutečné polohy slunce |
 | `src/lines.ts` | co hráč volá a utrousí a kdy |
+| `src/shotclock.ts` | odpočet na měřiči 24 vteřin nad košem |
 | `src/lamps.ts` | zářivky: okruh, který se dá zhasnout, a blikání při rozsvícení |
 | `src/shooter.ts`, `src/moves.ts`, `src/skeleton.ts` | pohyb střelce, gesta po hodu, inverzní kinematika; návod je v `docs/animace.md` |
 | `src/styles.ts` | čím se liší střela jednotlivých hráčů; návod je v `docs/hraci.md` |
@@ -52,6 +53,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/floor.ts` | lakovaná palubovka se zrcadlovým odrazem |
 | `src/scene.ts`, `src/textures.ts` | materiály, koš, světla, kamera, výsledný obraz |
 | `src/detail.ts` | jemnější textury pro výkonné stroje |
+| `tools/klakson.py` | výroba klaksonu časomíry `sound_horn.mp3`, schválená podoba je 800 Hz a 1,5 s |
 | `tools/voices.py`, `docs/hlasy.md` | tvorba hlasů a smíchu a návod, jak přidat další |
 | `tools/ukazka/`, `tools/gesta/`, `tools/strela.mjs` | ukázka střelby a gest ke schválení a měření střely |
 | `tools/bake.mjs` | výpočet osvětlení haly sledováním paprsků |
@@ -69,6 +71,8 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 - **Hala:** po změně `src/hall.ts` spusťte `npm run bake` (asi minutu), jinak osvětlení neodpovídá geometrii a hlídá to test. Světlo lamp a oken se ukládá zvlášť, aby šlo okna ztlumit podle denní doby. Stínění koutů i odražené světlo jsou už v tomto výpočtu, ambient occlusion v obraze proto nic viditelného nepřidá. Barvy materiálů jsou v `hallMaterials` v `src/scene.ts`.
 - **Výkon:** na telefonu hra běží nejvýš na 60 FPS, aby se nezahřál a nezpomalil. Odraz v podlaze se kreslí jen pro tu část obrazu, kde je podlaha, a záře se přičítá až ve výstupním shaderu. Hra začíná na plné kvalitě a při nízkém FPS nebo pár vteřinách škubání přechází na úspornější stupeň z tabulky `LEVELS` v `src/scene.ts`: nejdřív kreslí odraz a stíny jen každý druhý snímek, pak ubírá rozlišení, záři a vyhlazení hran. Po 10 s plynulého běhu zkusí stupeň zpět a poslední stupeň si pamatuje. Na plné kvalitě po 3 s dotáhne textury z `public/assets/hi/` (počítač, telefon s velkou pamětí). Čas grafické karty na snímek měří `node tools/gpu.mjs`.
 - **Hráči:** všichni mají stejný model, liší se hlavou a střelou. Střelu mění `src/styles.ts`, jak má kdo vypadat a střílet a jak se to ladí, je v `docs/hraci.md`; na úspěšnost nemá vliv. `src/looks.ts` posouvá její body (`reshape`) a vlasy a vousy dokresluje do textury v shaderu (`MAPS`); žádné skutečné vlasy, aby hra nezpomalila. Navíc má jen Fík brýle. Medaile za hráče jsou v `src/medals.ts`.
+- **Medaile a překvapení v hale:** co se dá dělat klepnutím, jak se uděluje medaile a co je potřeba ohlídat, popisuje skill `.claude/skills/pridat-prekvapeni`.
+- **Klakson časomíry:** zní na konci kola s daným počtem hodů, při výsledku souboje a přesně s koncem hry na čas (`sound.horn()` v `src/main.ts`), hlasitost je `VOLUME.horn` v `src/sound.ts`. Jak vznikl, je v `docs/hlasy.md`.
 - **Pohyb hráče:** hod, čekání na míč, gesta i kop popisuje `docs/animace.md`.
 
 ## Vizuální kontrola

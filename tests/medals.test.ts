@@ -111,7 +111,7 @@ it('jediný koš za dohrané kolo má medaili, ve volné hře ne', () => {
 
 it('každé překvapení v hale má svou medaili, jen jednou', () => {
   const medals = new Medals();
-  for (const id of ['beer', 'george', 'board', 'parrot', 'clock', 'dedek', 'manolo', 'prcinek', 'jordan', 'karl', 'curry', 'cepa', 'stanley', 'tejdy', 'fik'] as const) {
+  for (const id of ['beer', 'mytinka', 'sablik', 'veleba', 'george', 'board', 'parrot', 'clock', 'prcinek', 'jordan', 'karl', 'curry', 'cepa', 'stanley', 'tejdy', 'fik'] as const) {
     expect(ids(medals.found(id, 'easy'))).toEqual([id]);
     expect(medals.found(id, 'hard')).toEqual([]);
   }

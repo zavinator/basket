@@ -6,7 +6,7 @@ export type Tier = 'bronze' | 'silver' | 'gold';
 export interface Medal {
   id: string;
   tier: Tier;
-  /** Krátký znak do kotouče medaile. */
+  /** Krátký znak nebo kresba SVG do kotouče medaile. */
   mark: string;
   name: string;
   text: string;
@@ -25,34 +25,42 @@ const RANK: Record<Level, number> = { easy: 0, medium: 1, hard: 2 };
 const STREAKS: [number, Tier][] = [[3, 'bronze'], [5, 'silver'], [10, 'gold']];
 /** `few` je tvar pro 2 až 4, `many` pro 5 a víc. */
 const series = (id: string, name: string, few: string, many: string, steps: [number, Tier][]): Medal[] =>
-  steps.map(([n, tier]) => ({ id: `${id}${n}`, tier, mark: String(n), name: `${name} ${n}`, text: `${n} ${n < 5 ? few : many}` }));
+  steps.map(([n, tier]) => ({ id: `${id}${n}`, tier, mark: String(n), name: `${name} ${n}`, text: `Dej ${n} ${n < 5 ? few : many}` }));
+
+/** Cimrmanova busta s buřinkou: kloboučník na ní napařoval klobouky, až přišla o všechny rysy. */
+const CIMRMAN = '<svg viewBox="0 0 32 32" fill="currentColor"><path d="M9.6 10.6C9.4 4.8 11.8 2.4 16 2.4s6.6 2.4 6.4 8.2z"/><path d="M5.2 9.6c2.6 1.9 19 1.9 21.6 0 .8 2.6-3.4 3.9-10.8 3.9S4.4 12.2 5.2 9.6z"/>'
+  + '<path d="M10.3 12.5v4.2c0 4 2.7 7.1 5.7 7.1s5.7-3.1 5.7-7.1v-4.2z" fill-opacity=".28" stroke="currentColor" stroke-width="1.3"/><path d="M13 22.6v2.2c-4.2.7-7.4 2.2-8 5.7h22c-.6-3.5-3.8-5-8-5.7v-2.2c-1.8 1.6-4.2 1.6-6 0z"/></svg>';
+
+/** Rozsvícený měřič 24 vteřin; samotné číslo 24 má už medaile za jeho trefení. */
+const SHOT_CLOCK = '<svg viewBox="0 0 32 24" fill="none" stroke-linecap="round"><rect x="1" y="1" width="30" height="22" rx="3" fill="#2a0a0d" stroke="#14181f" stroke-width="1.5"/>'
+  + '<path d="M7 5.5h5M13 6.5v4.5M7 12h5M6 13v4.5M7 18.5h5M19 6.5v4.5M20 12h5M26 6.5v4.5M26 13v4.5" stroke="#ff4a36" stroke-width="2.4"/></svg>';
 
 /** Medaile po skupinách, jak se vypisují v menu. */
 export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
   {
     name: 'Šestky',
     medals: [
-      { id: 'first', tier: 'bronze', mark: '1', name: 'První koš', text: 'Proměň šestku' },
+      { id: 'first', tier: 'bronze', mark: '1', name: 'První koš', text: 'Dej šestku' },
       ...series('streak', 'Série', 'šestky za sebou', 'šestek za sebou', STREAKS),
       ...series('clean', 'Čistá práce', 'čisté šestky za sebou', 'čistých šestek za sebou', STREAKS),
       ...series('bank', 'O desku', 'šestky o desku za sebou', 'šestek o desku za sebou', [[3, 'silver'], [5, 'gold']]),
-      { id: 'spin1', tier: 'bronze', mark: '1', name: 'Rotace', text: 'Šestka s boční rotací míče' },
+      { id: 'spin1', tier: 'bronze', mark: '1', name: 'Rotace', text: 'Dej šestku s boční rotací' },
       ...series('spin', 'Rotace', 'šestky s boční rotací za sebou', 'šestek s boční rotací za sebou', [[3, 'silver'], [5, 'gold']]),
-      { id: 'perfect', tier: 'gold', mark: '10', name: 'Bez chyby', text: '10 šestek z 10 v kole deseti hodů' },
+      { id: 'perfect', tier: 'gold', mark: '10', name: 'Bez chyby', text: 'Dej v kole 10 šestek z 10' },
     ],
   },
   {
     name: 'Trojky',
     medals: [
-      { id: 'three1', tier: 'bronze', mark: '🎯', name: 'První trojka', text: 'Dej koš zpoza trojkové čáry' },
+      { id: 'three1', tier: 'bronze', mark: '🎯', name: 'První trojka', text: 'Dej trojku' },
       ...series('three', 'Trojky', 'trojky za sebou', 'trojek za sebou', STREAKS),
       ...series('threes', 'Snajpr', 'trojky celkem', 'trojek celkem', [[50, 'silver'], [250, 'gold']]).map((m) => ({ ...m, anyLevel: true })),
       ...series('apex', 'Na vrcholu', 'trojky za sebou z vrcholu výskoku', 'trojek za sebou z vrcholu výskoku', [[3, 'silver'], [5, 'gold']]),
-      { id: 'peak', tier: 'silver', mark: '⏱', name: 'Na setinu', text: 'Čistá trojka vypuštěná přesně na vrcholu výskoku' },
-      { id: 'rise', tier: 'silver', mark: '🚀', name: 'Z odrazu', text: 'Dej trojku vypuštěnou hned po odrazu' },
-      { id: 'fade', tier: 'silver', mark: '🍂', name: 'Z pádu', text: 'Dej trojku, i když už padáš k zemi' },
-      { id: 'phases', tier: 'gold', mark: '🦘', name: 'Klokan', text: 'V jednom kole dej trojku z odrazu, z vrcholu i z pádu' },
-      { id: 'perfect3', tier: 'gold', mark: '30', name: 'Třicet bodů', text: '10 trojek z 10 v kole deseti hodů' },
+      { id: 'peak', tier: 'silver', mark: '⏱', name: 'Na setinu', text: 'Dej čistou trojku přesně z vrcholu výskoku' },
+      { id: 'rise', tier: 'silver', mark: '🚀', name: 'Z odrazu', text: 'Dej trojku hned po odrazu ze země' },
+      { id: 'fade', tier: 'silver', mark: '🍂', name: 'Z pádu', text: 'Dej trojku, když už padáš k zemi' },
+      { id: 'phases', tier: 'gold', mark: '🦘', name: 'Klokan', text: 'Dej v kole trojku z odrazu, vrcholu i pádu' },
+      { id: 'perfect3', tier: 'gold', mark: '30', name: 'Třicet bodů', text: 'Dej v kole 10 trojek z 10' },
     ],
   },
   {
@@ -60,10 +68,8 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
     medals: [
       ...(Object.keys(LOOKS) as LookName[]).map((id): Medal => ({ id, tier: 'bronze', mark: LOOKS[id].label[0], name: LOOKS[id].label, text: `Zahraj si za ${LOOKS[id].whom}`, anyLevel: true })),
       { id: 'george', tier: 'bronze', mark: '4', name: 'George', text: 'Vzdej čest legendě', anyLevel: true },
-      { id: 'dedek', tier: 'bronze', mark: '👴', name: 'Dědek', text: 'Zavzpomínej na legendu u rohu desky', anyLevel: true },
-      { id: 'manolo', tier: 'bronze', mark: 'M', name: 'Manolo', text: 'Týý voéé!', anyLevel: true },
       { id: 'prcinek', tier: 'bronze', mark: '17', name: 'Prcínek', text: 'Hráč číslo 17 – Sláva', anyLevel: true },
-      { id: 'jordan', tier: 'bronze', mark: '23', name: 'Michael Jordan', text: 'Řekni, kdo jsi, a pokrč u toho rameny jako on', anyLevel: true },
+      { id: 'jordan', tier: 'bronze', mark: '23', name: 'Michael Jordan', text: 'Pokrč rameny jako on', anyLevel: true },
       { id: 'karl', tier: 'bronze', mark: '7', name: 'George Kárl', text: 'Legendární hráč a trenér', anyLevel: true },
       { id: 'curry', tier: 'bronze', mark: '30', name: 'Stephen Curry', text: 'Ulož soupeře ke spánku sérií trojek', anyLevel: true },
     ],
@@ -71,30 +77,33 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
   {
     name: 'Kola a souboje',
     medals: [
-      { id: 'time', tier: 'silver', mark: '60', name: 'Rychlá ruka', text: '8 košů v režimu Na čas' },
-      { id: 'survival', tier: 'silver', mark: '♥', name: 'Přeživší', text: '15 košů v režimu Tři životy' },
+      { id: 'time', tier: 'silver', mark: '60', name: 'Rychlá ruka', text: 'Dej 8 košů v režimu Na čas' },
+      { id: 'survival', tier: 'silver', mark: '♥', name: 'Přeživší', text: 'Dej 15 košů v režimu Tři životy' },
       { id: 'single', tier: 'bronze', mark: '🤦', name: 'Trapáro jednoboďáro', text: 'Dej za celé kolo jediný koš', anyLevel: true },
-      { id: 'unlucky', tier: 'bronze', mark: '☔', name: 'Smolař', text: 'Dohraj kolo deseti hodů bez jediného koše', anyLevel: true },
-      { id: 'karbanik', tier: 'gold', mark: '♠', name: 'Karbaník', text: 'Čistá hra: v kole 10 nebo 20 hodů či v souboji dej koš z každého svého hodu' },
-      { id: 'duel', tier: 'bronze', mark: '⚔', name: 'Souboj', text: 'Dohrajte hru dvou hráčů', anyLevel: true },
+      { id: 'unlucky', tier: 'bronze', mark: '☔', name: 'Smolař', text: 'Dohraj kolo 10 hodů bez koše', anyLevel: true },
+      { id: 'karbanik', tier: 'gold', mark: '♠', name: 'Karbaník', text: 'Zahraj čistou hru: kolo bez jediné chyby' },
+      { id: 'duel', tier: 'bronze', mark: '⚔', name: 'Souboj', text: 'Dohraj souboj dvou hráčů', anyLevel: true },
     ],
   },
   {
     name: 'Co se v hale semele',
     medals: [
       ...series('total', 'Dříč', 'koše celkem', 'košů celkem', [[50, 'bronze'], [250, 'silver'], [1000, 'gold']]).map((m) => ({ ...m, anyLevel: true })),
-      { id: 'hard', tier: 'gold', mark: '5', name: 'Mistr', text: '5 košů za sebou na těžkou obtížnost', anyLevel: true },
+      { id: 'hard', tier: 'gold', mark: '5', name: 'Mistr', text: 'Dej 5 košů za sebou na těžkou obtížnost', anyLevel: true },
       { id: 'airball', tier: 'bronze', mark: '💨', name: 'Airball', text: 'Netref ani desku, ani obruč', anyLevel: true },
-      { id: 'corner', tier: 'bronze', mark: '◥', name: 'Na roh desky', text: 'Tref míčem roh desky', anyLevel: true },
-      { id: 'clock', tier: 'silver', mark: '24', name: 'Čtyřiadvacítka', text: 'Tref míčem měřič 24 vteřin nad košem', anyLevel: true },
+      { id: 'corner', tier: 'bronze', mark: '👴', name: 'Na roh desky', text: 'Tref roh desky', anyLevel: true },
+      { id: 'clock', tier: 'silver', mark: '24', name: 'Čtyřiadvacítka', text: 'Tref měřič 24 vteřin nad košem', anyLevel: true },
       { id: 'kick', tier: 'bronze', mark: '⚡', name: 'Nervy', text: 'Nakopni míč, když se nedaří', anyLevel: true },
       { id: 'kickin', tier: 'silver', mark: '⚽', name: 'Fotbalista', text: 'Dej koš nohou, stačí slabší kop' },
       { id: 'dark', tier: 'bronze', mark: '☾', name: 'Kdo zhasnul?', text: 'Zažij, jak správce Papoušek zhasne', anyLevel: true },
       { id: 'light', tier: 'bronze', mark: '☀', name: 'Budiž světlo', text: 'Zavolej na Papouška, ať rozsvítí', anyLevel: true },
       { id: 'darkin', tier: 'silver', mark: '🦇', name: 'Netopýr', text: 'Dej koš potmě' },
-      { id: 'night', tier: 'bronze', mark: '🌙', name: 'Noční směna', text: 'Dej koš mezi desátou večer a čtvrtou ráno', anyLevel: true },
+      { id: 'night', tier: 'bronze', mark: '🌙', name: 'Noční směna', text: 'Dej koš mezi 22. a 4. hodinou', anyLevel: true },
       { id: 'parrot', tier: 'bronze', mark: '🦜', name: 'Bába', text: 'Hudry, hudry', anyLevel: true },
       { id: 'beer', tier: 'bronze', mark: '🍺', name: 'Pivo', text: 'Najdi, čím se tu slaví výhra', anyLevel: true },
+      { id: 'mytinka', tier: 'bronze', mark: CIMRMAN, name: 'Hospoda Na mýtince', text: 'Objednej si u správce pivo', anyLevel: true },
+      { id: 'sablik', tier: 'bronze', mark: '⛸', name: 'Sáblík', text: 'Zkontroluj časomíru', anyLevel: true },
+      { id: 'veleba', tier: 'bronze', mark: SHOT_CLOCK, name: 'Ing. Veleba', text: 'Dřív třicet vteřin, teď 24', anyLevel: true },
       { id: 'board', tier: 'bronze', mark: '📌', name: 'Nástěnkář', text: 'Prohlédni si zblízka, co tu visí', anyLevel: true },
     ],
   },
@@ -102,7 +111,7 @@ export const MEDAL_GROUPS: { name: string; medals: Medal[] }[] = [
 export const MEDALS = MEDAL_GROUPS.flatMap((g) => g.medals);
 
 /** Medaile za to, na co hráč v hale narazí, za koho si zahraje a co vykřikne. */
-export type Discovery = 'beer' | 'george' | 'dedek' | 'manolo' | 'prcinek' | 'jordan' | 'karl' | 'curry' | 'board' | 'parrot' | 'clock' | LookName;
+export type Discovery = 'beer' | 'mytinka' | 'sablik' | 'veleba' | 'george' | 'prcinek' | 'jordan' | 'karl' | 'curry' | 'board' | 'parrot' | 'clock' | LookName;
 
 export interface ShotResult {
   scored: boolean;

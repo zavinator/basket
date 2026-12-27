@@ -304,6 +304,11 @@ export class Game {
     return this.mode.duel ? this.looks[1] : null;
   }
 
+  /** Kolo má daný počet hodů. */
+  get counted(): boolean {
+    return this.mode.shots !== undefined;
+  }
+
   /** Souboj dvou hráčů, kteří se po každém hodu střídají. */
   get duel(): boolean {
     return !!this.mode.duel;
@@ -570,7 +575,7 @@ function renderNews(): void {
 }
 
 function medalIcon(medal: Medal, earned: boolean): HTMLElement {
-  return Object.assign(document.createElement('i'), { className: `medal ${earned ? medal.tier : 'none'}`, textContent: medal.mark });
+  return Object.assign(document.createElement('i'), { className: `medal ${earned ? medal.tier : 'none'}`, innerHTML: medal.mark });
 }
 
 /** Zaškrtávací volba v menu. */

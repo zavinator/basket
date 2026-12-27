@@ -1,4 +1,4 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
+import { CanvasTexture, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
 import type { SignKind } from './hall';
 import { ARMHOLE, VEST } from './parrot';
 import { ENDLINE_Z, FREE_THROW_Z, HALL, MIDDLE, TRIBUNE } from './physics/constants';
@@ -1316,8 +1316,45 @@ export interface BoardState {
   time: string;
 }
 
+/** Které úseky číslice svítí: vodorovné shora dolů, pak levé a pravé svislé, vždy horní a dolní. */
+const SEGMENTS: Record<string, number[]> = { '1': [5, 6], '2': [0, 1, 2, 5, 4], '3': [0, 1, 2, 5, 6], '4': [1, 3, 5, 6] };
+/** Úsek číslice, jejíž levý horní roh má vodorovnou souřadnici `x`; každý má dvě řady diod. */
+const segment = (x: number, i: number) => [-7, 7].map((d) => (i < 3 ? `M${x} ${67 + 116 * i + d}h116` : `M${x + (i > 4 ? 116 : 0) + d} ${i % 2 ? 67 : 183}v116`)).join('');
+
+/** Svítící číslice měřiče 24 vteřin; `show` s prázdným textem ho zhasne. */
+export class ShotClock {
+  readonly material = new MeshStandardMaterial({ map: shotClock(), roughness: 0.22, emissive: '#ffffff', emissiveIntensity: 0 });
+  private readonly ctx: CanvasRenderingContext2D;
+
+  constructor() {
+    const [c, ctx] = canvas(512, 366);
+    this.ctx = ctx;
+    ctx.fillRect(0, 0, 512, 366);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 12;
+    ctx.setLineDash([0, 14.5]);
+    this.material.emissiveMap = new CanvasTexture(c);
+    this.material.emissiveMap.colorSpace = SRGBColorSpace;
+    this.material.emissiveMap.anisotropy = 8;
+  }
+
+  show(text: string): void {
+    this.material.emissiveIntensity = text ? 2.5 : 0;
+    if (!text) return;
+    const { ctx } = this;
+    ctx.shadowBlur = 0;
+    ctx.fillRect(0, 0, 512, 366);
+    ctx.strokeStyle = ctx.shadowColor = '#ff2413';
+    ctx.shadowBlur = 16;
+    [...text.padStart(2)].forEach((digit, i) => {
+      for (const s of SEGMENTS[digit] ?? []) ctx.stroke(new Path2D(segment([97, 299][i], s)));
+    });
+    this.material.emissiveMap!.needsUpdate = true;
+  }
+}
+
 /** Čelo vypnutého měřiče 24 vteřin: tmavě rudé plexisklo, za kterým sotva prosvítají zhasnuté diody dvou číslic. */
-export function shotClock(): Texture {
+function shotClock(): Texture {
   const [c, ctx] = canvas(512, 366);
   ctx.fillStyle = '#6b1c27';
   ctx.fillRect(0, 0, 512, 366);

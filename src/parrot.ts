@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inTurn } from './lines';
+import type { Discovery } from './medals';
 import { GALLERY, HALL } from './physics/constants';
 
 // Správce haly pan Papoušek: ara, který občas přiletí na ochoz nad košem, chvíli kouká, jak se hází, a zase odletí.
@@ -21,16 +22,33 @@ const STAY = [14, 26] as const;
 const PATIENCE = 20;
 /** O kolik déle než hlas drží bublina [s]. */
 const LINGER = 0.6;
-/** Hlášky v pořadí nahrávek `sound_parrot.mp3`: délka a začátky a konce slov [s], při nich dvakrát otevře zobák. První říká na kliknutí. */
-export const SAYINGS = [
+export interface Saying {
+  text: string;
+  length: number;
+  /** Začátky a konce slov [s], při nich dvakrát otevře zobák. */
+  words: number[][];
+  /** Zamává u toho křídlem. */
+  wave?: boolean;
+  /** Medaile za to, že to řekne. */
+  medal?: Discovery;
+}
+/** Hlášky v pořadí nahrávek `sound_parrot.mp3`. První říká na kliknutí, další sám od sebe a na konci jsou odpovědi hráči. */
+export const SAYINGS: Saying[] = [
   { text: 'Hudry, hudry!', length: 1.05, words: [[0.1, 0.63], [0.68, 0.97]] },
   { text: 'Hudry, hudry!', length: 1.1, words: [[0.1, 0.7], [0.76, 1.05]] },
   { text: 'Nedáš!', length: 0.9, words: [[0.1, 0.78]] },
   { text: 'Zhasínejte na tom záchodě!', length: 2.2, words: [[0.26, 0.6], [0.6, 0.95], [1, 1.18], [1.25, 1.62], [1.62, 2.05]] },
+  { text: 'Dobrej!', length: 0.7, words: [[0.03, 0.55]], wave: true },
+  { text: 'Pivo, né?', length: 0.8, words: [[0.02, 0.32], [0.34, 0.7]] },
+  { text: 'Jelita si tady dali sraz!', length: 2.3, words: [[0.52, 0.9], [0.94, 1.12], [1.14, 1.38], [1.4, 1.62], [1.64, 2]], medal: 'mytinka' },
 ];
+/** Odpovědi ve stejném pořadí, v jakém hráč zdraví (`GREETINGS`). */
+export const REPLIES = SAYINGS.slice(4);
 /** Průměrná rychlost letu [m/s] a počet mávnutí za vteřinu. */
 const SPEED = 3.6;
 const BEAT = 4.6;
+/** Zamávání na pozdrav: kdy je křídlo nahoře, kdy ho začne skládat a kdy je složené [s], a počet mávnutí za vteřinu. */
+const WAVE = { up: 0.35, down: 1.35, end: 1.8, rate: 2.6 };
 
 /** Ara je z trestného hodu daleko, proto je o kus větší než ve skutečnosti. */
 const SCALE = 1.6;
@@ -369,8 +387,8 @@ function frames(): BufferGeometry {
 
 export class Parrot {
   readonly root = new Group();
-  /** Zavolá se, když začne mluvit, s pořadím nahrávky. */
-  onTalk: ((take: number) => void) | null = null;
+  /** Zavolá se, když začne mluvit, s pořadím nahrávky a medailí za ni. */
+  onTalk: ((take: number, medal?: Discovery) => void) | null = null;
   /** Zavolá se, když si sedne na ochoz. */
   onSeated: (() => void) | null = null;
   /** Zavolá se, když zmizí za dveřmi nebo na schodech. */
@@ -394,7 +412,7 @@ export class Parrot {
   private spoken: number | null = null;
   /** Kterou nahrávkou právě mluví. */
   private saying = SAYINGS[0];
-  private readonly nextSaying = inTurn(SAYINGS.slice(1));
+  private readonly nextSaying = inTurn(SAYINGS.slice(1, 4));
 
   private readonly torso = new Group();
   private readonly skull = new Group();
@@ -407,6 +425,8 @@ export class Parrot {
   private upright = 0;
   private bank = 0;
   private beat = 0;
+  /** Čas od začátku zamávání [s]; null, když nemává. */
+  private waved: number | null = null;
   private strength = 1;
   private look = new Vector3();
   private lookGoal = new Vector3();
@@ -496,14 +516,20 @@ export class Parrot {
     if (!this.here || this.talking) return;
     this.spoken = 0;
     this.saying = saying;
-    this.onTalk?.(SAYINGS.indexOf(saying));
+    if (saying.wave) this.wave();
+    this.onTalk?.(SAYINGS.indexOf(saying), saying.medal);
+  }
+
+  /** Zamává na pozdrav pravým křídlem; jen vsedě. */
+  private wave(): void {
+    if (this.seated) this.waved = 0;
   }
 
   /** Hned zmizí a příště přiletí zase až za čas. */
   dismiss(): void {
     this.state = 'away';
     this.wait = between(FIRST);
-    this.spoken = null;
+    this.spoken = this.waved = null;
     this.root.visible = false;
   }
 
@@ -524,7 +550,7 @@ export class Parrot {
     }
     if (this.state === 'watching') {
       this.wait -= dt;
-      if (this.wait < (this.chat === null ? 0 : -PATIENCE) && !this.talking) this.leave();
+      if (this.wait < (this.chat === null ? 0 : -PATIENCE) && !this.talking && this.waved === null) this.leave();
     }
     this.fly(dt);
     if (this.here) this.pose(dt, watched);
@@ -609,6 +635,7 @@ export class Parrot {
     const effort = perched ? 0 : fromPerch < 1 ? 1 : this.ahead.y < -0.25 ? 0.25 : 0.8;
     this.strength += (effort - this.strength) * ease(8);
     this.beat += dt * BEAT * 2 * Math.PI;
+    if (this.waved !== null && (this.waved += dt) > WAVE.end) this.waved = null;
 
     const lift = 0.012 * Math.sin(this.beat - 1) * this.strength + 0.012 * talk;
     root.rotation.y = this.yaw;
@@ -633,12 +660,16 @@ export class Parrot {
 
   /** Každé pero má polohu roztaženou a složenou; mávání ohýbá křídlo v zápěstí. */
   private wings(): void {
-    const { fold, strength } = this;
-    const open = 1 - fold;
-    const arm = mix(0.12 + 0.72 * strength * Math.sin(this.beat), -1.36, fold);
-    const hand = arm + open * 0.55 * strength * Math.sin(this.beat - 1.1);
+    const { strength } = this;
+    const waved = this.waved ?? 0;
+    const swing = Math.sin((waved - WAVE.up) * WAVE.rate * 2 * Math.PI);
     let i = 0;
     for (const side of [1, -1]) {
+      const hello = side < 0 ? MathUtils.smoothstep(waved, 0, WAVE.up) * (1 - MathUtils.smoothstep(waved, WAVE.down, WAVE.end)) : 0;
+      const fold = mix(this.fold, 0.1, hello);
+      const open = 1 - fold;
+      const arm = mix(0.12 + 0.72 * strength * Math.sin(this.beat), -1.36, fold) + hello * (0.8 + 0.2 * swing) + 0.7 * Math.sin(hello * Math.PI);
+      const hand = arm + open * 0.55 * strength * Math.sin(this.beat - 1.1) + hello * (0.15 + 0.4 * swing);
       for (const f of WING) {
         const [s, c, turn, length] = [f.s, f.c, f.turn, f.length].map(([a, b]) => mix(a, b, fold));
         const near = Math.min(s, WRIST);

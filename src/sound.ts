@@ -3,20 +3,21 @@ import type { ImpactKind } from './physics/simulation';
 import { track } from './progress';
 import { assetUrl, fetchAsset } from './scene';
 
-type Clip = 'floor' | 'rim' | 'board' | 'net' | 'parrot' | 'shout' | 'laugh';
+type Clip = 'floor' | 'rim' | 'board' | 'net' | 'parrot' | 'shout' | 'laugh' | 'horn';
 /** Jednotlivé údery a hlášky v nahrávkách: [začátek, délka] v sekundách. */
 const TAKES: Record<Clip, [number, number][]> = {
   floor: [[1.78, 0.52], [2.36, 0.42], [7.77, 0.46], [8.27, 0.36]],
   rim: [[0.14, 0.9], [1.7, 0.9], [3.18, 0.8], [4.54, 0.8], [5.91, 0.8]],
   board: [[0.05, 0.5]],
   net: [[1.62, 0.3], [4.14, 0.42]],
-  parrot: [[0, 1.05], [1.15, 1.1], [2.35, 0.9], [3.35, 2.2]],
+  parrot: [[0, 1.05], [1.15, 1.1], [2.35, 0.9], [3.35, 2.2], [5.65, 0.7], [6.45, 0.8], [7.35, 2.3]],
   shout: LINES.map((line) => line.take),
   laugh: [[0, 4.4], [4.5, 3.65], [8.25, 4.2]],
+  horn: [[0, 1.55]],
 };
-/** Hlasy zní celé i s tichým začátkem, údery se ořezávají a do ztracena. */
-const VOICES = new Set<Clip>(['parrot', 'shout', 'laugh']);
-const VOLUME: Record<Clip, number> = { floor: 0.9, rim: 0.6, board: 0.8, net: 0.85, parrot: 0.6, shout: 0.5, laugh: 0.3 };
+/** Hlasy a klakson zní celé i s tichým začátkem, údery se ořezávají a do ztracena. */
+const VOICES = new Set<Clip>(['parrot', 'shout', 'laugh', 'horn']);
+const VOLUME: Record<Clip, number> = { floor: 0.9, rim: 0.6, board: 0.8, net: 0.85, parrot: 0.6, shout: 0.5, laugh: 0.3, horn: 0.3 };
 /** Rychlost [m/s], při které zní úder naplno. */
 const LOUDEST = 6;
 /** Nejkratší odstup dvou úderů stejného druhu [s]; drnčení na obruči by se jinak slilo. */
@@ -83,6 +84,8 @@ export class Sound {
   private voice: GainNode | null = null;
   /** Hlasitost posledního správcova smíchu. */
   private laughter: GainNode | null = null;
+  /** Hlasitost posledního klaksonu. */
+  private siren: GainNode | null = null;
 
   private readonly output: AudioNode;
 
@@ -125,6 +128,12 @@ export class Sound {
     const others = this.takes.laugh.map((_, i) => i).filter((i) => i !== this.laughed);
     this.laughed = others[Math.floor(Math.random() * others.length)];
     this.laughter = this.play('laugh', LOUDEST, { index: this.laughed, delay: 1 });
+  }
+
+  /** Klakson časomíry; nedoznělý začne znovu. */
+  horn(): void {
+    this.siren?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
+    this.siren = this.play('horn', LOUDEST);
   }
 
   /** Ztlumí smích na podíl jeho hlasitosti, i když teprve má začít. */
@@ -179,7 +188,8 @@ export class Sound {
     const take = options[index ?? Math.floor(Math.random() * options.length)];
     const source = ctx.createBufferSource();
     source.buffer = take;
-    source.playbackRate.value = 0.96 + Math.random() * 0.08;
+    // klakson má pořád stejný tón
+    if (clip !== 'horn') source.playbackRate.value = 0.96 + Math.random() * 0.08;
     const gain = ctx.createGain();
     // hlasitost platí hned, aby ji `hush` mohl ztlumit, i když zvuk teprve začne
     gain.gain.value = level;

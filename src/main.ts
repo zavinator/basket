@@ -5,20 +5,21 @@ import { Clip } from './clip';
 import { Game, reach, savedLook } from './game';
 import { Guide } from './guide';
 import { vibrateBasket, vibrateImpact } from './haptics';
-import { BEER, CORKBOARD, JERSEY } from './hall';
+import { BEER, CORKBOARD, JERSEY, SCOREBOARDS } from './hall';
 import { aimKick, chargePower, MIN_HOLD } from './kick';
 import { isSpun, listenForSwipes, RELEASE, type Sample } from './input';
 import { jumpShot, LAST_HOLD, type JumpShot } from './jump';
-import { AFTER_DUEL, BANK, BEER_TALK, BEFORE_DUEL, CALLS, GREETINGS, KICKED_IN, MESSY, inTurn, offRim, reaction, remark, type Line } from './lines';
-import { BALL, DT, TRIBUNE } from './physics/constants';
+import { AFTER_DUEL, BANK, BEER_TALK, BEFORE_DUEL, CALLS, GREETINGS, KICKED_IN, MESSY, inTurn, offRim, reaction, remark, SLAVA, type Line } from './lines';
+import { BALL, BOXES, DT, SCOREBOARD, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
 import type { Move } from './moves';
 import { Music } from './music';
 import { keepOffline } from './offline';
-import { Parrot } from './parrot';
+import { Parrot, REPLIES, type Saying } from './parrot';
 import { fail, step } from './progress';
 import { Replay, SPEED as SLOW } from './replay';
 import { CAMERA_VIEWS, CameraRig, createRenderer, createScene, isPhone, View, type CameraName } from './scene';
+import { ShotClock } from './shotclock';
 import { Shooter } from './shooter';
 import { loadTakes, Sound } from './sound';
 import { load, save } from './storage';
@@ -32,6 +33,11 @@ const KICK_LIMIT = 6;
 const RESULT_DELAY = 1.6;
 /** Za jak dlouho od začátku souboje hráč něco prohodí [s]. */
 const OPENING = 0.7;
+/** Za jak dlouho po souboji něco prohodí, aby dozněl klakson [s]. */
+const CLOSING = 1.8;
+/** Tabule a měřič 24 vteřin, na které se dá klepnout. */
+const BOARDS = SCOREBOARDS.map((board) => ({ ...board, width: SCOREBOARD.width, height: SCOREBOARD.height }));
+const CLOCK = BOXES.filter(({ name }) => name === 'clock').map(({ min, max }) => ({ x: (min[0] + max[0]) / 2, y: (min[1] + max[1]) / 2, z: max[2], width: max[0] - min[0], height: max[1] - min[1], facing: '+z' }))[0];
 const PASS_LIMIT = 3.5;
 /** Kdy po proměnění hodu začne případný zpomalený záběr [s]. */
 const REPLAY_DELAY = 0.8;
@@ -59,6 +65,7 @@ async function start(): Promise<void> {
   const takesOrSilence = () => loadTakes().catch((error) => void console.warn(error));
   const [world, , takes] = await Promise.all([createScene(renderer), shooter.load(), takesOrSilence()]);
   const { scene, ball, rim, net, floor, scoreboard, lamps } = world;
+  const shotClock = new ShotClock(world.shotClock);
   const parrot = new Parrot(featherVane(), vest());
   scene.add(shooter.root, parrot.root);
   const rig = new CameraRig();
@@ -200,6 +207,7 @@ async function start(): Promise<void> {
     if (!game.parrot) banish();
     greeted = darkened = false;
     openIn = game.duel && sometimes() ? OPENING : null;
+    closeIn = null;
     shooter.hurry = game.hurry;
     dress();
     if (game.guest) void shooter.expect(game.guest, compile);
@@ -249,7 +257,10 @@ async function start(): Promise<void> {
     const rect = rig.rect(CORKBOARD);
     if (rect) clip?.place(rect);
   };
-  parrot.onTalk = (take) => sound?.parrot(take);
+  parrot.onTalk = (take, medal) => {
+    sound?.parrot(take);
+    if (medal) game.found(medal);
+  };
   parrot.inView = (place) => {
     const at = rig.screen(place);
     return !!at && at.x > 24 && at.x < innerWidth - 24 && at.y > 60 && at.y < innerHeight && !guide.covers(at, 16);
@@ -274,6 +285,8 @@ async function start(): Promise<void> {
   /** Poprvé ve hře hráč správce pozdraví vždy, pak jen někdy, a to až má klid; na čas není čas. */
   let greeted = false;
   let greet = false;
+  /** Pozdrav, na který správce ještě neodpověděl, a co na něj řekne. */
+  let reply: { to: Line; saying: Saying } | null = null;
   const greetRoll = evenly();
   parrot.onSeated = () => (greet = !greeted || greetRoll() < 0.5);
   /** Kolem souboje a po koši nohou hráč promluví jen někdy. */
@@ -281,7 +294,9 @@ async function start(): Promise<void> {
   const sometimes = () => occasionRoll() < 0.5;
   /** Kolik zbývá do hlášky před soubojem [s]; null, když žádná nebude. */
   let openIn: number | null = null;
-  /** Poprvé ve hře správce při odchodu zhasne vždy, pak jen někdy. */
+  /** Totéž po souboji. */
+  let closeIn: number | null = null;
+  /** Poprvé ve hře správce při odchodu zhasne vždy, pak jednou za tři odchody. */
   let darkened = false;
   const darkRoll = evenly();
   /** Kolik zbývá do zhasnutí [s]; null, když se zhasínat nemá. */
@@ -295,7 +310,7 @@ async function start(): Promise<void> {
     game.lights(on);
   };
   parrot.onLeft = () => {
-    if (!game.parrot || !lamps.on || (darkened && darkRoll() < 0.5)) return;
+    if (!game.parrot || !lamps.on || (darkened && darkRoll() > 1 / 3)) return;
     darkened = true;
     darkIn = SWITCH_OFF[0] + Math.random() * (SWITCH_OFF[1] - SWITCH_OFF[0]);
   };
@@ -345,10 +360,19 @@ async function start(): Promise<void> {
     const at = parrot.here ? rig.screen(parrot.head) : null;
     return !!at && Math.hypot(x - at.x, y - at.y) < Math.max(32, innerHeight * 0.05);
   };
+  /** Číslo na zádech, z boku není vidět; zblízka se trefuje celé, zdálky aspoň místo na prst. */
+  const onNumber = ({ x, y }: Sample) => {
+    if (!['behind', 'shoulder'].includes(cameras[current])) return false;
+    const at = rig.screen(shooter.number);
+    const edge = rig.screen(shooter.number.add(new Vector3(0, 0.12, 0)));
+    return !!at && !!edge && Math.hypot(x - at.x, y - at.y) < Math.max(24, at.y - edge.y);
+  };
   const busy = () => shooter.saluting || shooter.kicking || shooter.landing || zoomed !== null;
   /** Hráč se začne chystat k hodu; trojka se střílí z výskoku. */
   const press = () => (game.spot.jump ? shooter.startJump(sinceFrame()) : shooter.press());
   let pressed: Sample[] = [];
+  /** Kdy se prst dotkl displeje [ms]. */
+  let touched = 0;
   /** Prst na displeji a jak dlouho už leží, aniž by hráč mohl nebo začal skákat [s]. */
   let finger: Sample[] = [];
   let rested = 0;
@@ -375,7 +399,8 @@ async function start(): Promise<void> {
     }
     // na čas se nic neslaví
     shooter.savor = game.mood.proud && !game.hurry;
-    parrot.tease();
+    // dokud dluží odpověď, nepopichuje
+    if (!reply) parrot.tease();
     guide.release();
     game.hideHint();
   };
@@ -419,12 +444,21 @@ async function start(): Promise<void> {
   for (const [type, act] of [['keydown', startCharge], ['keyup', endCharge]] as const) {
     kickButton.addEventListener(type, (e) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && act());
   }
+  /** Klepnutí na měřič 24 vteřin nebo na tabuli; na rozdíl od ostatních funguje i za letu míče a při gestech. */
+  const tapClocks = (at: Sample) => {
+    if (rig.hits(CLOCK, at)) shotClock.start();
+    else if (BOARDS.some((board) => rig.hits(board, at))) {
+      sound?.horn();
+      game.found('sablik');
+    }
+  };
   const swipes = listenForSwipes(canvas, () => game.difficulty, () => game.spot, {
     aims: (start) => guide.covers(start, nearby()),
     onPress: (samples, aimed, late) => {
       // stisk, který jen zavře ukázku nebo přijde za letu, se nesmí vyhodnotit jako předchozí klepnutí
       pressed = [];
       finger = samples;
+      touched = performance.now();
       rested = ahead = 0;
       if (replay.playing) return endReplay();
       if (zoomed !== null) return endClip();
@@ -432,12 +466,17 @@ async function start(): Promise<void> {
         game.found('parrot');
         return parrot.talk();
       }
-      if (!game.active || launch || busy()) return;
+      if (!game.active) return;
+      if (launch || busy()) {
+        // v panelu si hráč za letu chystá prst na další hod
+        if (!game.hurry && !aimed) tapClocks(samples[0]);
+        return;
+      }
       pressed = samples;
       game.clearMessage();
       if (!aimed) return;
       // na dres a nástěnku se klepe; hráč se tam začne chystat až ve chvíli, kdy je jasné, že jde o tah
-      if (game.hurry || ![JERSEY, CORKBOARD, BEER].some((it) => rig.hits(it, samples[0]))) {
+      if (game.hurry || ![JERSEY, CORKBOARD, BEER, CLOCK, ...BOARDS].some((it) => rig.hits(it, samples[0]))) {
         press();
         ahead = late;
       }
@@ -457,22 +496,25 @@ async function start(): Promise<void> {
       if (held !== null && held > LAST_HOLD) game.landed();
       // z výskoku už se na nic neklepe
       if (held !== null) return;
-      // klepnutí na dres legendy: hráč mu zasalutuje, na čas na to není čas
+      // na čas se na nic neklepe
       const [from, to] = [pressed[0], pressed[pressed.length - 1]];
       if (game.hurry || !from || Math.hypot(to.x - from.x, to.y - from.y) > 12) return;
-      if (rig.hits(JERSEY, from)) {
+      // kde může začít hod nebo kde se prst jen opírá, tam hráč při střelbě vykřikovat nesmí
+      if (onNumber(from) && !guide.covers(from, nearby()) && performance.now() - touched < TAP * 1000) {
+        if (!call) say(SLAVA, false);
+        game.found('prcinek');
+      } else if (rig.hits(JERSEY, from)) {
+        // dres legendy: hráč mu zasalutuje
         shooter.startSalute(new Vector3(JERSEY.x, JERSEY.y, JERSEY.z));
         game.found('george');
-      }
-      // nástěnka s plakátem kapely: kamera k ní najede a na jejím místě se přehraje ukázka
-      if (rig.hits(CORKBOARD, from)) {
+      } else if (rig.hits(CORKBOARD, from)) {
+        // nástěnka s plakátem kapely: kamera k ní najede a na jejím místě se přehraje ukázka
         closeUp(true);
         game.found('board');
-      }
-      if (rig.hits(BEER, from)) {
+      } else if (rig.hits(BEER, from)) {
         if (!call) say(pick(BEER_TALK), false);
         game.found('beer');
-      }
+      } else tapClocks(from);
     },
     onShoot: shoot,
   });
@@ -503,6 +545,7 @@ async function start(): Promise<void> {
   const update = (dt: number) => {
     // volání běží dál i při zpomaleném záběru, Papoušek v něm zpomalí také
     updateCall(dt);
+    if (shotClock.update(dt)) game.found('veleba');
     // zhasne se, jen když hráč drží míč a mlčí, aby byl hod i jeho záznam celý ve stejném světle a smích nepřehlušil hlášku
     if (darkIn !== null && game.playing && (darkIn -= dt) < 0 && !launch && charge === null && !call) {
       darkIn = null;
@@ -625,7 +668,7 @@ async function start(): Promise<void> {
       const quiet = speaking() && !sim.touchedCorner && !game.mood.urgent;
       const special = quiet ? null : remark(sim, length) ?? game.mood.speak() ?? (replay.messy(sim) ? pick(MESSY) : sim.scored && sim.touchedBoard ? pick(BANK) : null);
       const line = special ?? (quiet ? null : offRim(sim, length, replay.spatOut));
-      let reacts = line && reaction(line, !special && !replay.spatOut);
+      let reacts = line && reaction(line, !special && !replay.spatOut, sim.scored);
       // správci do řeči neskočí, jen zagestikuluje; roh desky je silnější
       if (reacts === 'aloud' && parrot.audible && !sim.touchedCorner) reacts = 'gesture';
       // přeruší-li volání na správce, světlo se rozsvítí po ní
@@ -646,16 +689,23 @@ async function start(): Promise<void> {
     if (game.playing && game.over && (judged === null ? !launch : judged > RESULT_DELAY && !route)) {
       game.next();
       guide.hide();
-      if (game.duel && sometimes() && !speaking() && !parrot.audible) say(pick(AFTER_DUEL), !!call?.light);
+      if (game.counted) sound?.horn();
+      if (game.duel && sometimes()) closeIn = CLOSING;
     }
     // čas a tabule stojí, dokud míč letí
+    const running = game.hurry && !game.over;
     if (!flying || game.hurry) game.tick(dt);
+    if (running && game.over) sound?.horn();
     rig.update(dt, flying && !route && game.playing ? ball.position : null);
     updateClip(dt);
     parrot.update(dt, ball.position, game.playing && game.parrot);
     if (openIn !== null && (openIn -= dt) <= 0) {
       openIn = null;
       if (game.playing && shooter.standing && !launch && !call && !parrot.talking) say(pick(BEFORE_DUEL), false);
+    }
+    if (closeIn !== null && (closeIn -= dt) <= 0) {
+      closeIn = null;
+      if (!game.playing && !speaking() && !parrot.audible) say(pick(AFTER_DUEL), !!call?.light);
     }
     if (!parrot.seated) greet = false;
     if (greet && game.playing && !game.hurry && shooter.standing && !launch && !busy() && !call && !parrot.talking) {
@@ -664,6 +714,13 @@ async function start(): Promise<void> {
       const greeting = nextGreeting();
       say(greeting, false);
       gesticulate(greeting.moves);
+      reply = { to: greeting, saying: REPLIES[GREETINGS.indexOf(greeting)] };
+    }
+    // když mezitím odletí nebo hráč zavolá něco jiného, odpověď se vynechá
+    if (reply && (!game.playing || !parrot.seated || (call && call.line !== reply.to))) reply = null;
+    if (reply && !speaking() && !parrot.talking) {
+      parrot.talk(reply.saying);
+      reply = null;
     }
     updateSpeech();
   };

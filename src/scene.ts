@@ -24,7 +24,7 @@ import { SILHOUETTES } from './silhouettes';
 import { load, save } from './storage';
 import { SPOTS } from './input';
 import {
-  ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, deckPaint, lacquer, shotClock, sign, speckle, twine, weave, wireCell,
+  ballTextures, blinds, boardMarkings, ceilingBoards, centreEmblem, courtPaint, louverGrid, Scoreboard, seatLaminate, deckPaint, lacquer, ShotClock, sign, speckle, twine, weave, wireCell,
 } from './textures';
 
 /** Otisky obsahu souborů v `public/assets` (viz vite.config.ts). */
@@ -67,6 +67,7 @@ export interface World {
   net: NetView;
   floor: Floor;
   scoreboard: Scoreboard;
+  shotClock: ShotClock;
   lamps: Lamps;
   /** Stíny pokryjí koš i hráče, který stojí `depth` metrů za čárou trestného hodu. */
   aimLights(depth: number): void;
@@ -180,7 +181,8 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
     lamps.fully(reflectHall);
   };
 
-  const rim = addHoop(scene);
+  const shotClock = new ShotClock();
+  const rim = addHoop(scene, shotClock.material);
   addSideHoops(scene);
 
   const { map, bump } = ballTextures(isPhone ? 1024 : 2048);
@@ -204,7 +206,7 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
   const net = new NetView();
   scene.add(net.mesh);
   const textures = new Map([['floor_wood.webp', planks], ['plywood.webp', plywood], ['plaster_nor.webp', plaster]]);
-  return { scene, ball, rim, net, floor, scoreboard, lamps, textures, aimLights, prepare, compile, cull, updateSky };
+  return { scene, ball, rim, net, floor, scoreboard, shotClock, lamps, textures, aimLights, prepare, compile, cull, updateSky };
 }
 
 /** Dvě půllitrové láhve vedle sebe na polici za lavicí; textura je celý povrch láhve rozvinutý do roviny. */
@@ -473,7 +475,7 @@ const rimTube = (sides: number, segments: number) => metric(new TorusGeometry(RI
 const BEND = 0.04;
 
 /** Vrátí skupinu s obručí, která se naklání kolem uchycení k desce. */
-function addHoop(scene: Scene): Group {
+function addHoop(scene: Scene, plexi: Material): Group {
   const hoop = new Group();
   const orange = rimMaterial();
   // strukturu má i vrchní lak, jinak by ji jeho hladký odlesk překryl
@@ -557,7 +559,6 @@ function addHoop(scene: Scene): Group {
     } else if (name === 'clock') {
       block(black, min, [max[0], max[1], max[2] - 0.006]);
       // čelo z tmavě rudého plexiskla v úzkém rámečku
-      const plexi = new MeshStandardMaterial({ map: shotClock(), roughness: 0.22 });
       const front = new Mesh(new PlaneGeometry(max[0] - min[0], max[1] - min[1]), plexi);
       front.position.set(0, (min[1] + max[1]) / 2, max[2] - 0.004);
       hoop.add(front);
@@ -1047,13 +1048,14 @@ export const CAMERA_VIEWS = {
 } satisfies Record<string, CameraView>;
 export type CameraName = keyof typeof CAMERA_VIEWS;
 
-/** Obdélník na podélné stěně: střed a rozměr. */
+/** Obdélník na podélné stěně, s `facing: '+z'` čelem ke hráči: střed a rozměr. */
 interface Mounted {
   x: number;
   y: number;
   z: number;
   width: number;
   height: number;
+  facing?: string;
 }
 
 /** Než hráč nakopne míč, zvolený pohled se o kousek zúží a natočí k němu. */
@@ -1097,7 +1099,7 @@ export class CameraRig {
     this.camera.lookAt(this.look);
   }
 
-  /** Je bod obrazovky [px] na předmětu zavěšeném na podélné stěně? */
+  /** Je bod obrazovky [px] na předmětu? */
   hits(subject: Mounted, at: { x: number; y: number }): boolean {
     const rect = this.rect(subject);
     if (!rect) return false;
@@ -1114,8 +1116,8 @@ export class CameraRig {
   }
 
   /** Obrys předmětu na obrazovce [px]; null, když je za kamerou. */
-  rect({ x, y, z, width, height }: Mounted): { left: number; top: number; width: number; height: number } | null {
-    const [a, b] = [-0.5, 0.5].map((e) => new Vector3(x, y + e * height, z + e * width).project(this.camera));
+  rect({ x, y, z, width, height, facing }: Mounted): { left: number; top: number; width: number; height: number } | null {
+    const [a, b] = [-0.5, 0.5].map((e) => (facing === '+z' ? new Vector3(x + e * width, y + e * height, z) : new Vector3(x, y + e * height, z + e * width)).project(this.camera));
     if (a.z > 1 || b.z > 1) return null;
     const [left, right] = [a.x, b.x].map((v) => ((v + 1) / 2) * innerWidth).sort((p, q) => p - q);
     const [top, bottom] = [a.y, b.y].map((v) => ((1 - v) / 2) * innerHeight).sort((p, q) => p - q);

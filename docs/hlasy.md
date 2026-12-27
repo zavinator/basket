@@ -1,6 +1,6 @@
-# Hlasy a smích
+# Hlasy, smích a klakson
 
-Jak vznikly nahrávky `sound_shout.mp3` (hráč), `sound_parrot.mp3` (správce Papoušek) a `sound_laugh.mp3` (smích správce) a jak přidat další. Licence jsou v `public/assets/LICENSES.md`.
+Jak vznikly nahrávky `sound_shout.mp3` (hráč), `sound_parrot.mp3` (správce Papoušek), `sound_laugh.mp3` (smích správce) a `sound_horn.mp3` (klakson časomíry) a jak přidat další. Licence jsou v `public/assets/LICENSES.md`.
 
 ## Co se osvědčilo
 
@@ -41,9 +41,18 @@ V `tools/voices/originals/` jsou bezeztrátově (FLAC) všechny vybrané nahráv
 
 ## Papoušek a smích
 
-- **Papoušek:** na kliknutí říká vždy první hlášku ze `SAYINGS` (`src/parrot.ts`), sám od sebe střídá ostatní. Nová tam potřebuje text, délku a časy slov, při kterých otevírá zobák, a úsek v `TAKES.parrot` (`src/sound.ts`). Soubor se skládá celý znovu: každý originál upravit `finish --shout 2.2` a výsledky v pořadí ze `SAYINGS` předat příkazu `pack`.
+- **Papoušek:** na kliknutí říká vždy první hlášku ze `SAYINGS` (`src/parrot.ts`), sám od sebe střídá další tři a na konci jsou odpovědi na pozdravy hráče (`REPLIES`, ve stejném pořadí jako `GREETINGS`). Nová tam potřebuje text, délku a časy slov, při kterých otevírá zobák, a úsek v `TAKES.parrot` (`src/sound.ts`). Soubor se skládá celý znovu: každý originál upravit `finish --shout 2.2` a výsledky v pořadí ze `SAYINGS` předat příkazu `pack`.
+- **Odpovědi správce:** přijdou, až hráč domluví, a jen když správce ještě sedí a hráč mezitím nezavolal nic jiného. Hláška s `wave: true` se říká s mávnutím křídla (`WAVE`), s `medal` za ni hráč dostane medaili. „Zdár!“ uživatel nechtěl, místo něj je „Dobrej!“.
 - **Smích:** `python tools/voices.py door smich.mp3 hotovo.wav --start 1 --length 3.9` ho ztlumí, jako by zněl za dveřmi. Úsek patří do `TAKES.laugh`; hra vybírá náhodně, jen ne dvakrát po sobě tentýž. Když do něj hráč něco zavolá, smích se ztiší, aby hlášku nepřehlušil.
 - **Výběr hlášek a gest** dělá `pick` ze `src/variety.ts`: losuje z té třetiny možností, které nezazněly nejdéle. Pořadí je společné pro všechny příležitosti a počítá se jen to, co opravdu zaznělo nebo co hráč naznačil gestem (`use`).
+
+## Klakson
+
+Zvuk má připomínat časomíru Nisasport ve skutečné hale: krátký, drsný a přerušovaný tón. Skutečná nahrávka se nenašla a souvislé klaksony z Freesoundu nebyly ono, proto ho počítá `python tools/klakson.py` (výsledek je pokaždé stejný). Schválená podoba (27. 12. 2026) má 800 Hz, deset přerušení za vteřinu a 1,5 s.
+
+- Nevybrané varianty: hlubší (620 Hz), vyšší (1050 Hz), pomalejší a rychlejší přerušování, měkčí tón, střídání dvou tónů a délka 1 s.
+- Soubor je bez ozvěny, tu přidává hra jako ostatním zvukům (`Sound`). Ukázka k poslechu ji mít musí, jinak zní jinak než ve hře.
+- Přehrává se vždy stejně vysoko, ostatní zvuky se náhodně trochu liší.
 
 ## Použitá nastavení
 
@@ -113,6 +122,9 @@ Všechno jsou volby příkazu `say`; „návrh“ je číslo vybraného souboru.
 | Nedáš! (správce) | `--voice spravce --length 1.1 --seed 403 --count 12` | 0 |
 | Hudry, hudry! (správce, na kliknutí) | `--voice spravce --length 1.3 --seed 405 --count 12` | 10 |
 | Hudry, hudry! (správce, sám od sebe) | `--voice spravce --length 1.6 --seed 406 --count 12` | 7 |
+| Dobrej! (správce, začátek z „Dobrej! Tak jak to jde?“) | `--voice spravce --length 2.4 --seed 812 --count 14` | 7 |
+| Pivo, né? (správce, začátek z „Pivo, né? To já bych si dal.“) | `--voice spravce --length 2.9 --seed 804 --count 12` | 0 |
+| Jelita si tady dali sraz! (správce) | `--voice spravce --length 2.3 --seed 805 --count 14` | 6 |
 | Hudry, hudry! (25, vyřazená) | `--deeper 1.06 --length 0.75 --seed 279` | 2 |
 | Hudry, hudry! (28, vyřazená) | `--voice mlady --deeper 1.1 --length 0.75 --seed 280` | 2 |
 

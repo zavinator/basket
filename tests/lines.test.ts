@@ -43,9 +43,9 @@ it('minutou obruč hráč okomentuje podle toho, jak hod dopadl', () => {
 });
 
 it('jak často hráč promluví nebo udělá jen gesto, závisí na tom, jak silný zážitek to byl', () => {
-  const shares = (text: string, bounced = false) => {
+  const shares = (text: string, bounced = false, scored = false) => {
     const line = LINES.find((l) => l.text === text)!;
-    const all = Array.from({ length: 4000 }, () => reaction(line, bounced));
+    const all = Array.from({ length: 4000 }, () => reaction(line, bounced, scored));
     return ['aloud', 'gesture'].map((kind) => all.filter((r) => r === kind).length / all.length);
   };
   const expectShares = ([aloud, gesture]: number[], a: number, g: number) => {
@@ -56,6 +56,8 @@ it('jak často hráč promluví nebo udělá jen gesto, závisí na tom, jak sil
   for (const text of ['Padá to tam samo!', 'Jó!', 'To je škoda!', 'Doprčic!', 'Né!']) expectShares(shares(text), 0.5, 0.35);
   for (const text of ['Airball!', 'Cihla!', 'Haluz!', 'Málo!', 'To je moc!']) expectShares(shares(text), 0.7, 0.25);
   for (const text of ['Já se na to…', 'To je tím míčem!', 'Tak jsem to chtěl!']) expectShares(shares(text), 0.5, 0.2);
+  // „Haluz!“ po koši o desku zní stejně často jako ostatní
+  expectShares(shares('Haluz!', false, true), 0.5, 0.2);
   for (const text of ['Málo!', 'Doprčic!']) expectShares(shares(text, true), 0.25, 0.15);
 });
 
@@ -87,7 +89,7 @@ it('míč, který na obruči zatancoval a vypadl, hráč okomentuje pokaždé ji
     expect(line).not.toBe(last);
     all.add((last = line).text);
   }
-  expect([...all].sort()).toEqual(['Ale próč, co blbneš?!', 'Doprčic!', 'Né!', 'To je škoda!', 'To snad není pravda!']);
+  expect([...all].sort()).toEqual(['Ale próč, co blbneš?!', 'Doprčic!', 'Né!', 'To je škoda!', 'To snad není pravda!', 'Týý voéé!']);
 });
 
 it('zásah do rohu desky nebo těsně vedle něj má vlastní hlášku', () => {
@@ -218,7 +220,7 @@ it('konec série aspoň tří košů hráče naštve, ale jen hned', () => {
   const said = (scored: boolean) => (mood.record(scored, false), mood.speak()?.text);
   expect([said(true), said(true), said(false)]).toEqual([undefined, undefined, undefined]);
   for (let i = 0; i < 3; i++) said(true);
-  expect(['Ale próč, co blbneš?!', 'Doprčic!', 'To je škoda!', 'To snad není pravda!']).toContain(said(false));
+  expect(['Ale próč, co blbneš?!', 'Doprčic!', 'To je škoda!', 'To snad není pravda!', 'Týý voéé!']).toContain(said(false));
   expect(said(false)).toBe(undefined);
   // předběhla-li ji jiná hláška, už se k ní nevrátí
   for (let i = 0; i < 4; i++) said(true);
