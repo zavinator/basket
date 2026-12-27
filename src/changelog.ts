@@ -1,7 +1,7 @@
 import source from '../CHANGELOG.md?raw';
 
 export interface Release {
-  /** Datum a čas vydání, slouží jako označení verze. */
+  /** Datum a čas vydání, slouží jako označení verze; sloučená starší vydání mají jen datum. */
   date: string;
   changes: string[];
 }
