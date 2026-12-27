@@ -168,12 +168,42 @@ it('stížnost, kterou předběhla jiná hláška, počká na další minutý ho
 it('sérii hráč oslaví třetím, pátým, desátým a pak každým pátým košem', () => {
   const mood = new Mood();
   const cheers = Array.from({ length: 20 }, () => (mood.record(true, false), say(mood.speak())));
-  expect(cheers.flatMap((text, i) => (text ? [i + 1] : []))).toEqual([3, 5, 10, 15, 20]);
+  expect(cheers.flatMap((text, i) => (text ? [i + 1] : []))).toEqual([3, 5, 7, 10, 15, 20]);
   expect(['Jó, to je bomba!', 'Padá to tam samo!', 'Dneska mi to lepí!', 'Krása střídá nádheru!']).toContain(cheers[2]);
   expect(['To může hrát koza s prasetem!', 'To bych dal i po pěti pivech!', 'To jsme si je dali!']).toContain(cheers[4]);
   for (const i of [9, 14, 19]) expect(cheers[i]).toContain('Michael Jordan');
   // střídají se
   expect(cheers[14]).not.toBe(cheers[9]);
+});
+
+it('sedmý koš v kole i sedmý v řadě je „Six seven!“, má přednost a ruka při něm nezůstane nahoře', () => {
+  /** Kolikátým hodem v řadě hodů (1 koš, 0 vedle) hlášku řekne. */
+  const heard = (shots: string) => {
+    const mood = new Mood();
+    return [...shots].flatMap((shot, i) => {
+      const { proud } = mood;
+      mood.record(shot === '1', false);
+      const { urgent } = mood;
+      const line = mood.speak();
+      expect(urgent).toBe(line?.text === 'Six seven!');
+      if (line?.text !== 'Six seven!') return [];
+      expect(proud).toBe(false);
+      expect(line.moves).toEqual(['sixseven']);
+      expect(reaction(line, false)).toBe('aloud');
+      return [i + 1];
+    });
+  };
+  expect(heard('1111111')).toEqual([7]);
+  // sedmý koš je třetí v řadě, pátý v řadě a první po smůle
+  expect(heard('11110111')).toEqual([8]);
+  expect(heard('11011111')).toEqual([8]);
+  expect(heard('1111110001')).toEqual([10]);
+  // sedm v řadě krátce po sedmém koši v kole se už neslaví, nejdřív sedmý hod po něm
+  expect(heard('10' + '1'.repeat(20))).toEqual([8]);
+  expect(heard('111110' + '1'.repeat(20))).toEqual([8]);
+  expect(heard('1111110' + '1'.repeat(20))).toEqual([8]);
+  expect(heard('11111110' + '1'.repeat(20))).toEqual([7, 15]);
+  expect(heard('1'.repeat(7) + '0' + '1'.repeat(7))).toEqual([7, 15]);
 });
 
 it('konec série aspoň tří košů hráče naštve, ale jen hned', () => {
@@ -192,4 +222,14 @@ it('konec série aspoň tří košů hráče naštve, ale jen hned', () => {
 it('úseky nahrávek se nepřekrývají', () => {
   const takes = LINES.map((line) => line.take).sort((a, b) => a[0] - b[0]);
   takes.slice(1).forEach(([start], i) => expect(start).toBeGreaterThanOrEqual(takes[i][0] + takes[i][1]));
+});
+
+it('ruku nechá hráč po hodu nahoře jen před koši, u kterých ji pak gesto podrží', () => {
+  const mood = new Mood();
+  for (let made = 0; made < 40; made++) {
+    const { proud } = mood;
+    mood.record(true, false);
+    if (mood.speak()?.moves?.includes('follow')) expect(proud).toBe(true);
+  }
+  expect(LINES.filter((line) => line.moves?.includes('follow')).map((line) => line.text)).toEqual(['Dneska mi to lepí!', 'Krása střídá nádheru!', 'Říkejte mi Michael Jordan!']);
 });

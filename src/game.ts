@@ -203,6 +203,7 @@ export class Game {
     });
     byId('quit').addEventListener('click', () => {
       this.pause(false);
+      this.side = 0;
       onQuit();
       // volná hra se jinak než přerušením neukončí, proto ukáže výsledek
       if (this.modeName === 'unlimited' && this.results.length > 0) this.finish();

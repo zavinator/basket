@@ -61,7 +61,7 @@ export const BEER_TALK: Line[] = [
 /** Míč do koše dotancoval po obruči. */
 export const MESSY: Line[] = [
   { text: 'Tak jsem to chtěl!', take: [32.95, 1.25], moves: ['jordan'] },
-  { text: 'Pěkně čistej!', take: [34.3, 1.2], moves: ['follow', 'fist'], quiet: ['fist'] },
+  { text: 'Pěkně čistej!', take: [34.3, 1.2], moves: ['fist'] },
   { text: 'Taková veverka!', take: [35.6, 1.1], moves: ['shrug', 'jordan'] },
 ];
 /** Pozdrav správci, když si sedne na ochoz. */
@@ -100,8 +100,10 @@ const HOTTEST: Line[] = [
   { text: 'Říkejte mi Michael Jordan!', take: [64.55, 1.85], moves: ['follow'] },
   { text: 'Hotovej Michael Jordan!', take: [66.5, 1.65], moves: ['jordan'] },
 ];
+/** Sedmý koš v kole a sedmý v řadě. */
+const SIX_SEVEN: Line = { text: 'Six seven!', take: [68.25, 1.15], moves: ['sixseven'] };
 /** Všechny nahrávky, aby se každá vystřihla jen jednou. */
-export const LINES = [...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...LONG, ...CLOSE, ...STREAK_LOST, DAMN, ...BEER_TALK, ...MESSY, ...GREETINGS, ...FED_UP, ...UNLUCKY, ...RELIEF, ...HOT, ...HOTTER, ...HOTTEST];
+export const LINES = [...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...LONG, ...CLOSE, ...STREAK_LOST, DAMN, ...BEER_TALK, ...MESSY, ...GREETINGS, ...FED_UP, ...UNLUCKY, ...RELIEF, ...HOT, ...HOTTER, ...HOTTEST, SIX_SEVEN];
 
 /** Jak často hráč hlášku řekne i s gestem a jak často udělá jen gesto; jinak hod nechá být. */
 const ALWAYS = [1, 0];
@@ -111,7 +113,7 @@ const COMMON = [0.5, 0.2];
 const WIDE = [0.7, 0.25];
 const BOUNCE = [0.25, 0.15];
 const chances = new Map([
-  ...[CORNER, ...HOTTER, ...HOTTEST].map((line) => [line, ALWAYS] as const),
+  ...[CORNER, ...HOTTER, ...HOTTEST, SIX_SEVEN].map((line) => [line, ALWAYS] as const),
   ...[AIRBALL, BRICK, ...ANY, ...SHORT, ...LONG].map((line) => [line, WIDE] as const),
   ...[...HOT, ...RELIEF, ...STREAK_LOST, DAMN, ...CLOSE].map((line) => [line, STRONG] as const),
 ]);
@@ -136,21 +138,47 @@ export function offRim({ scored, touchedRim, touchedFront }: Pick<Simulation, 's
 export function inTurn<T>(lines: T[], next = Math.floor(Math.random() * lines.length)): () => T {
   return () => lines[next++ % lines.length];
 }
-const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN], RELIEF, HOT, HOTTER, HOTTEST].map((lines) => () => pick(lines));
+const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest, sixSeven] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN], RELIEF, HOT, HOTTER, HOTTEST, [SIX_SEVEN]].map((lines) => () => pick(lines));
+
+/** „Six seven!“ se zopakuje nejdřív sedmým hodem po tom, u kterého zaznělo. */
+const REST = 7;
 
 /** Série košů a minutých hodů jednoho hráče a co k nim má na jazyku. */
 export class Mood {
+  /** Koše za celé kolo. */
+  private points = 0;
+  /** Kolik hodů ještě musí být bez „Six seven!“. */
+  private rest = 0;
+  /** Koše a minuté hody v řadě. */
   private made = 0;
   private missed = 0;
   private offered = false;
   /** Stížnost, na kterou se ještě nedostalo, počká na další minutý hod. */
   private due: (() => Line) | null = null;
 
+  /** Co hráč řekne, dá-li příští hod. */
+  private get cheer(): (() => Line) | null {
+    const { points, made } = this;
+    if (!this.rest && (points === 6 || made === 6)) return sixSeven;
+    if (this.missed >= 3) return relief;
+    return made === 2 ? hot : made === 4 ? hotter : made > 8 && made % 5 === 4 ? hottest : null;
+  }
+
+  /** Dá-li hráč i příští hod, může si ho užít s rukou nahoře. */
+  get proud(): boolean {
+    return [hot, hottest].includes(this.cheer!);
+  }
+
+  /** Právě hozený koš hráč oslaví, i kdyby tím přerušil jinou svou hlášku. */
+  get urgent(): boolean {
+    return this.due === sixSeven;
+  }
+
   /** `offered`: po tomhle hodu si může míč nakopnout. */
   record(scored: boolean, offered: boolean): void {
     if (scored) {
-      const { made } = this;
-      this.due = this.missed >= 3 ? relief : made === 2 ? hot : made === 4 ? hotter : made > 8 && made % 5 === 4 ? hottest : null;
+      this.due = this.cheer;
+      this.points++;
       this.made++;
       this.missed = 0;
     } else {
@@ -162,6 +190,7 @@ export class Mood {
       else if (offered && !this.offered) this.due = fedUp;
     }
     this.offered = offered;
+    this.rest = this.urgent ? REST - 1 : Math.max(0, this.rest - 1);
   }
 
   /** Co hráč řekne, když nemá naléhavější hlášku. */

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gesta hráčů</title>
+    <meta name="claude:search" content="Ukázka patnácti gest basketbalistů ve 3D tělocvičně: radost, zklamání, pozdrav, salutování a kop. Gesta jdou pustit po jednom i postupně, zpomalit, zastavit a krokovat, kamerou se dá otáčet." />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div id="loading">
+      <h1>Gesta hráčů</h1>
+      <div id="loading-bar" role="progressbar" aria-label="Načítání" aria-valuemin="0" aria-valuemax="100"></div>
+      <p id="loading-text" role="status">Načítám…</p>
+    </div>
+    <div id="ui" hidden>
+      <div id="top">
+        <div id="players" class="row" role="group" aria-label="Hráč"></div>
+        <div id="views" class="row" role="group" aria-label="Pohled"></div>
+      </div>
+      <div id="panel">
+        <p id="about"><b id="name"></b> <span id="when"></span></p>
+        <div id="timeline">
+          <input id="time" type="range" min="0" step="0.01" aria-label="Čas v gestu" />
+          <output id="clock"></output>
+        </div>
+        <div id="controls">
+          <button id="previous" aria-label="Předchozí gesto">⏮</button>
+          <button id="back" aria-label="O snímek zpět">−1</button>
+          <button id="play"></button>
+          <button id="forward" aria-label="O snímek dál">+1</button>
+          <button id="next" aria-label="Další gesto">⏭</button>
+          <button id="all">Postupně všechna</button>
+          <div id="speeds" class="row" role="group" aria-label="Rychlost"></div>
+        </div>
+        <div id="moves" role="group" aria-label="Gesto"></div>
+      </div>
+    </div>
+    <script type="module" src="./viewer.ts"></script>
+  </body>
+</html>

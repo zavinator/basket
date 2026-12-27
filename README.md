@@ -53,7 +53,7 @@ Na Windows spouštějte testy ze složky zapsané s velkým písmenem disku (`C:
 | `src/scene.ts`, `src/textures.ts` | materiály, koš, světla, kamera, výsledný obraz |
 | `src/detail.ts` | jemnější textury pro výkonné stroje |
 | `tools/voices.py`, `docs/hlasy.md` | tvorba hlasů a smíchu a návod, jak přidat další |
-| `tools/ukazka/`, `tools/strela.mjs` | ukázka hráčů ke schválení a měření střely |
+| `tools/ukazka/`, `tools/gesta/`, `tools/strela.mjs` | ukázka střelby a gest ke schválení a měření střely |
 | `tools/bake.mjs` | výpočet osvětlení haly sledováním paprsků |
 | `src/game.ts`, `src/main.ts` | menu, herní režimy (`MODES`) a skóre, hlavní smyčka |
 | `src/medals.ts`, `src/storage.ts` | medaile a ukládání postupu v prohlížeči |

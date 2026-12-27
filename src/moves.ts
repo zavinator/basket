@@ -2,10 +2,11 @@ import { Vector3 } from 'three';
 
 /**
  * Gesta po hodu: zaťatá pěst, pěst zdvižená nad hlavu, ruce nad hlavou, hlava v dlaních, rozhozené ruce, mávnutí rukou,
- * vyčítavé rozhození, střelecká ruka nechaná nahoře, plácnutí do stehen, Jordanovo pokrčení s pohledem do hlediště a zavrtění hlavou.
+ * vyčítavé rozhození, střelecká ruka nechaná nahoře, plácnutí do stehen, Jordanovo pokrčení s pohledem do hlediště, zavrtění hlavou
+ * a „six seven“, kdy ruce dlaněmi vzhůru střídavě stoupají a klesají.
  * Zamávání na pozdrav (`hello`) se dělá s míčem v podpaží.
  */
-export type Move = 'fist' | 'punch' | 'arms' | 'head' | 'shrug' | 'wave' | 'scold' | 'follow' | 'slap' | 'jordan' | 'no' | 'hello';
+export type Move = 'fist' | 'punch' | 'arms' | 'head' | 'shrug' | 'wave' | 'scold' | 'follow' | 'slap' | 'jordan' | 'no' | 'sixseven' | 'hello';
 
 /**
  * Držení jedné paže. Popisuje se pravá, levá je zrcadlově. `wrist` je od ramene v délkách paže, aby gesto sedělo
@@ -19,9 +20,13 @@ export interface Arm {
   /** Kam míří loket. */
   elbow: Vector3;
   onHead?: boolean;
+  /** Dlaň leží na stehně, takhle daleko od kyčle ke kolenu (0 až 1); `wrist.x` je její vzdálenost od osy stehna [m]. */
+  onThigh?: number;
 }
 interface Pose {
   time: number;
+  /** Náraz: pohyb do pózy až do konce zrychluje. */
+  hit?: boolean;
   /** Co se přičte k postoji: pokles boků [m], předklon, záklon hlavy, natočení hlavy a zvednutí ramen [rad]. */
   crouch: number;
   lean: number;
@@ -45,10 +50,12 @@ const WAVE_UP: Arm = { wrist: v(0.36, 0.2, -0.5), palm: v(0, -0.35, -0.95), fing
 const WAVE_DOWN: Arm = { wrist: v(0.42, -0.55, -0.55), palm: v(0, -0.8, 0.5), fingers: v(0.1, -0.6, -0.8), curl: 0.18, elbow: v(0.7, -0.6, 0.4) };
 const BLAME_IN: Arm = { wrist: v(0.4, -0.14, -0.4), palm: v(-0.6, 0.7, 0.2), fingers: v(0.1, 0.5, -0.8), curl: 0.4, elbow: v(0.7, -1, 0.3) };
 const BLAME_OUT: Arm = { wrist: v(0.72, 0.02, -0.56), palm: v(-0.1, 1, -0.1), fingers: v(0.65, 0.15, -0.75), curl: 0.12, elbow: v(0.4, -1, 0.3) };
-const HELD_UP: Arm = { wrist: v(0.1, 0.9, -0.34), palm: v(0, -0.75, 0.55), fingers: v(-0.05, -0.55, -0.8), curl: 0.25, elbow: v(0.8, -0.5, 0) };
 const SLAP_UP: Arm = { wrist: v(0.42, 0.05, -0.5), palm: v(-0.1, -0.7, -0.6), fingers: v(0, 0.6, -0.75), curl: 0.15, elbow: v(0.9, -0.6, 0.3) };
-const SLAP_DOWN: Arm = { wrist: v(-0.02, -0.84, -0.27), palm: v(-0.25, -0.45, 0.85), fingers: v(-0.15, -0.9, -0.4), curl: 0.12, elbow: v(0.8, -0.2, 0.7) };
+const onThigh = (away: number): Arm => ({ wrist: v(away, 0, 0), palm: v(-0.77, -0.4, 0.5), fingers: v(-0.06, -0.73, -0.68), curl: 0.02, elbow: v(0.8, -0.1, 0.8), onThigh: 0.285 });
+const [THIGH, OFF_THIGH] = [onThigh(0.129), onThigh(0.18)];
 const JORDAN: Arm = { wrist: v(0.66, -0.5, -0.24), palm: v(-0.05, 1, -0.2), fingers: v(0.9, 0.05, -0.45), curl: 0.2, elbow: v(-0.1, -1, 0.6) };
+/** Dlaň vzhůru před tělem, `up` od -1 do 1 je její výška. */
+const weigh = (up: number): Arm => ({ wrist: v(0.2, -0.36 + 0.2 * up, -0.6), palm: v(-0.15, 1, 0.1), fingers: v(-0.05, 0.12, -1), curl: 0.2, elbow: v(0.35, -1, 0.5) });
 const hello = (tilt: number): Arm => ({ wrist: v(0.5 + 0.2 * tilt, 0.52, -0.3), palm: v(0, 0, -1), fingers: v(0.6 * tilt, 1, 0), curl: 0.08, elbow: v(0.8, -0.9, 0.1) });
 
 const pose = (time: number, crouch: number, lean: number, nod: number, shake: number, shrug: number, right: Arm | null, left: Arm | null): Pose =>
@@ -99,15 +106,15 @@ const MOVES: Record<Move, Pose[]> = {
     pose(1.25, 0.03, 0.11, -0.05, 0, 0.12, BLAME_OUT, BLAME_OUT),
   ],
   follow: [
-    pose(0.32, 0, -0.03, 0.06, 0, 0.3, HELD_UP, null),
-    pose(0.8, 0.01, -0.02, 0.08, 0, 0.32, HELD_UP, null),
-    pose(1.3, 0, -0.04, 0.05, 0, 0.3, HELD_UP, null),
+    pose(0.35, 0, -0.04, 0.09, 0, 0, null, null),
+    pose(0.8, -0.005, -0.05, 0.11, 0, 0, null, null),
   ],
   slap: [
-    pose(0.26, 0, -0.03, 0.06, 0, 0.14, SLAP_UP, SLAP_UP),
-    pose(0.44, 0.09, 0.26, -0.3, 0, 0, SLAP_DOWN, SLAP_DOWN),
-    pose(0.75, 0.07, 0.24, -0.4, 0.06, 0, SLAP_DOWN, SLAP_DOWN),
-    pose(1.05, 0.04, 0.14, -0.3, -0.06, 0, SLAP_DOWN, SLAP_DOWN),
+    pose(0.28, 0, -0.03, 0.06, 0, 0.14, SLAP_UP, SLAP_UP),
+    { ...pose(0.48, 0.11, 0.34, -0.3, 0, 0, THIGH, THIGH), hit: true },
+    pose(0.58, 0.1, 0.33, -0.36, 0, 0, OFF_THIGH, OFF_THIGH),
+    pose(0.72, 0.11, 0.35, -0.42, 0, 0, THIGH, THIGH),
+    pose(1.15, 0.11, 0.35, -0.45, 0, 0, THIGH, THIGH),
   ],
   jordan: [
     pose(0.4, 0, -0.03, 0.02, -0.7, 0.3, JORDAN, JORDAN),
@@ -116,11 +123,19 @@ const MOVES: Record<Move, Pose[]> = {
     pose(1.3, 0, -0.02, 0, -0.9, 0.32, JORDAN, JORDAN),
   ],
   no: [
-    pose(0.22, 0.01, 0.03, -0.2, 0.75, 0, null, null),
-    pose(0.46, 0.02, 0.04, -0.26, -0.75, 0, null, null),
-    pose(0.7, 0.02, 0.04, -0.28, 0.65, 0, null, null),
-    pose(0.94, 0.02, 0.04, -0.26, -0.45, 0, null, null),
-    pose(1.12, 0.01, 0.03, -0.2, 0, 0, null, null),
+    pose(0.24, 0.01, 0.03, -0.22, 0.7, 0, null, null),
+    pose(0.52, 0.02, 0.04, -0.28, -0.7, 0, null, null),
+    pose(0.8, 0.02, 0.04, -0.3, 0.6, 0, null, null),
+    pose(1.06, 0.02, 0.04, -0.28, -0.4, 0, null, null),
+    pose(1.28, 0.01, 0.03, -0.22, 0, 0, null, null),
+  ],
+  sixseven: [
+    pose(0.28, 0.02, 0, 0.02, 0.05, 0.05, weigh(1), weigh(-1)),
+    pose(0.48, 0.035, 0.01, 0, -0.05, 0.05, weigh(-1), weigh(1)),
+    pose(0.68, 0.02, 0, 0.02, 0.05, 0.05, weigh(1), weigh(-1)),
+    pose(0.88, 0.035, 0.01, 0, -0.05, 0.05, weigh(-1), weigh(1)),
+    pose(1.08, 0.02, 0, 0.02, 0.05, 0.05, weigh(1), weigh(-1)),
+    pose(1.28, 0.03, 0.01, 0, -0.05, 0.05, weigh(-0.6), weigh(0.6)),
   ],
   hello: [
     pose(0.42, 0, -0.02, 0.05, 0, 0.12, hello(-0.5), null),
@@ -145,6 +160,7 @@ export function moveAt(move: Move, time: number): { from: Pose; to: Pose; t: num
   const next = keys.findIndex((k) => k.time > time);
   const to = next < 0 ? last : keys[next];
   const from = next < 0 ? last : keys[Math.max(0, next - 1)];
-  const t = to === from ? 0 : smooth((time - from.time) / (to.time - from.time));
+  const x = to === from ? 0 : (time - from.time) / (to.time - from.time);
+  const t = to.hit ? x * x : smooth(x);
   return { from, to, t, weight: smooth(clamp(time / first.time)) * (1 - smooth(clamp((time - last.time) / RETURN))) };
 }

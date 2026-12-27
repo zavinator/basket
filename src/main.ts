@@ -211,8 +211,7 @@ async function start(): Promise<void> {
     endCharge(true);
     endClip();
   }, () => {
-    shooter.dress(false);
-    void shooter.wear(savedLook());
+    dress();
     prepare();
     guide.hide();
   }, (state) => scoreboard.show(state), () => playMusic(), (look, away) => {
@@ -365,6 +364,8 @@ async function start(): Promise<void> {
       launch = bend(RELEASE, l);
       shooter.shoot(launch);
     }
+    // na čas se nic neslaví
+    shooter.savor = game.mood.proud && !game.hurry;
     parrot.tease();
     guide.release();
     game.hideHint();
@@ -610,8 +611,9 @@ async function start(): Promise<void> {
     if (kick === null && flying && judged === null && (sim.scored || sim.floorHits > 0 || sim.time > SHOT_LIMIT)) {
       game.record(sim, aim!, tooSlow, dark, jumped);
       judged = 0;
+      shooter.savor = false;
       const length = reach(sim, jumped ? { ...aim!, speed: game.spot.nominal * (1 + jumped.power) } : aim!, game.spot);
-      const quiet = speaking() && !sim.touchedCorner;
+      const quiet = speaking() && !sim.touchedCorner && !game.mood.urgent;
       const special = quiet ? null : remark(sim, length) ?? game.mood.speak() ?? (replay.messy(sim) ? pick(MESSY) : null);
       const line = special ?? (quiet ? null : offRim(sim, length, replay.spatOut));
       let reacts = line && reaction(line, !special && !replay.spatOut);

@@ -45,6 +45,11 @@ Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění,
 - **Klíčovou pózou se prochází, nezastavuje se v ní.** Zastavení uprostřed pohybu je hned vidět. Hladký průchod bez překmitu dělají `through`, `hermite` a `kickPose`.
 - **Ruka jde obloukem před tělem,** přímá cesta mezi pózami vede skrz trup.
 - **Hlava je zezadu málo vidět.** Zavrtění hlavou potřebuje natočení aspoň 0,7 rad, menší v herní kameře zanikne.
+- **Klíční kosti visí v kostře na krku,** ne na hrudi. Otočení krku proto otáčí i ramena a vrtění hlavou vypadalo jako kroucení rameny. `turnHead` v `src/shooter.ts` ramena ukotví; hráč se při něm navíc nedívá za míčem, jinak by se hlava kývala jen na jednu stranu.
+- **Čeho se ruka dotýká, od toho se má počítat.** Dlaně při plácnutí mířily podle ramen a minuly stehna o 20 cm. S `onThigh` (stehno) a `onHead` (hlava) sedí v každém podřepu i předklonu.
+- **Dotek měřit na povrchu ruky, ne na kostech, a se znaménkem.** Vzdálenost dlaně od látky vypadala v pořádku, a prsty byly přitom 3,5 cm v trenkách. Rozhoduje nejhlubší bod každého prstu; samotné oddálení nestačí, ruka se musí i natočit podle stehna.
+- **Náraz musí do poslední chvíle zrychlovat** (`hit` u pózy). Se stejným zpomalením jako jinde ruka na stehno jen dosedla.
+- **Co hráč už dělá, to nemá gesto začínat znovu.** Hod se vyhodnotí, až když střílející ruka klesá, a gesto `follow` ji zvedalo zpátky. Hráč, kterému by další koš udělal sérii (`Mood.proud`), proto ruku nechá nahoře sám (`savor`) a gesto ji tam jen podrží. Nepoužívejte `follow` u hlášky, před kterou `proud` neplatí; hlídá to test.
 - **Kop se navrhuje v úhlech kyčle a kolena,** polohy špičky se z nich dopočítají. Při odhadu od oka mělo koleno při nárazu jen 101° a noha se napnula, až když byl míč pryč. Teď má 149° a noha je nejrychlejší kolem nárazu.
 - **Úplně propnutá paže loktem cukne,** jakmile se začne krčit. Míč se proto před kopem drží blíž u těla (`held` v `kickBall`).
 - **Za míčem jdou hlavně oči, ne hlava.** Když hlava mířila přesně na míč, při každém odrazu od země kývla a po kopu se během pár vteřin až pětkrát překlopila nahoru a dolů. Pohled má proto necitlivé pásmo (`EYES`), nejmenší vzdálenost (`NEAR`) a pružinu, která rychlé poskakování vyhladí (`follow` v `src/shooter.ts`).
@@ -52,6 +57,18 @@ Fáze jsou 0 postoj, 1 podřep, 2 míč nad čelem, 3 vypuštění, 4 doznění,
 - **Pohyb s míčem v rukou navazuje na `ballPos`,** ne na `BALL_IDLE`. Těsně po chycení se míč ještě zhoupne a jinak by při mávání, salutu nebo kopu poskočil.
 - **Loket určuje `pole`** (u gest `elbow`). Když paže vypadá zlomeně, bývá chyba v něm, ne v poloze zápěstí.
 - **Gesta jsou v délkách paže a poloměrech lebky,** aby seděla i na jinak velkou postavu. Popisuje se pravá paže, levá se zrcadlí.
+
+## Jak přidat gesto
+
+1. **Název** přidejte do `Move` v `src/moves.ts` a do seznamu v `tests/moves.test.ts`.
+2. **Pózy** přidejte do `MOVES` tamtéž. První je nástup, poslední se drží, než se hráč uvolní. Gesto má trvat nejvýš 1,8 s i s návratem 0,45 s, poslední póza tedy může být v čase 1,35 s.
+   - `crouch`, `lean`, `nod`, `shake`, `shrug` se přičítají k postoji. Tělo má vždy trochu pomáhat rukám.
+   - Paže se popisuje pravá, levá se zrcadlí a levák si je prohodí sám. `null` nechá paži, jak je.
+   - `wrist` je od ramene v délkách paže a musí být kratší než 1. `palm` je směr dlaně, `fingers` prstů, `elbow` lokte, `curl` ohnutí prstů.
+   - Dotek hlavy nebo stehna: `onHead`, `onThigh`. Náraz: `hit` u pózy, do které se udeří.
+3. **Ukázka.** Přidejte řádek do `GESTURES` v `tools/gesta/viewer.ts` (název, kdy se používá, po koši nebo minutém hodu) a sestavte ji: `node tools/ukazka/build.mjs gesta`. Složka `shots/gesta` se uloží jako soukromý artefakt. Gesta jsou v ní očíslovaná, jdou pustit postupně, zpomalit a krokovat po snímku. Nové přidávejte na konec, aby se čísla neposunula.
+4. **Kontrola.** Projděte ho po snímcích zepředu, zboku i zezadu u praváka i leváka: zlomené zápěstí, ruka v těle, nedotažený dotek, zbytečný pohyb před gestem. Skok a trhnutí změří `tools/film.mjs`.
+5. **Zapojení do hry** až po schválení: `moves` u hlášky v `src/lines.ts`. Když bez hlášky nedává smysl, uveďte náhradu v `quiet`.
 
 ## Z čeho vychází střela z výskoku
 

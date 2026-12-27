@@ -91,7 +91,9 @@ await page.evaluate(async (what) => {
   }
   if (what === 'cekani') until(() => shooter.target === 6);
   if (what.startsWith('gesto:') && what !== 'gesto:hello') {
-    until(() => shooter.stage >= 5);
+    // `follow` navazuje na ruku, která po hodu zůstala nahoře
+    shooter.savor = what === 'gesto:follow';
+    until(() => (shooter.savor ? sim.touchedHoop : shooter.stage >= 5));
     shooter.react(what.slice(6));
   }
   // hra by do natáčení přidala vlastní gesto podle toho, jak hod dopadl

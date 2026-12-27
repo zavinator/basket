@@ -43,6 +43,8 @@ BODY.push(BODY[STAGE.idle]);
 /** Po výponu střelec dopadne na celá chodidla, zatímco ruka ještě doznívá. */
 const LANDED: Body = { crouch: 0.05, heel: 0, lean: 0.06, head: 0.32, shoulder: 0.24 };
 const LANDING = 0.4;
+/** Jak dlouho po koši nechá při gestu `follow` ruku nahoře [s]. */
+const SAVOR = 0.75;
 /** Kdy po doznění začne klesat druhá ruka a jak dlouho jí to trvá [s]. */
 const HELPER_DOWN = [0.02, 0.95];
 
@@ -244,6 +246,8 @@ export class Shooter {
 
   /** Hraje se na čas. */
   hurry = false;
+  /** Střílející ruka zůstane po hodu nahoře; hráč si věří nebo si koš užívá. */
+  savor = false;
   private look: LookName = 'cepa';
   private style: Style = STYLES.cepa;
   private stage = STAGE.idle;
@@ -402,6 +406,7 @@ export class Shooter {
     this.salute = null;
     this.kick = this.jump = null;
     this.move = this.incoming = null;
+    this.savor = false;
     this.holding = true;
     if (caught) this.grip.copy(caught);
     else this.grip.identity();
@@ -412,6 +417,7 @@ export class Shooter {
 
   /** Nastaví ruce proti letícímu míči. */
   prepareCatch(): void {
+    this.savor = false;
     this.target = STAGE.ready;
   }
 
@@ -458,6 +464,7 @@ export class Shooter {
   react(name: Move): void {
     this.move = { name, time: 0 };
     this.free = 1;
+    this.savor = name === 'follow';
   }
 
   get saluting(): boolean {
@@ -559,8 +566,8 @@ export class Shooter {
         break;
       }
       if (this.stage >= this.target) break;
-      if (base === STAGE.follow && this.clock < DURATION.hold) {
-        const wait = Math.min(left, DURATION.hold - this.clock);
+      if (this.stage === STAGE.follow && (this.savor || this.clock < DURATION.hold)) {
+        const wait = this.savor ? left : Math.min(left, DURATION.hold - this.clock);
         this.clock += wait;
         left -= wait;
         continue;
@@ -584,11 +591,13 @@ export class Shooter {
       }
       const duration = [this.style.toDip, this.style.toSet, this.style.push, DURATION.follow, DURATION.relax][base];
       const need = (base + 1 - this.stage) * duration;
-      if (left < need) {
-        this.stage += left / duration;
+      // rozhoduje výsledná fáze: součet se umí zaokrouhlit na celé číslo dřív než `need` a vypuštění by se přeskočilo
+      const next = this.stage + left / duration;
+      if (next < base + 1) {
+        this.stage = next;
         break;
       }
-      left -= need;
+      left = Math.max(0, left - need);
       this.stage = base + 1;
       if (this.stage === STAGE.dip) this.low = 0;
       if (this.stage === STAGE.release) {
@@ -609,10 +618,11 @@ export class Shooter {
         this.holding = false;
         released = this.kick - KICK_HIT;
       }
-      if (this.kick === 0 || this.kick === KICK_END) this.kick = null;
+      if ((this.kick === 0 && this.kickGoal === 0) || this.kick === KICK_END) this.kick = null;
     }
     if (this.move) {
       this.move.time += dt;
+      if (this.move.time > SAVOR) this.savor = false;
       if (this.target === STAGE.ready) this.free = Math.max(0, this.free - dt / 0.35);
       if (this.move.time > moveLength(this.move.name) || this.free === 0) this.move = null;
     }
@@ -725,14 +735,18 @@ export class Shooter {
     rotateWorld(this.bone('Spine1'), X, -lean * 0.5 + breath * 2);
     rotateWorld(this.bone('Spine2'), X, lean * 0.3);
     rotateWorld(this.bone('Spine1'), Z, sway * 1.2);
+    // při vrtění hlavou se nedívá na míč a trup ani ramena se nehnou
+    const refusing = this.move?.name === 'no';
+    const watching = refusing ? 1 - moved : 1;
     // gesto se sčítá s pohledem za míčem, dál už se hlava neotočí
-    const look = clamp(this.gaze.yaw + extra('shake'), -1.15, 1.15);
+    const look = clamp(this.gaze.yaw * watching + (refusing ? 0 : extra('shake')), -1.15, 1.15);
     rotateWorld(this.bone('Spine2'), Y, look * 0.2 + trunk.z * 0.5);
-    const nod = mix('head') + this.gaze.pitch + extra('nod');
+    const nod = mix('head') + this.gaze.pitch * watching + extra('nod');
     for (const [bone, share] of [['Neck', 0.35], ['Head', 0.65]] as const) {
       rotateWorld(this.bone(bone), X, nod * share);
       rotateWorld(this.bone(bone), Y, look * 0.8 * share);
     }
+    if (refusing) this.turnHead(extra('shake'));
     this.bone('MJaw').rotateZ(0.3 * this.mouth);
     const shoulder = mix('shoulder');
     const shrug = extra('shrug');
@@ -783,6 +797,20 @@ export class Shooter {
     this.ballPos.z += this.depth;
     this.root.position.z += this.depth;
     this.root.updateMatrixWorld(true);
+  }
+
+  /** Otočí jen hlavu a krk; klíční kosti v kostře visí na krku, a bez ukotvení by se s ním točila i ramena. */
+  private turnHead(angle: number): void {
+    const [neck, head] = [this.bone('Neck'), this.bone('Head')];
+    const collars = ['R_Clavicle', 'L_Clavicle'].map((name) => this.bone(name));
+    const anchors = collars.map((bone) => bone.matrixWorld.clone());
+    rotateWorld(neck, Y, angle * 0.4);
+    rotateWorld(head, Y, angle * 0.6);
+    const inverse = neck.matrixWorld.clone().invert();
+    collars.forEach((bone, i) => {
+      anchors[i].premultiply(inverse).decompose(bone.position, bone.quaternion, bone.scale);
+      bone.updateMatrixWorld(true);
+    });
   }
 
   /** Jak daleko je druhá ruka na cestě dolů (0 až 1); uvolní se hned po hodu, zatímco střílející ještě doznívá. */
@@ -1001,6 +1029,11 @@ export class Shooter {
     const head = this.bone('Head');
     const turned = worldQuat(head).multiply(this.headRest);
     const place = (arm: Arm) => {
+      if (arm.onThigh !== undefined) {
+        const [out, along] = [flip(arm.palm).normalize(), flip(arm.fingers).normalize()];
+        return worldPos(this.bone(side === 'right' ? 'R_Thigh' : 'L_Thigh')).lerp(worldPos(this.bone(side === 'right' ? 'R_Calf' : 'L_Calf')), arm.onThigh)
+          .addScaledVector(out, -arm.wrist.x).addScaledVector(along, -PALM_LENGTH);
+      }
       if (!arm.onHead) return worldPos(limb.a).addScaledVector(flip(arm.wrist), length);
       return head.localToWorld(SKULL.clone()).add(flip(arm.wrist).multiplyScalar(SKULL_RADIUS).applyQuaternion(turned));
     };

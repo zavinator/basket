@@ -1,13 +1,14 @@
-// Sestaví ukázku hráčů do shots/ukazka, aby šla uložit jako soukromý artefakt: node tools/ukazka/build.mjs
+// Sestaví ukázku střelby, nebo gest do shots/<ukázka>, aby šla uložit jako soukromý artefakt: node tools/ukazka/build.mjs [ukazka|gesta]
 import { cpSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { build } from 'vite';
 
-const out = resolve('shots/ukazka');
+const [name = 'ukazka'] = process.argv.slice(2);
+const out = resolve('shots', name);
 rmSync(out, { recursive: true, force: true });
 await build({
   configFile: false,
-  root: resolve('tools/ukazka'),
+  root: resolve('tools', name),
   publicDir: false,
   base: './',
   logLevel: 'warn',
@@ -29,5 +30,5 @@ await build({
   }],
 });
 mkdirSync(`${out}/assets/hi`, { recursive: true });
-const player = ['body_color', 'body_normal', 'head_color', 'head_normal', 'away_color'].flatMap((name) => [`player_${name}.webp`, `hi/player_${name}.webp`]);
+const player = ['body_color', 'body_normal', 'head_color', 'head_normal', 'away_color'].flatMap((part) => [`player_${part}.webp`, `hi/player_${part}.webp`]);
 for (const file of ['player.fbx', 'LICENSE-rocketbox.txt', 'floor_wood.webp', 'plywood.webp', 'plaster_nor.webp', 'beer.webp', ...player]) cpSync(`public/assets/${file}`, `${out}/assets/${file}`);

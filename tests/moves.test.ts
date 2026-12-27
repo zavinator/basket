@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { LINES } from '../src/lines';
 import { moveAt, moveLength, type Move } from '../src/moves';
 
-const MOVES: Move[] = ['fist', 'punch', 'arms', 'head', 'shrug', 'wave', 'scold', 'follow', 'slap', 'jordan', 'no', 'hello'];
+const MOVES: Move[] = ['fist', 'punch', 'arms', 'head', 'shrug', 'wave', 'scold', 'follow', 'slap', 'jordan', 'no', 'sixseven', 'hello'];
 
 it('gesto plynule začne i skončí ve volném postoji', () => {
   for (const move of MOVES) {
