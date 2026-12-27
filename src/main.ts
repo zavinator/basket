@@ -23,7 +23,7 @@ import { ShotClock } from './shotclock';
 import { Shooter } from './shooter';
 import { loadTakes, Sound } from './sound';
 import { load, save } from './storage';
-import { featherVane, vest } from './textures';
+import { featherVane, redrawTextures, vest } from './textures';
 import { evenly, pick, use } from './variety';
 
 const SHOT_LIMIT = 7;
@@ -759,6 +759,7 @@ async function start(): Promise<void> {
   canvas.addEventListener('webglcontextrestored', async () => {
     clearTimeout(giveUp);
     try {
+      redrawTextures();
       // odlesky okolí byly jen v grafické paměti
       await world.prepare(rig.camera);
       // mezitím mohla spadnout znovu

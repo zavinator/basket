@@ -772,6 +772,8 @@ export class View {
       .replace('// tone mapping', 'gl_FragColor.rgb = (gl_FragColor.rgb + texture2D(glow, vUv).rgb) * vec3(0.96, 1.0, 1.09);')
       .replace(/#endif\s*\}\s*$/, `#endif\n${DEVELOP}\n}`);
     this.composer.addPass(output);
+    // jinak si dva velké obrazy po každém snímku vymění místo a oba zabírají paměť, i když se kreslí jen do jednoho
+    output.needsSwap = false;
     this.apply();
     this.resize();
   }

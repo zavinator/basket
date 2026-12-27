@@ -1,9 +1,9 @@
 import { ImageBitmapLoader, type Texture, type WebGLRenderer } from 'three';
 import { assetUrl, isPhone } from './scene';
 
-/** Jemnější textury dostane počítač, nebo telefon s velkou pamětí, který nešetří data. */
-const { deviceMemory = 0, connection } = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
-export const wantsDetail = (!isPhone || deviceMemory >= 8) && !connection?.saveData;
+/** Jemnější textury dostane počítač, který nešetří data. Na telefonu nejsou poznat a zabraly by 180 MB grafické paměti navíc. */
+const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+export const wantsDetail = !isPhone && !connection?.saveData;
 
 /** Postupně nahradí textury verzemi z `assets/hi/`; samotné nahrání do grafické karty provede `postpone` ve vhodné chvíli. */
 export async function loadDetail(renderer: WebGLRenderer, textures: Map<string, Texture>, postpone: (task: () => void) => void): Promise<void> {

@@ -11,6 +11,25 @@ function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRender
   return [c, c.getContext('2d')!];
 }
 
+/** Kreslené textury a jak je nakreslit znovu. */
+const redraws = new Map<Texture, () => Texture>();
+
+export function drawn(c: HTMLCanvasElement, again: () => Texture): Texture {
+  const texture = new CanvasTexture(c);
+  redraws.set(texture, again);
+  return texture;
+}
+
+/** Plátna bývají v grafické paměti, a tak je pád grafiky smaže; nakreslí je znovu. */
+export function redrawTextures(): void {
+  for (const [texture, again] of [...redraws]) {
+    const fresh = again();
+    redraws.delete(fresh);
+    texture.image = fresh.image;
+    texture.needsUpdate = true;
+  }
+}
+
 /** Nápis molten; jednotkou je výška písmene bez dříku, počátek vlevo na účaří, y míří dolů. */
 function wordmark(ctx: CanvasRenderingContext2D): void {
   const line = (d: string) => ctx.stroke(new Path2D(d));
@@ -140,10 +159,16 @@ export function ballTextures(w: number): { map: Texture; bump: Texture } {
   }
   colorCtx.putImageData(color, 0, 0);
   bumpCtx.putImageData(bump, 0, 0);
-  const map = new CanvasTexture(colorCanvas);
+  const bumpMap: Texture = new CanvasTexture(bumpCanvas);
+  const map = drawn(colorCanvas, () => {
+    const fresh = ballTextures(w);
+    bumpMap.image = fresh.bump.image;
+    bumpMap.needsUpdate = true;
+    return fresh.map;
+  });
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 4;
-  return { map, bump: new CanvasTexture(bumpCanvas) };
+  return { map, bump: bumpMap };
 }
 
 function smooth(edge0: number, edge1: number, v: number): number {
@@ -229,7 +254,7 @@ export function courtPaint(size: number): Texture {
       fill('#e9e7de', x, ENDLINE_Z + d, x + 0.1, ENDLINE_Z + d + (d === 3.0 ? 0.4 : line));
     }
   }
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => courtPaint(size));
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 16;
   return t;
@@ -244,7 +269,7 @@ export function boardMarkings(): Texture {
   ctx.strokeRect(0.025, 0.025, 1.75, 1.0);
   // vnitřní obdélník 0,59 x 0,45 m, spodní hrana v úrovni obruče
   ctx.strokeRect(0.9 - 0.295 + 0.025, 1.05 - 0.15 - 0.45 + 0.025, 0.54, 0.4);
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => boardMarkings());
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   return t;
@@ -443,7 +468,7 @@ export function sign(kind: SignKind): Texture {
     ctx.fillStyle = '#5f7c98';
     ctx.fill(smoothed(SILHOUETTES[kind].path), 'evenodd');
   }
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => sign(kind));
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   return t;
@@ -608,7 +633,7 @@ export function centreEmblem(): Texture {
   ctx.stroke(shield);
   // podélná žlutá čára vede i přes znak
   rect('#d9b640', -500, -7, 1000, 14);
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => centreEmblem());
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 16;
   return t;
@@ -907,7 +932,7 @@ function normals(width: number, rows: number, depth: number, height: (u: number,
     }
   }
   ctx.putImageData(image, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => normals(width, rows, depth, height));
   t.wrapS = t.wrapT = RepeatWrapping;
   t.anisotropy = 8;
   return t;
@@ -979,7 +1004,7 @@ export function towelPrint(): Texture {
     ctx.fillStyle = i % 2 ? 'rgba(255, 255, 255, 0.16)' : 'rgba(40, 34, 28, 0.1)';
     ctx.fillRect(Math.random() * w, Math.random() * h, 1.6, 1.6);
   }
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => towelPrint());
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   return t;
@@ -1025,7 +1050,7 @@ export function bagPrint(): Texture {
   ctx.fill(new Path2D(DRAGONS.orange), 'evenodd');
   ctx.fillStyle = '#eeeef2';
   ctx.fill(new Path2D(DRAGONS.white), 'evenodd');
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => bagPrint());
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   return t;
@@ -1075,7 +1100,7 @@ export function vest(): Texture {
     ctx.ellipse(w / 2 + (side * ARMHOLE.angle * w) / (2 * Math.PI), y(ARMHOLE.z), (ARMHOLE.wide * w) / (2 * Math.PI), (ARMHOLE.high / (VEST.to - VEST.from)) * h, 0, 0, 2 * Math.PI);
     ctx.fill();
   }
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => vest());
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   return t;
@@ -1109,7 +1134,7 @@ export function featherVane(): Texture {
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
   ctx.fillRect(middle - 1, h * 0.08, 2, h);
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => featherVane());
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
   return t;
@@ -1123,7 +1148,7 @@ export function speckle(): Texture {
     image.data[i + 3] = 255;
   }
   ctx.putImageData(image, 0, 0);
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => speckle());
   t.wrapS = t.wrapT = RepeatWrapping;
   return t;
 }
@@ -1151,7 +1176,7 @@ export function ceilingBoards(): Texture {
     ctx.fillStyle = '#3a2f24';
     ctx.fillRect(i * board + 2, 0, 8, size);
   }
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => ceilingBoards());
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
   t.anisotropy = 16;
@@ -1173,7 +1198,7 @@ export function louverGrid(): Texture {
       ctx.fillRect(i * cell + 6, j * cell + 6, cell - 12, cell - 12);
     }
   }
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => louverGrid());
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
   t.anisotropy = 16;
@@ -1193,7 +1218,7 @@ export function seatLaminate(): Texture {
     // šmouhy přes okraj pokračují na druhé straně
     for (const dx of [0, -512]) ctx.fillRect(x + dx, y, length, 1 + Math.random());
   }
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => seatLaminate());
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -1241,7 +1266,7 @@ export function deckPaint(): Texture {
   for (const y of [0, size / 2]) ctx.fillRect(0, y, size, 1.6);
   ctx.fillRect(size * 0.25, 0, 1.6, size / 2);
   ctx.fillRect(size * 0.75, size / 2, 1.6, size / 2);
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => deckPaint());
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -1272,7 +1297,7 @@ export function blinds(): Texture {
   ctx.fillRect(0, 478, 512, 34);
   ctx.fillStyle = 'rgba(38, 60, 62, 0.35)';
   ctx.fillRect(0, 470, 512, 3);
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => blinds());
   t.colorSpace = SRGBColorSpace;
   return t;
 }
@@ -1283,7 +1308,7 @@ export function wireCell(): Texture {
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 6;
   ctx.strokeRect(0, 0, 64, 64);
-  const t = new CanvasTexture(c);
+  const t = drawn(c, () => wireCell());
   t.wrapS = t.wrapT = RepeatWrapping;
   t.anisotropy = 8;
   return t;
@@ -1330,9 +1355,6 @@ export class ShotClock {
     const [c, ctx] = canvas(512, 366);
     this.ctx = ctx;
     ctx.fillRect(0, 0, 512, 366);
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 12;
-    ctx.setLineDash([0, 14.5]);
     this.material.emissiveMap = new CanvasTexture(c);
     this.material.emissiveMap.colorSpace = SRGBColorSpace;
     this.material.emissiveMap.anisotropy = 8;
@@ -1342,6 +1364,10 @@ export class ShotClock {
     this.material.emissiveIntensity = text ? 2.5 : 0;
     if (!text) return;
     const { ctx } = this;
+    // nastavuje se pokaždé, pád grafiky ho vrátí na výchozí
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 12;
+    ctx.setLineDash([0, 14.5]);
     ctx.shadowBlur = 0;
     ctx.fillRect(0, 0, 512, 366);
     ctx.strokeStyle = ctx.shadowColor = '#ff2413';
@@ -1366,7 +1392,7 @@ function shotClock(): Texture {
   ctx.lineWidth = 11;
   ctx.setLineDash([0, 14.5]);
   for (const x of [97, 299]) for (const d of [-7, 7]) ctx.stroke(new Path2D(`M${x} ${67 + d}h116M${x} ${183 + d}h116M${x} ${299 + d}h116M${x + d} 67v232M${x + 116 + d} 67v232`));
-  const texture = new CanvasTexture(c);
+  const texture = drawn(c, () => shotClock());
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
@@ -1379,9 +1405,11 @@ function shotClock(): Texture {
 export class Scoreboard {
   readonly texture: Texture;
   private readonly ctx: CanvasRenderingContext2D;
+  private state!: BoardState;
 
   constructor() {
     const [c, ctx] = canvas(832, 512);
+    c.addEventListener('contextrestored', () => this.show(this.state));
     this.ctx = ctx;
     this.texture = new CanvasTexture(c);
     this.texture.colorSpace = SRGBColorSpace;
@@ -1389,7 +1417,9 @@ export class Scoreboard {
     this.show({ home: 0, away: 0, time: '0:00' });
   }
 
-  show({ home, away, time }: BoardState): void {
+  show(state: BoardState): void {
+    this.state = state;
+    const { home, away, time } = state;
     const { ctx } = this;
     ctx.fillStyle = '#0b0c0e';
     ctx.fillRect(0, 0, 832, 512);

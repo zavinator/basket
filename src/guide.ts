@@ -35,6 +35,8 @@ export class Guide {
   /** Pod dráhu se umístí tlačítko `below`, na nízkém displeji vedle ní. */
   constructor(private readonly canvas: HTMLCanvasElement, private readonly below: HTMLElement, private difficulty: Difficulty) {
     this.ctx = canvas.getContext('2d')!;
+    // po pádu grafiky prohlížeč plátno vrátí prázdné a s výchozím měřítkem
+    canvas.addEventListener('contextrestored', () => this.resize(innerWidth, innerHeight));
   }
 
   ready(difficulty: Difficulty, spot = this.spot): void {

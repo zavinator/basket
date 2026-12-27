@@ -1,11 +1,11 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
+  BufferAttribute, BufferGeometry, CatmullRomCurve3, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
   RepeatWrapping, TorusGeometry, Vector3, type Texture,
 } from 'three';
 import { ParametricGeometry } from 'three/examples/jsm/geometries/ParametricGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BAG, HALL, SHELVES } from './physics/constants';
-import { bagPrint, speckle, towelPrint, weave } from './textures';
+import { bagPrint, drawn, speckle, towelPrint, weave } from './textures';
 
 // Věci hráče na bližší lavici: ručník přehozený přes hranu a sportovní taška.
 
@@ -142,7 +142,7 @@ function contact(): Texture {
   const ctx = c.getContext('2d')!;
   ctx.filter = 'blur(10px)';
   ctx.fillRect(24, 24, 80, 80);
-  return new CanvasTexture(c);
+  return drawn(c, contact);
 }
 
 function bag(): Group {
