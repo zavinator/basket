@@ -155,6 +155,8 @@ button.link:hover { color: #fff; background: none; text-decoration: underline; }
 #author { display: block; width: fit-content; margin: 0 auto 12px; padding: 6px 10px; font-size: 15px; color: #cfd5dc; text-decoration: none; }
 #author:hover { color: #fff; text-decoration: underline; }
 #author svg { width: 16px; height: 16px; margin: 0 2px; vertical-align: -2px; fill: currentColor; }
+.crashes { display: block; white-space: pre-line; color: #97a3ae; font-size: 13px; }
+.crashes:empty { display: none; }
 #news-list { margin: 14px 0 18px; text-align: left; max-height: 52vh; overflow-y: auto; touch-action: pan-y; }
 #news-list h2 { font-size: 16px; color: var(--orange); }
 #news-list ul { margin: 4px 0 16px; padding-left: 20px; color: #dfe3e8; }

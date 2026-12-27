@@ -723,6 +723,9 @@ const RETRY = 10;
 const CHOPPY = 3;
 const PATIENCE = 5;
 
+/** Jak je to dlouho od času `at` [ms]. */
+export const ago = (at: number) => `${((performance.now() - at) / 1000).toFixed(1).replace('.', ',')} s`;
+
 /** Vykreslení snímku: odraz v podlaze, scéna, záře svítidel a převod barev. */
 export class View {
   private readonly composer: EffectComposer;
@@ -761,6 +764,8 @@ export class View {
   /** Zavolá se jednou, když hra běží 3 s plynule v plném rozlišení. */
   onSmooth: (() => void) | null = null;
   private readonly postponed: (() => void)[] = [];
+  /** Poslední změna kvality: z jakého stupně a kdy [ms]. */
+  private switched: { from: number; at: number } | null = null;
 
   constructor(private readonly renderer: WebGLRenderer, private readonly world: World, private readonly camera: PerspectiveCamera) {
     this.composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
@@ -781,6 +786,12 @@ export class View {
   /** Šetří se, protože zařízení nestíhá. */
   get thrifty(): boolean {
     return !!LEVELS[this.level].thrifty;
+  }
+
+  /** Stupeň kvality a jeho poslední změna, pro hlášení o pádu grafiky. */
+  get status(): string {
+    const { level, switched } = this;
+    return `kvalita ${level}${switched ? ` (z ${switched.from} před ${ago(switched.at)})` : ''}`;
   }
 
   private apply(): void {
@@ -804,6 +815,7 @@ export class View {
     this.changing = this.trying = false;
     this.jerksBefore = 0;
     this.best = Math.max(this.best, SAFE);
+    if (this.level < SAFE) this.switched = { from: this.level, at: performance.now() };
     this.level = Math.max(this.level, SAFE);
     save(LEVEL_KEY, String(this.level));
     this.apply();
@@ -926,6 +938,7 @@ export class View {
     this.changing = true;
     this.postponed.unshift(() => {
       const { scale } = LEVELS[this.level];
+      this.switched = { from: this.level, at: performance.now() };
       this.level = level;
       this.apply();
       if (LEVELS[level].scale !== scale) this.resize();

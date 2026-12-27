@@ -1,6 +1,7 @@
 import { Vector3, type Object3D } from 'three';
 import './style.css';
 import { loadDetail, wantsDetail } from './detail';
+import { RELEASES } from './changelog';
 import { Clip } from './clip';
 import { Game, reach, savedLook } from './game';
 import { Guide } from './guide';
@@ -18,7 +19,7 @@ import { keepOffline } from './offline';
 import { Parrot, REPLIES, type Saying } from './parrot';
 import { fail, step } from './progress';
 import { Replay, SPEED as SLOW } from './replay';
-import { CAMERA_VIEWS, CameraRig, createRenderer, createScene, isPhone, View, type CameraName } from './scene';
+import { ago, CAMERA_VIEWS, CameraRig, createRenderer, createScene, isPhone, View, type CameraName } from './scene';
 import { ShotClock } from './shotclock';
 import { Shooter } from './shooter';
 import { loadTakes, Sound } from './sound';
@@ -105,6 +106,9 @@ async function start(): Promise<void> {
   /** Jak dlouho se drží tlačítko nakopnutí [s]; null, když se nedrží. */
   let charge: number | null = null;
   let flying = false;
+  /** Kolik hodů a kopů už od načtení odletělo a kdy ten poslední [ms]. */
+  let released = 0;
+  let releasedAt = 0;
   let accumulator = 0;
   /** Čas posledního snímku [ms]. */
   let last = 0;
@@ -584,6 +588,8 @@ async function start(): Promise<void> {
       sim.ball.quat.copy(shooter.ballQuat);
       previous.copy(sim.ball.pos);
       flying = true;
+      released++;
+      releasedAt = performance.now();
       accumulator = sinceRelease;
     } else {
       accumulator += dt;
@@ -741,14 +747,26 @@ async function start(): Promise<void> {
 
   // Prohlížeč může hře grafiku kdykoli vzít: slabému telefonu dojde paměť, nebo ji uklidí stránce na pozadí.
   const lost = document.getElementById('lost')!;
-  let shown = performance.now();
+  const lostText = document.getElementById('lost-text')!;
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const card = info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+  /** Co se dělo při pádech grafiky; hráč to může vyfotit z hlášení, nebo později z novinek. Nikam se to neposílá. */
+  const crashes: string[] = [];
+  const describe = () => {
+    crashes.push([RELEASES[0].date, card, view.status, released ? `${released}. hod před ${ago(releasedAt)}` : 'před prvním hodem', document.hidden && 'na pozadí'].filter(Boolean).join(' · '));
+    for (const place of document.querySelectorAll('.crashes')) place.textContent = `Výpadek grafiky:\n${crashes.slice(-3).join('\n')}`;
+  };
+  /** Kdy se hráč naposledy vrátil z pozadí [ms]. */
+  let shown = -Infinity;
   document.addEventListener('visibilitychange', () => (shown = performance.now()));
   let giveUp = 0;
-  const giveUpNow = () => (lost.textContent = `Grafika přestala fungovat. ${NO_GRAPHICS}`);
+  const giveUpNow = () => (lostText.textContent = `Grafika přestala fungovat. ${NO_GRAPHICS}`);
   const onLost = () => {
     swipes.cancel();
     endCharge(true);
-    lost.textContent = 'Obnovuji grafiku…';
+    describe();
+    lostText.textContent = 'Obnovuji grafiku…';
     lost.hidden = false;
     // na pozadí nebo hned po návratu za to hra nemůže a kvalita zůstane
     if (!document.hidden && performance.now() - shown > 2000) view.retreat();

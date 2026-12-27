@@ -2,10 +2,12 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu. Vydání ze starších dnů jsou sloučená do jednoho za den bez času a zůstává v nich jen to, co ještě platí.
 
-## 27. 12. 2026 20:21
+## 27. 12. 2026 21:47
 
 - Oprava pro slabší telefony, na kterých hra po prvním hodu zbělela a nešla dál
-- Když telefonu vypadne grafika, hra ji sama obnoví a kolo pokračuje. Pokud to nejde, poradí, co zkusit
+- Hra zabere mnohem méně paměti, na telefonu i na počítači, a vypadá pořád stejně
+- Když zařízení vypadne grafika, hra ji sama obnoví v úspornější kvalitě a kolo pokračuje. Pokud to nejde, poradí, co zkusit
+- Po výpadku grafiky hra ukáže podrobnosti, které stačí vyfotit a poslat autorovi. Najdeš je i tady dole, dokud stránku nezavřeš
 
 ## 27. 12. 2026 19:31
 

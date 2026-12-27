@@ -14,13 +14,23 @@ function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRender
 /** Kreslené textury a jak je nakreslit znovu. */
 const redraws = new Map<Texture, () => Texture>();
 
-export function drawn(c: HTMLCanvasElement, again: () => Texture): Texture {
+/** Textura, jejíž plátno se po nahrání do grafické karty uvolní; nahrát znovu jde jen s novým plátnem. */
+function printed(c: HTMLCanvasElement): Texture {
   const texture = new CanvasTexture(c);
+  texture.onUpdate = () => {
+    const spent = texture.image as HTMLCanvasElement;
+    spent.width = spent.height = 0;
+  };
+  return texture;
+}
+
+export function drawn(c: HTMLCanvasElement, again: () => Texture): Texture {
+  const texture = printed(c);
   redraws.set(texture, again);
   return texture;
 }
 
-/** Plátna bývají v grafické paměti, a tak je pád grafiky smaže; nakreslí je znovu. */
+/** Po pádu grafiky: plátna jsou už uvolněná, nakreslí se znovu. */
 export function redrawTextures(): void {
   for (const [texture, again] of [...redraws]) {
     const fresh = again();
@@ -159,7 +169,7 @@ export function ballTextures(w: number): { map: Texture; bump: Texture } {
   }
   colorCtx.putImageData(color, 0, 0);
   bumpCtx.putImageData(bump, 0, 0);
-  const bumpMap: Texture = new CanvasTexture(bumpCanvas);
+  const bumpMap = printed(bumpCanvas);
   const map = drawn(colorCanvas, () => {
     const fresh = ballTextures(w);
     bumpMap.image = fresh.bump.image;
