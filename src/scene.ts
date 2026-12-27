@@ -156,7 +156,8 @@ export async function createScene(renderer: WebGLRenderer): Promise<World> {
     // s prázdným okolím mají shadery už konečnou podobu, bez něj by se překládaly dvakrát
     capture(new Scene());
     await compile(scene, camera);
-    reflectHall();
+    // po pádu grafiky může být zrovna zhasnuto
+    lamps.fully(reflectHall);
   };
   // Three.js posuzuje díly podle opsané koule, a ta u půlky haly za kamerou sahá až před ni; kvádr je přesný
   const frustum = new Frustum();
@@ -714,6 +715,8 @@ const LEVELS: { scale: number; thrifty?: boolean; plain?: boolean }[] = [
   { scale: 0.42, thrifty: true, plain: true },
 ];
 const LEVEL_KEY = 'basket.quality';
+/** Nejlepší stupeň po pádu grafiky: bez záře a vyhlazení hran, které zabírají nejvíc paměti. */
+const SAFE = 3;
 /** Jak dlouho musí hra běžet plynule, než zkusí o stupeň lepší kvalitu [s]. */
 const RETRY = 10;
 /** Kolik vynechaných snímků za vteřinu už je vidět jako škubání a kolik takových vteřin hra snese, než ubere. */
@@ -729,6 +732,8 @@ export class View {
   private level = Math.min(Number(load(LEVEL_KEY) ?? 0) || 0, LEVELS.length - 1);
   /** Nejlepší stupeň, který má ještě smysl zkoušet. */
   private best = 0;
+  /** Grafika spadla, žádnou paměť navíc už nedostane. */
+  private crashed = false;
   /** Právě zkouší lepší stupeň, než na kterém hra běžela plynule. */
   private trying = false;
   /** Ubírání nepomáhá, kvalita se už nemění. */
@@ -768,6 +773,7 @@ export class View {
       .replace(/#endif\s*\}\s*$/, `#endif\n${DEVELOP}\n}`);
     this.composer.addPass(output);
     this.apply();
+    this.resize();
   }
 
   /** Šetří se, protože zařízení nestíhá. */
@@ -782,9 +788,23 @@ export class View {
     // bez záře se čte prázdná textura
     this.output.material.uniforms.glow = { value: plain ? null : this.bloom.texture };
     for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
-      target.samples = plain ? 0 : 4;
+      const samples = plain ? 0 : 4;
+      if (target.samples === samples) continue;
+      target.samples = samples;
       target.dispose();
     }
+  }
+
+  /** Po pádu grafiky přejde na úsporný stupeň; lepší zkusí až po novém načtení stránky. */
+  retreat(): void {
+    this.crashed = true;
+    this.postponed.length = 0;
+    this.changing = this.trying = false;
+    this.jerksBefore = 0;
+    this.best = Math.max(this.best, SAFE);
+    this.level = Math.max(this.level, SAFE);
+    save(LEVEL_KEY, String(this.level));
+    this.apply();
     this.resize();
   }
 
@@ -802,7 +822,7 @@ export class View {
 
   /** Odloží práci, která na chvíli zastaví obraz (nahrání textury, změna rozlišení), na dobu mimo hod. */
   postpone(task: () => void): void {
-    this.postponed.push(task);
+    if (!this.crashed) this.postponed.push(task);
   }
 
   /** Provede jednu odloženou práci; volá se v menu a při zatmění mezi hody. */
@@ -872,8 +892,9 @@ export class View {
     } else if (this.pace && pace > 0.9 * this.pace) {
       // ubírání nepomohlo: snímky omezuje úsporný režim telefonu nebo procesor, kvalita se proto vrátí
       this.locked = true;
-      save(LEVEL_KEY, '1');
-      this.change(1);
+      const level = Math.max(1, this.best);
+      save(LEVEL_KEY, String(level));
+      this.change(level);
     }
   }
 
@@ -902,8 +923,12 @@ export class View {
   private change(level: number): void {
     this.changing = true;
     this.postponed.unshift(() => {
+      const { scale } = LEVELS[this.level];
       this.level = level;
       this.apply();
+      if (LEVELS[level].scale !== scale) this.resize();
+      // staré plochy se uvolní dřív, než vzniknou nové; na obojí nemusí mít slabý telefon paměť
+      this.renderer.getContext().finish();
       this.changing = false;
       this.smooth = 0;
       this.slow = this.slowFrames = 0;

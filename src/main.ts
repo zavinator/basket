@@ -739,8 +739,44 @@ async function start(): Promise<void> {
   await step('Připravuji hřiště', 0.95);
   view.render(0);
 
+  // Prohlížeč může hře grafiku kdykoli vzít: slabému telefonu dojde paměť, nebo ji uklidí stránce na pozadí.
+  const lost = document.getElementById('lost')!;
+  let shown = performance.now();
+  document.addEventListener('visibilitychange', () => (shown = performance.now()));
+  let giveUp = 0;
+  const giveUpNow = () => (lost.textContent = `Grafika přestala fungovat. ${NO_GRAPHICS}`);
+  const onLost = () => {
+    swipes.cancel();
+    endCharge(true);
+    lost.textContent = 'Obnovuji grafiku…';
+    lost.hidden = false;
+    // na pozadí nebo hned po návratu za to hra nemůže a kvalita zůstane
+    if (!document.hidden && performance.now() - shown > 2000) view.retreat();
+    clearTimeout(giveUp);
+    giveUp = window.setTimeout(giveUpNow, 6000);
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', async () => {
+    clearTimeout(giveUp);
+    try {
+      // odlesky okolí byly jen v grafické paměti
+      await world.prepare(rig.camera);
+      // mezitím mohla spadnout znovu
+      if (!renderer.getContext().isContextLost()) lost.hidden = true;
+    } catch (error) {
+      console.error(error);
+      giveUpNow();
+    }
+  });
+  // spadla už při načítání
+  if (renderer.getContext().isContextLost()) onLost();
+
   last = performance.now();
   renderer.setAnimationLoop((now) => {
+    if (!lost.hidden) {
+      last = now;
+      return;
+    }
     // telefon se 120Hz displejem by se rychle zahřál a zpomalil, stačí mu každý druhý snímek; na počítači až když nestíhá
     if ((isPhone || view.thrifty) && now - last < 10) return;
     const passed = Math.max(0, (now - last) / 1000);
@@ -770,9 +806,11 @@ async function start(): Promise<void> {
   }
 }
 
+const NO_GRAPHICS = 'Zkus obnovit stránku. Když to nepomůže, zavři celý prohlížeč i v seznamu spuštěných aplikací a otevři hru znovu.';
+
 start().catch((error) => {
   console.error(error);
   // nestažená textura ohlásí událost s obrázkem místo chyby
   const reason = error instanceof Error ? error.message : (error?.target?.src ?? String(error)).split('/').pop().split('?')[0];
-  fail(`Hru se nepodařilo načíst (${reason}). Zkus obnovit stránku.`);
+  fail(/WebGL/.test(reason) ? `Prohlížeč hře nepovolil grafiku. ${NO_GRAPHICS}` : `Hru se nepodařilo načíst (${reason}). Zkus obnovit stránku.`);
 });

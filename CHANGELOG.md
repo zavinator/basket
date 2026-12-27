@@ -2,6 +2,11 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu. Vydání ze starších dnů jsou sloučená do jednoho za den bez času a zůstává v nich jen to, co ještě platí.
 
+## 27. 12. 2026 20:21
+
+- Oprava pro slabší telefony, na kterých hra po prvním hodu zbělela a nešla dál
+- Když telefonu vypadne grafika, hra ji sama obnoví a kolo pokračuje. Pokud to nejde, poradí, co zkusit
+
 ## 27. 12. 2026 19:31
 
 - Tentokrát hlavně opravy chyb a doladění
