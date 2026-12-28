@@ -143,7 +143,7 @@ const HOTTEST: Line[] = [
 ];
 /** Stephen Curry po trojce uspává soupeře; přidává se k oslavě tří, pěti, deseti a pak každých dalších pěti trojek v řadě. */
 const NIGHT: Line = { text: 'Dobrou noc!', take: [77.6, 1.1], moves: ['sleep'], acted: 'curry' };
-/** Sedmý koš v kole a sedmý v řadě. */
+/** Sedmý koš v kole. */
 const SIX_SEVEN: Line = { text: 'Six seven!', take: [78.8, 1.15], moves: ['sixseven'] };
 /** Všechny nahrávky, aby se každá vystřihla jen jednou. */
 export const LINES = [...new Set([...CALLS, AIRBALL, BRICK, CORNER, ...ANY, ...SHORT, ...LONG, ...CLOSE, ...STREAK_LOST, DAMN, ...BEER_TALK, ...MESSY, ...BANK, ...GREETINGS, ...FED_UP, ...UNLUCKY, ...RELIEF, ...HOT, ...HOTTER, ...HOTTEST, NIGHT, SIX_SEVEN])];
@@ -184,9 +184,6 @@ export function inTurn<T>(lines: T[], next = Math.floor(Math.random() * lines.le
 }
 const [fedUp, unlucky, streakLost, relief, hot, hotter, hottest, hotThrees, hotterThrees, hottestThrees, sixSeven] = [FED_UP, UNLUCKY, [...STREAK_LOST, DAMN, NOT_TRUE], RELIEF, HOT, HOTTER, HOTTEST, [...HOT, NIGHT], [...HOTTER, NIGHT], [...HOTTEST, NIGHT], [SIX_SEVEN]].map((lines) => () => pick(lines));
 
-/** „Six seven!“ se zopakuje nejdřív sedmým hodem po tom, u kterého zaznělo. */
-const REST = 7;
-
 /** Série košů a minutých hodů jednoho hráče a co k nim má na jazyku. */
 export class Mood {
   /** `threes`: střílejí se trojky. */
@@ -194,8 +191,6 @@ export class Mood {
 
   /** Koše za celé kolo. */
   private points = 0;
-  /** Kolik hodů ještě musí být bez „Six seven!“. */
-  private rest = 0;
   /** Koše a minuté hody v řadě. */
   private made = 0;
   private missed = 0;
@@ -206,7 +201,7 @@ export class Mood {
   /** Co hráč řekne, dá-li příští hod. */
   private get cheer(): (() => Line) | null {
     const { points, made, threes } = this;
-    if (!this.rest && (points === 6 || made === 6)) return sixSeven;
+    if (points === 6) return sixSeven;
     if (this.missed >= 3) return relief;
     return made === 2 ? (threes ? hotThrees : hot) : made === 4 ? (threes ? hotterThrees : hotter) : made > 8 && made % 5 === 4 ? (threes ? hottestThrees : hottest) : null;
   }
@@ -242,7 +237,6 @@ export class Mood {
       else if (offered && !this.offered) this.due = fedUp;
     }
     this.offered = offered;
-    this.rest = this.urgent ? REST - 1 : Math.max(0, this.rest - 1);
   }
 
   /** Co hráč řekne, když nemá naléhavější hlášku. */

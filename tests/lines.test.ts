@@ -190,7 +190,7 @@ it('sérii hráč oslaví třetím, pátým, desátým a pak každým pátým ko
   expect(cheers[14]).not.toBe(cheers[9]);
 });
 
-it('sedmý koš v kole i sedmý v řadě je „Six seven!“, má přednost a ruka při něm nezůstane nahoře', () => {
+it('sedmý koš v kole je „Six seven!“, má přednost a ruka při něm nezůstane nahoře', () => {
   /** Kolikátým hodem v řadě hodů (1 koš, 0 vedle) hlášku řekne. */
   const heard = (shots: string) => {
     const mood = new Mood();
@@ -212,12 +212,9 @@ it('sedmý koš v kole i sedmý v řadě je „Six seven!“, má přednost a ru
   expect(heard('11110111')).toEqual([8]);
   expect(heard('11011111')).toEqual([8]);
   expect(heard('1111110001')).toEqual([10]);
-  // sedm v řadě krátce po sedmém koši v kole se už neslaví, nejdřív sedmý hod po něm
+  // dál už ne, ani při sedmi v řadě
   expect(heard('10' + '1'.repeat(20))).toEqual([8]);
-  expect(heard('111110' + '1'.repeat(20))).toEqual([8]);
-  expect(heard('1111110' + '1'.repeat(20))).toEqual([8]);
-  expect(heard('11111110' + '1'.repeat(20))).toEqual([7, 15]);
-  expect(heard('1'.repeat(7) + '0' + '1'.repeat(7))).toEqual([7, 15]);
+  expect(heard('11111110' + '1'.repeat(20))).toEqual([7]);
 });
 
 it('konec série aspoň tří košů hráče naštve, ale jen hned', () => {
