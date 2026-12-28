@@ -13,6 +13,7 @@ import { jumpShot, LAST_HOLD, type JumpShot } from './jump';
 import { AFTER_DUEL, BANK, BEER_TALK, BEFORE_DUEL, CALLS, GREETINGS, KICKED_IN, MESSY, inTurn, offRim, reaction, remark, SLAVA, type Line } from './lines';
 import { BALL, BOXES, DT, SCOREBOARD, TRIBUNE } from './physics/constants';
 import { bend, Simulation, type Launch } from './physics/simulation';
+import { LOOKS } from './looks';
 import type { Move } from './moves';
 import { Music } from './music';
 import { keepOffline } from './offline';
@@ -751,17 +752,52 @@ async function start(): Promise<void> {
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const card = info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+  /** Verze systému a prohlížeče a paměť telefonu; umí je říct jen Chrome a prohlížeče z něj odvozené. */
+  let system = '';
+  const { userAgentData, deviceMemory } = navigator as Navigator & {
+    userAgentData?: { getHighEntropyValues(hints: string[]): Promise<{ platform: string; platformVersion: string; fullVersionList: { brand: string; version: string }[] }> };
+    deviceMemory?: number;
+  };
+  userAgentData?.getHighEntropyValues(['platformVersion', 'fullVersionList']).then(({ platform, platformVersion, fullVersionList }) => {
+    const browser = fullVersionList.find(({ brand }) => !/Not|Chromium/.test(brand)) ?? fullVersionList[0];
+    system = `${platform} ${platformVersion}, ${browser?.brand} ${browser?.version}, paměť ${deviceMemory} GB`;
+  }).catch(console.warn);
   /** Co se dělo při pádech grafiky; hráč to může vyfotit z hlášení, nebo později z novinek. Nikam se to neposílá. */
   const crashes: string[] = [];
+  /** Snímky za poslední 3 s: kdy začaly a jak dlouho trvaly výpočty hry bez kreslení [ms]. */
+  const recent: { at: number; work: number }[] = [];
   const describe = () => {
-    crashes.push([RELEASES[0].date, card, view.status, released ? `${released}. hod před ${ago(releasedAt)}` : 'před prvním hodem', document.hidden && 'na pozadí'].filter(Boolean).join(' · '));
+    const where = !flying ? 'v rukou' : sim.scored ? 'propadl košem' : sim.touchedHoop ? 'narazil do koše' : 've vzduchu';
+    crashes.push([
+      RELEASES[0].date, system, card, view.status, LOOKS[game.look].label,
+      released ? `${released}. hod před ${ago(releasedAt)}, míč ${where}` : 'před prvním hodem',
+      // málo snímků s krátkými výpočty znamená, že nestíhala grafika, ne procesor
+      recent.length && `snímků za 3 s: ${recent.length}, výpočty nejvýš ${Math.max(...recent.map((f) => f.work)).toFixed(0)} ms, poslední před ${ago(recent.at(-1)!.at)}`,
+      document.hidden && 'na pozadí',
+    ].filter(Boolean).join(' · '));
+    report();
+  };
+  const report = () => {
     for (const place of document.querySelectorAll('.crashes')) place.textContent = `Výpadek grafiky:\n${crashes.slice(-3).join('\n')}`;
+  };
+  /** Proč prohlížeč grafiku nevrátil: důvod prozradí, až když se zkusí vytvořit nová. */
+  const refusal = (): string => {
+    const trial = document.createElement('canvas');
+    let reason = '';
+    trial.addEventListener('webglcontextcreationerror', (e) => (reason = (e as WebGLContextEvent).statusMessage));
+    const fresh = trial.getContext('webgl2');
+    fresh?.getExtension('WEBGL_lose_context')?.loseContext();
+    return fresh ? 'nová grafika by vytvořit šla' : reason || 'bez udání důvodu';
   };
   /** Kdy se hráč naposledy vrátil z pozadí [ms]. */
   let shown = -Infinity;
   document.addEventListener('visibilitychange', () => (shown = performance.now()));
   let giveUp = 0;
-  const giveUpNow = () => (lostText.textContent = `Grafika přestala fungovat. ${NO_GRAPHICS}`);
+  const giveUpNow = () => {
+    lostText.textContent = `Grafika přestala fungovat. ${NO_GRAPHICS}`;
+    crashes[crashes.length - 1] += ` · neobnovena: ${refusal()}`;
+    report();
+  };
   const onLost = () => {
     swipes.cancel();
     endCharge(true);
@@ -800,9 +836,12 @@ async function start(): Promise<void> {
     if ((isPhone || view.thrifty) && now - last < 10) return;
     const passed = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.05, passed);
+    const started = performance.now();
     last = now;
     if (!game.playing) view.catchUp();
     if (!paused && !game.paused) update(dt);
+    recent.push({ at: now, work: performance.now() - started });
+    while (recent[0].at < now - 3000) recent.shift();
     view.render(passed);
   });
   game.ready();
