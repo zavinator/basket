@@ -7,7 +7,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run --testTimeout=60000",
-    "bake": "node tools/bake.mjs"
+    "bake": "node tools/bake.mjs",
+    "sitka": "npx --yes -p assemblyscript@0.28.21 asc tools/sitka/krok.ts -O3 --runtime stub --noAssert --initialMemory 1 --maximumMemory 1 -o src/physics/net.wasm"
   },
   "dependencies": {
     "three": "^0.188.0"
