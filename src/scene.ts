@@ -704,7 +704,7 @@ const DEVELOP = `
 
 /**
  * Stupně kvality. Hra začíná na plné a ubírá jen tehdy, když zařízení nestíhá; po klidné chvíli zase zkusí přidat.
- * `thrifty` překresluje odraz v podlaze a stíny střídavě, každý druhý snímek, což není poznat; `plain` vypne záři a vyhlazení hran.
+ * `thrifty` překresluje odraz v podlaze a stíny střídavě, každý druhý snímek, což není poznat; `plain` vypne záři a vyhlazení hran i v odrazu.
  */
 const LEVELS: { scale: number; thrifty?: boolean; plain?: boolean }[] = [
   { scale: 1 },
@@ -715,6 +715,11 @@ const LEVELS: { scale: number; thrifty?: boolean; plain?: boolean }[] = [
   { scale: 0.42, thrifty: true, plain: true },
 ];
 const LEVEL_KEY = 'basket.quality';
+/**
+ * Slabší Adreno (Galaxy A71, Pixel 4a) se při vyhlazování hran v 16bitových barvách zasekává: každý zásek trvá 0,37 s
+ * a po čtvrtém systém grafiku vypne. Bez vyhlazení běží bez záseků a dvakrát rychleji.
+ */
+const JAMS = /Adreno \(TM\) 6[12]\d/;
 /** Nejlepší stupeň po pádu grafiky: bez záře a vyhlazení hran, které zabírají nejvíc paměti. */
 const SAFE = 3;
 /** Jak dlouho musí hra běžet plynule, než zkusí o stupeň lepší kvalitu [s]. */
@@ -737,6 +742,8 @@ export class View {
   private best = 0;
   /** Grafika spadla, žádnou paměť navíc už nedostane. */
   private crashed = false;
+  /** Grafika zvládá vyhlazení hran. */
+  private readonly multisample: boolean;
   /** Právě zkouší lepší stupeň, než na kterém hra běžela plynule. */
   private trying = false;
   /** Ubírání nepomáhá, kvalita se už nemění. */
@@ -768,6 +775,9 @@ export class View {
   private switched: { from: number; at: number } | null = null;
 
   constructor(private readonly renderer: WebGLRenderer, private readonly world: World, private readonly camera: PerspectiveCamera) {
+    const gl = renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    this.multisample = !JAMS.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '');
     this.composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(world.scene, camera));
     this.composer.addPass(this.bloom);
@@ -800,8 +810,11 @@ export class View {
     this.bloom.enabled = !plain;
     // bez záře se čte prázdná textura
     this.output.material.uniforms.glow = { value: plain ? null : this.bloom.texture };
+    const samples = plain || !this.multisample ? 0 : 4;
+    this.world.floor.samples = samples;
+    // odraz bez obsahu se musí hned překreslit
+    this.mirroredFrom.setScalar(Infinity);
     for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
-      const samples = plain ? 0 : 4;
       if (target.samples === samples) continue;
       target.samples = samples;
       target.dispose();

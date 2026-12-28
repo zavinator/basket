@@ -123,6 +123,14 @@ export class Floor {
     this.mesh.receiveShadow = true;
   }
 
+  /** Vyhlazení hran v odrazu; po změně je odraz prázdný. */
+  set samples(count: number) {
+    const target = this.mirror.getRenderTarget();
+    if (target.samples === count) return;
+    target.samples = count;
+    target.dispose();
+  }
+
   resize(width: number, height: number): void {
     this.mirror.getRenderTarget().setSize(Math.round(width), Math.round(height));
   }
