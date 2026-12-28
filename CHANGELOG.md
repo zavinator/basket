@@ -2,6 +2,10 @@
 
 Každé vydání začíná nadpisem s datem a časem, nejnovější je nahoře. Hra z tohoto souboru bere označení verze i seznam změn v menu. Vydání ze starších dnů jsou sloučená do jednoho za den bez času a zůstává v nich jen to, co ještě platí.
 
+## 28. 12. 2026 16:50
+
+- Plynulejší hra na telefonech se zapnutou Pokročilou ochranou Androidu, hlavně ve chvíli, kdy míč padá do koše
+
 ## 28. 12. 2026 15:40
 
 - Oprava pádu na některých slabších telefonech, třeba Samsung Galaxy A71 a Google Pixel 4a. Hra na nich teď navíc běží plynuleji, jen hrany jsou o trochu méně hladké
